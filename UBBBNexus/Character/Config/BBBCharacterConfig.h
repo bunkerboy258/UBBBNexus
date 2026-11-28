@@ -67,13 +67,13 @@ class ABBB_EVAC_API UBBBCharacterConfig final : public UPrimaryDataAsset
     float MaximumStamina = 150.0f;
     /** 站立冲刺每秒消耗 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "冲刺每秒消耗", ClampMin = "0"))
-    float SprintDrainPerSecond = 12.0f;
+    float SprintDrainPerSecond = 36.0f;
     /** 滑铲每秒消耗 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "滑铲每秒消耗", ClampMin = "0"))
-    float SlideDrainPerSecond = 10.0f;
+    float SlideDrainPerSecond = 30.0f;
     /** 快速近战与装备近战每次攻击消耗 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "近战攻击消耗", ClampMin = "0"))
-    float MeleeAttackCost = 8.0f;
+    float MeleeAttackCost = 24.0f;
     /** 无消耗后每秒回复 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "每秒回复", ClampMin = "0"))
     float RegenPerSecond = 30.0f;
