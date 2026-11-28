@@ -54,7 +54,7 @@ class ABBB_EVAC_API UBBBCharacterConfig final : public UPrimaryDataAsset
 
     /** 护甲上限与出生护甲 优先承受伤害 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "生命|护甲", meta = (DisplayName = "最大护甲", ClampMin = "0"))
-    float MaximumArmor = 250.0f;
+    float MaximumArmor = 125.0f;
     /** 受到伤害后开始自然回复护甲前的等待秒数 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "生命|护甲", meta = (DisplayName = "护甲回复延迟", ClampMin = "0", ForceUnits = "s"))
     float ArmorRegenDelaySeconds = 3.0f;
