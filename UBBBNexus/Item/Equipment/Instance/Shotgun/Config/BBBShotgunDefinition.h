@@ -7,7 +7,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Config/Handling/BBBShotgunAirborneModifiers.h"
 #include "BBBWork/UBBBNexus/Player/Camera/Config/BBBPlayerCameraRecoilSettings.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Config/Handling/BBBShotgunCrouchedModifiers.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Config/Handling/BBBShotgunStationaryModifiers.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Config/Handling/BBBShotgunSpeedRecoilModifiers.h"
 #include "BBBShotgunDefinition.generated.h"
 
 class UAnimMontage;
@@ -127,9 +127,9 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持枪表现|姿态倍率", meta = (DisplayPriority = "4", DisplayName = "下蹲倍率组", ToolTip = "角色实际蹲下时叠加 全部为 1 时不变 不修改角色或镜头的角度上限"))
     FBBBShotgunCrouchedModifiers CrouchedModifiers;
 
-    /** 原地不动时对当前腰射或瞄准持枪与镜头配置的倍率 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持枪表现|姿态倍率", meta = (DisplayPriority = "5", DisplayName = "原地倍率组", ToolTip = "角色地面静止且无移动输入时叠加 全部为 1 时不变 可与下蹲倍率叠加 小于 1 抑制原地后坐"))
-    FBBBShotgunStationaryModifiers StationaryModifiers;
+    /** 按地面水平速度归一化的后坐抑制 速度 0 用组内倍率 达到参考速度后回到 1 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持枪表现|姿态倍率", meta = (DisplayPriority = "5", DisplayName = "速度后坐抑制组", ToolTip = "地面水平速度从 0 插值到参考速度 静止用组内倍率 达到参考速度后为 1 可与下蹲倍率叠加"))
+    FBBBShotgunSpeedRecoilModifiers SpeedRecoilModifiers;
 
 
     /** 腰射时贡献给相机的独立配置 */

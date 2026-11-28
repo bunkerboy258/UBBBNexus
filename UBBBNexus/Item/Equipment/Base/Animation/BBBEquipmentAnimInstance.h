@@ -247,25 +247,54 @@ public:
         return 1.0f;
     }
 
-    /** @return 原地轨迹幅度倍率 无贡献时为 1 */
+    /** @return 速度为 0 时的轨迹幅度倍率 无贡献时为 1 */
     UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
-    virtual float GetStationaryRecoilScale() const
+    virtual float GetSpeedRecoilScale() const
     {
         return 1.0f;
     }
 
-    /** @return 原地后向震动倍率 无贡献时为 1 */
+    /** @return 速度为 0 时的后向震动倍率 无贡献时为 1 */
     UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
-    virtual float GetStationaryBackwardRecoilScale() const
+    virtual float GetSpeedBackwardRecoilScale() const
     {
         return 1.0f;
     }
 
-    /** @return 原地镜头冲击倍率 无贡献时为 1 */
+    /** @return 速度为 0 时的镜头冲击倍率 无贡献时为 1 */
     UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
-    virtual float GetStationaryCameraImpulseScale() const
+    virtual float GetSpeedCameraImpulseScale() const
     {
         return 1.0f;
+    }
+
+    /** @return 地面水平速度归一化参考 厘米每秒 无贡献时为 350 */
+    UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
+    virtual float GetSpeedRecoilReferenceSpeed() const
+    {
+        return 350.0f;
+    }
+
+    /**
+     * 地面水平速度归一化后坐抑制倍率
+     * @param MinScale\t速度为 0 时的倍率
+     * @param ReferenceSpeed\t达到后倍率回到 1 的地面水平速度
+     * @param GroundSpeed2D\t当前地面水平速度
+     * @param bOnGround\t非地面时返回 1（空中由空中倍率单独处理）
+     */
+    UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
+    static float ResolveSpeedRecoilFactor(float MinScale, float ReferenceSpeed, float GroundSpeed2D, bool bOnGround)
+    {
+        if (!bOnGround)
+        {
+            return 1.0f;
+        }
+        if (ReferenceSpeed <= UE_KINDA_SMALL_NUMBER)
+        {
+            return MinScale;
+        }
+        const float Alpha = FMath::Clamp(GroundSpeed2D / ReferenceSpeed, 0.0f, 1.0f);
+        return FMath::Lerp(MinScale, 1.0f, Alpha);
     }
 
     /**

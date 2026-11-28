@@ -41,7 +41,8 @@ void UBBBPistolAnimInstance::PublishPistolSnapshot(
     CrouchedSwayFrequencyScale = Definition.CrouchedModifiers.SwayFrequencyScale;
     CrouchedCameraImpulseScale = Definition.CrouchedModifiers.CameraImpulseScale;
     CrouchedCameraRecoveryScale = Definition.CrouchedModifiers.CameraRecoveryScale;
-    StationaryRecoilScale = Definition.StationaryModifiers.RecoilScale;
-    StationaryBackwardRecoilScale = Definition.StationaryModifiers.BackwardRecoilScale;
-    StationaryCameraImpulseScale = Definition.StationaryModifiers.CameraImpulseScale;
+    SpeedRecoilScale = Definition.SpeedRecoilModifiers.RecoilScale;
+    SpeedBackwardRecoilScale = Definition.SpeedRecoilModifiers.BackwardRecoilScale;
+    SpeedCameraImpulseScale = Definition.SpeedRecoilModifiers.CameraImpulseScale;
+    SpeedRecoilReferenceSpeed = Definition.SpeedRecoilModifiers.ReferenceSpeed;
 }

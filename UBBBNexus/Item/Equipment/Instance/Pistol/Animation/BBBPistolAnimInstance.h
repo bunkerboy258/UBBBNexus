@@ -176,22 +176,28 @@ public:
         return CrouchedCameraRecoveryScale;
     }
 
-    /** @return 原地轨迹幅度倍率的只读快照 */
-    float GetStationaryRecoilScale() const override
+    /** @return 速度后坐静止轨迹幅度倍率的只读快照 */
+    float GetSpeedRecoilScale() const override
     {
-        return StationaryRecoilScale;
+        return SpeedRecoilScale;
     }
 
-    /** @return 原地后向震动倍率的只读快照 */
-    float GetStationaryBackwardRecoilScale() const override
+    /** @return 速度后坐静止后向震动倍率的只读快照 */
+    float GetSpeedBackwardRecoilScale() const override
     {
-        return StationaryBackwardRecoilScale;
+        return SpeedBackwardRecoilScale;
     }
 
-    /** @return 原地镜头冲击倍率的只读快照 */
-    float GetStationaryCameraImpulseScale() const override
+    /** @return 速度后坐静止镜头冲击倍率的只读快照 */
+    float GetSpeedCameraImpulseScale() const override
     {
-        return StationaryCameraImpulseScale;
+        return SpeedCameraImpulseScale;
+    }
+
+    /** @return 速度后坐参考速度的只读快照 */
+    float GetSpeedRecoilReferenceSpeed() const override
+    {
+        return SpeedRecoilReferenceSpeed;
     }
 
 protected:
@@ -323,12 +329,15 @@ private:
     /** 下蹲镜头回零速度倍率 由动画系统发布 */
     float CrouchedCameraRecoveryScale = 1.0f;
 
-    /** 原地轨迹幅度倍率 由动画系统发布 */
-    float StationaryRecoilScale = 1.0f;
+    /** 速度后坐静止轨迹幅度倍率 由动画系统发布 */
+    float SpeedRecoilScale = 1.0f;
 
-    /** 原地后向震动倍率 由动画系统发布 */
-    float StationaryBackwardRecoilScale = 1.0f;
+    /** 速度后坐静止后向震动倍率 由动画系统发布 */
+    float SpeedBackwardRecoilScale = 1.0f;
 
-    /** 原地镜头冲击倍率 由动画系统发布 */
-    float StationaryCameraImpulseScale = 1.0f;
+    /** 速度后坐静止镜头冲击倍率 由动画系统发布 */
+    float SpeedCameraImpulseScale = 1.0f;
+
+    /** 速度后坐参考速度 由动画系统发布 */
+    float SpeedRecoilReferenceSpeed = 350.0f;
 };
