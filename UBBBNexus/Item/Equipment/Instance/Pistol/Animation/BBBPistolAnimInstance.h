@@ -176,6 +176,24 @@ public:
         return CrouchedCameraRecoveryScale;
     }
 
+    /** @return 原地轨迹幅度倍率的只读快照 */
+    float GetStationaryRecoilScale() const override
+    {
+        return StationaryRecoilScale;
+    }
+
+    /** @return 原地后向震动倍率的只读快照 */
+    float GetStationaryBackwardRecoilScale() const override
+    {
+        return StationaryBackwardRecoilScale;
+    }
+
+    /** @return 原地镜头冲击倍率的只读快照 */
+    float GetStationaryCameraImpulseScale() const override
+    {
+        return StationaryCameraImpulseScale;
+    }
+
 protected:
     /** 当前弹量 */
     UPROPERTY(BlueprintReadOnly, Transient, meta = (DisplayName = "已装填弹药"))
@@ -304,4 +322,13 @@ private:
 
     /** 下蹲镜头回零速度倍率 由动画系统发布 */
     float CrouchedCameraRecoveryScale = 1.0f;
+
+    /** 原地轨迹幅度倍率 由动画系统发布 */
+    float StationaryRecoilScale = 1.0f;
+
+    /** 原地后向震动倍率 由动画系统发布 */
+    float StationaryBackwardRecoilScale = 1.0f;
+
+    /** 原地镜头冲击倍率 由动画系统发布 */
+    float StationaryCameraImpulseScale = 1.0f;
 };

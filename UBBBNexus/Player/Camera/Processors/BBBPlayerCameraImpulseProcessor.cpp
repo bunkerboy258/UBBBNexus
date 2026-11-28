@@ -4,6 +4,7 @@
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
 #include "GameFramework/PlayerController.h"
 #include "BBBWork/UBBBNexus/Character/Animation/BBBAnimInstance.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/Animation/BBBEquipmentAnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 
@@ -38,13 +39,26 @@ void FBBBPlayerCameraImpulseProcessor::Update(ABBBPlayerCameraSystem &CameraSyst
         CameraSystem.ActiveRecoilSettings = Settings;
         const int32 NewShots = FMath::Max(0, FireSequence - CameraSystem.LastFireSequence);
         CameraSystem.LastFireSequence = FireSequence;
+        float StationaryImpulseScale = 1.0f;
+        if (const UBBBEquipmentAnimInstance *EquipmentAnimation = Cast<UBBBEquipmentAnimInstance>(Source))
+        {
+            const auto &Facts = CameraSystem.Character->RuntimeData.Animation.ReadAnimationFactState();
+            const bool bStationary = Facts.bIsMovingOnGround
+                && Facts.Velocity.SizeSquared() <= UE_KINDA_SMALL_NUMBER
+                && Facts.MovementInput.SizeSquared() <= UE_KINDA_SMALL_NUMBER;
+            if (bStationary)
+            {
+                StationaryImpulseScale = EquipmentAnimation->GetStationaryCameraImpulseScale();
+            }
+        }
         for (int32 ShotIndex = 0; ShotIndex < NewShots; ++ShotIndex)
         {
             FBBBPlayerCameraInput Shot;
-            Shot.Impulse = Settings.ImpulseDegrees + FVector(
+            Shot.Impulse = (Settings.ImpulseDegrees + FVector(
                 FMath::FRandRange(-Settings.RandomDegrees.X, Settings.RandomDegrees.X),
                 FMath::FRandRange(-Settings.RandomDegrees.Y, Settings.RandomDegrees.Y),
-                FMath::FRandRange(-Settings.RandomDegrees.Z, Settings.RandomDegrees.Z));
+                FMath::FRandRange(-Settings.RandomDegrees.Z, Settings.RandomDegrees.Z)))
+                * StationaryImpulseScale;
             CameraSystem.Submit(Shot);
             if (!Shot.Impulse.ContainsNaN())
             {

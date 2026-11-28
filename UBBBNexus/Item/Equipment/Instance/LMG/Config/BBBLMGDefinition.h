@@ -7,6 +7,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/LMG/Config/Handling/BBBLMGAirborneModifiers.h"
 #include "BBBWork/UBBBNexus/Player/Camera/Config/BBBPlayerCameraRecoilSettings.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/LMG/Config/Handling/BBBLMGCrouchedModifiers.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/LMG/Config/Handling/BBBLMGStationaryModifiers.h"
 #include "BBBLMGDefinition.generated.h"
 
 class UAnimMontage;
@@ -105,6 +106,11 @@ public:
     /** 下蹲时对当前腰射或瞄准持枪与镜头配置的倍率 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持枪表现|姿态倍率", meta = (DisplayPriority = "4", DisplayName = "下蹲倍率组", ToolTip = "角色实际蹲下时叠加 全部为 1 时不变 不修改角色或镜头的角度上限"))
     FBBBLMGCrouchedModifiers CrouchedModifiers;
+
+    /** 原地不动时对当前腰射或瞄准持枪与镜头配置的倍率 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持枪表现|姿态倍率", meta = (DisplayPriority = "5", DisplayName = "原地倍率组", ToolTip = "角色地面静止且无移动输入时叠加 全部为 1 时不变 可与下蹲倍率叠加 小于 1 抑制原地后坐"))
+    FBBBLMGStationaryModifiers StationaryModifiers;
+
 
     /** 腰射时贡献给相机的独立配置 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "镜头后坐力|基础姿态", meta = (DisplayPriority = "1", DisplayName = "腰射镜头组", ToolTip = "相机蓝图按角色瞄准意图选择 只影响镜头冲击 回零及纵向保留 不替代枪口方向冲击"))

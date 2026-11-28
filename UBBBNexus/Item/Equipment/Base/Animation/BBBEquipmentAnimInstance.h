@@ -247,6 +247,27 @@ public:
         return 1.0f;
     }
 
+    /** @return 原地轨迹幅度倍率 无贡献时为 1 */
+    UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
+    virtual float GetStationaryRecoilScale() const
+    {
+        return 1.0f;
+    }
+
+    /** @return 原地后向震动倍率 无贡献时为 1 */
+    UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
+    virtual float GetStationaryBackwardRecoilScale() const
+    {
+        return 1.0f;
+    }
+
+    /** @return 原地镜头冲击倍率 无贡献时为 1 */
+    UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
+    virtual float GetStationaryCameraImpulseScale() const
+    {
+        return 1.0f;
+    }
+
     /**
      * 只读采样本实例已经发布的曲线 不维护累积或回落状态
      * @param Position\t动画 Processor 计算的曲线位置
