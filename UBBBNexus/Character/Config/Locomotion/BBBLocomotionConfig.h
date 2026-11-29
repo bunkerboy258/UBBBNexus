@@ -83,7 +83,7 @@ struct FBBBCharacterLocomotionConfig
 
     /** 最大可行走地面坡度角 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|角色移动组件", meta = (ClampMin = "0.0", ClampMax = "90.0", DisplayName = "可行走坡面角度"))
-    float WalkableFloorAngle = 44.765f;
+    float WalkableFloorAngle = 50.0f;
 
     /** 制动子步最大时间 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|角色移动组件", meta = (ClampMin = "0.0166", ClampMax = "0.05", DisplayName = "制动子步长"))
