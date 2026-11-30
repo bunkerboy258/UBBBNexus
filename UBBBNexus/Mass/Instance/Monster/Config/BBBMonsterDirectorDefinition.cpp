@@ -35,7 +35,7 @@ bool UBBBMonsterDirectorDefinition::Validate(FString& Error) const
     }
     if (bEnableDynamicHorde)
     {
-        if (!DynamicHordeSpawnDefinition || !DynamicHordeSpawnDefinition->Validate(Error))
+        if (!bModuleLayout && (!DynamicHordeSpawnDefinition || !DynamicHordeSpawnDefinition->Validate(Error)))
         {
             Error = TEXT("动态波次出生配置无效 ") + Error;
             return false;
@@ -59,7 +59,7 @@ bool UBBBMonsterDirectorDefinition::Validate(FString& Error) const
             return false;
         }
         SeenEvents.Add(Wave.EventId);
-        if (!Wave.SpawnDefinition || !Wave.SpawnDefinition->Validate(Error))
+        if (Wave.Rounds == INDEX_NONE && (!Wave.SpawnDefinition || !Wave.SpawnDefinition->Validate(Error)))
         {
             Error = FString::Printf(TEXT("预制波次 %s 出生配置无效 %s"), *Wave.EventId.ToString(), *Error);
             return false;
@@ -69,7 +69,7 @@ bool UBBBMonsterDirectorDefinition::Validate(FString& Error) const
             Error = FString::Printf(TEXT("预制波次 %s 数量或间隔无效"), *Wave.EventId.ToString());
             return false;
         }
-        if (Wave.Mode == EBBBMonsterDirectorEventWaveMode::Burst && Wave.TotalCount < 1)
+        if (Wave.Rounds == INDEX_NONE && Wave.Mode == EBBBMonsterDirectorEventWaveMode::Burst && Wave.TotalCount < 1)
         {
             Error = FString::Printf(TEXT("单波爆发事件 %s 的总生成上限必须大于零"), *Wave.EventId.ToString());
             return false;

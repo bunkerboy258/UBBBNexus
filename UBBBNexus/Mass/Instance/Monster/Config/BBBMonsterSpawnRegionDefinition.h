@@ -4,6 +4,7 @@
 #include "BBBMonsterSpawnRegionDefinition.generated.h"
 
 class UBBBMonsterSpawnDefinition;
+class ABBBMonsterDirectorModulePresentationActor;
 
 /** 从地图配置采集的区域纯值快照 */
 USTRUCT(BlueprintType)
@@ -42,11 +43,14 @@ struct ABBB_EVAC_API FBBBMonsterSpawnRegionDefinition final
     /** 固有刷怪区可选覆盖的出生配置 为空使用导演默认配置 */
     TWeakObjectPtr<UBBBMonsterSpawnDefinition> SpawnDefinitionOverride;
 
+    /** 所属导演模块用于判断流送区域是否已激活 */
+    TWeakObjectPtr<ABBBMonsterDirectorModulePresentationActor> Module;
+
     /** @return 标识与区域尺寸是否有效 */
     bool IsValid() const
     {
-        return static_cast<uint8>(Shape) <= static_cast<uint8>(EBBBMonsterSpawnRegionShape::Disk)
-            && static_cast<uint8>(Role) <= static_cast<uint8>(EBBBMonsterSpawnRegionRole::BlockSpawn)
+        return static_cast<uint8>(Shape) <= static_cast<uint8>(EBBBMonsterSpawnRegionShape::Point)
+            && static_cast<uint8>(Role) <= static_cast<uint8>(EBBBMonsterSpawnRegionRole::Placed)
             && !Id.IsNone() && !Transform.ContainsNaN() && !Extent.ContainsNaN()
             && Extent.GetMin() > 0.0 && Transform.GetScale3D().GetMin() > 0.0
             && PopulationCount >= 1 && FMath::IsFinite(ActivationRadius) && ActivationRadius >= 0.0f;
@@ -59,7 +63,7 @@ struct ABBB_EVAC_API FBBBMonsterSpawnRegionDefinition final
     bool Contains(const FVector& Location) const
     {
         const FVector Local = Transform.InverseTransformPosition(Location);
-        if (Shape != EBBBMonsterSpawnRegionShape::Box)
+        if (Shape == EBBBMonsterSpawnRegionShape::Cylinder || Shape == EBBBMonsterSpawnRegionShape::Disk)
         {
             return Local.SizeSquared2D() <= FMath::Square(Extent.X) && FMath::Abs(Local.Z) <= Extent.Z;
         }
@@ -74,7 +78,7 @@ struct ABBB_EVAC_API FBBBMonsterSpawnRegionDefinition final
     {
         const FVector Local = Transform.InverseTransformPosition(Location);
         const FVector Scale = Transform.GetScale3D().GetAbs();
-        if (Shape != EBBBMonsterSpawnRegionShape::Box)
+        if (Shape == EBBBMonsterSpawnRegionShape::Cylinder || Shape == EBBBMonsterSpawnRegionShape::Disk)
         {
             const double Radial = FMath::Max(0.0, Local.Size2D() - Extent.X) * FMath::Max(Scale.X, Scale.Y);
             const double Vertical = FMath::Max(0.0, FMath::Abs(Local.Z) - Extent.Z) * Scale.Z;

@@ -57,6 +57,7 @@ void UBBBMonsterDirectorParseProcessor::Execute(FMassEntityManager&, FMassExecut
                             if (Event.EventId == Spawn.EventId)
                             {
                                 Event.Spawned += Delta;
+                                Event.RegionSpawned += Delta;
                                 break;
                             }
                         }
@@ -86,10 +87,16 @@ void UBBBMonsterDirectorParseProcessor::Execute(FMassEntityManager&, FMassExecut
             Consume(Input.TriggerEventWave);
             Consume(Input.StopEventWave);
             Consume(Input.Stop);
-            if (!State.bRunning)
+            const bool bEventStopped = Spawn.Reserved > 0 && Spawn.Source == EBBBMonsterSpawnSource::EventWave
+                && !State.ActiveEvents.ContainsByPredicate([&Spawn](const FBBBMonsterDirectorActiveEvent& Event)
+                {
+                    return Event.EventId == Spawn.EventId;
+                });
+            if (!State.bRunning || bEventStopped)
             {
                 Job.bActive = false;
                 Requests[Index].Request.bActive = false;
+                Spawn.Reserved = 0;
             }
         }
     });

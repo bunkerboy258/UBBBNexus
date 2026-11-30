@@ -63,6 +63,9 @@ public:
     /** @param Settings 当前世界使用的表现配置 @return 无 排队准备少量常用残肢 */
     void Prepare(const UBBBMonsterPresentationDefinition &Settings);
 
+    /** @return 初始残肢槽是否就绪 */
+    bool HasPreparedSlots() const { return Pieces.Num() >= DesiredSlots; }
+
     /** @return 当前模拟部件数量 */
     int32 GetSimulatingCount() const;
 

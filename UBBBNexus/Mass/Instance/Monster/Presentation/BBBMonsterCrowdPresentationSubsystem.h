@@ -20,6 +20,8 @@ public:
     virtual void Deinitialize() override;
 
     bool HasPresentation(FMassEntityHandle Entity) const;
+    /** 提前为指定骨架构建并注册 GPU Crowd 实例组件 消除首次接近或切换时的编译卡顿 */
+    bool Prewarm(USkeletalMesh& Mesh);
     bool Present(FMassEntityHandle Entity, USkeletalMesh& Mesh, const FTransform& Target,
         int32 Sequence, float Phase, bool bFrozen, float Alpha, float DeltaSeconds, FTransform& Display);
     void EndFrame();

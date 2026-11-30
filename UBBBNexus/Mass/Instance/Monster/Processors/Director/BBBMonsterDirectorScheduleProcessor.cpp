@@ -1,5 +1,6 @@
 #include "BBBMonsterDirectorScheduleProcessor.h"
 #include "Engine/World.h"
+#include "Engine/Level.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "MassCommonFragments.h"
@@ -16,11 +17,72 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Health/BBBMonsterHealthFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Spawn/BBBMonsterSpawnInputFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Spawn/BBBMonsterSpawnProcessor.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Presentation/BBBMonsterDirectorModulePresentationActor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Tags/BBBMonsterDirectorTag.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Tags/BBBMonsterTag.h"
 
 namespace
 {
+    bool IsRegionActive(const FBBBMonsterSpawnRegionDefinition& Region)
+    {
+        const auto* Module = Region.Module.Get();
+        return !Module || (Module->HasActorBegunPlay() && Module->GetLevel() && Module->GetLevel()->bIsVisible);
+    }
+
+    bool ScheduleModuleRound(FBBBMonsterDirectorFragment& State, FBBBMonsterDirectorActiveEvent& Event,
+        const FBBBMonsterDirectorEventWaveDefinition& Wave, const int32 Slots, const double Now)
+    {
+        if (Event.RegionIndex == Wave.RegionIds.Num())
+        {
+            ++Event.RoundIndex;
+            Event.RegionIndex = 0;
+            Event.NextSpawnTime = Now + Wave.Interval;
+            return Wave.Rounds == 0 || Event.RoundIndex < Wave.Rounds;
+        }
+        const FName RegionId = Wave.RegionIds[Event.RegionIndex];
+        const auto* Region = State.Regions.FindByPredicate([RegionId](const FBBBMonsterSpawnRegionDefinition& Item)
+        {
+            return Item.Id == RegionId;
+        });
+        const auto* Rules = State.Definition.Get();
+        if (Event.RegionStartedAt < 0.0)
+        {
+            Event.RegionStartedAt = Now;
+        }
+        const bool bComplete = Event.RegionSpawned >= Wave.BatchCount;
+        if (Slots <= 0 && !bComplete)
+        {
+            Event.RegionStartedAt = -1.0;
+            return true;
+        }
+        const bool bTimedOut = Now - Event.RegionStartedAt >= Rules->QueryTimeout * 2.0;
+        if (bComplete || bTimedOut)
+        {
+            if (!bComplete)
+            {
+                UE_LOG(LogTemp, Warning, TEXT("[BBBMonsterDirector] 事件 %s 第 %d 轮 区域 %s 只生成 %d/%d"),
+                    *Event.EventId.ToString(), Event.RoundIndex + 1, *RegionId.ToString(), Event.RegionSpawned, Wave.BatchCount);
+            }
+            ++Event.RegionIndex;
+            Event.RegionSpawned = 0;
+            Event.RegionStartedAt = -1.0;
+            return true;
+        }
+        if (Region && IsRegionActive(*Region) && Region->SpawnDefinitionOverride.IsValid())
+        {
+            auto& Request = State.Queue.AddDefaulted_GetRef();
+            Request.Source = EBBBMonsterSpawnSource::EventWave;
+            Request.EventId = Event.EventId;
+            Request.Definition = Region->SpawnDefinitionOverride;
+            Request.Regions.Add(*Region);
+            Request.Count = FMath::Min(Wave.BatchCount - Event.RegionSpawned, Slots);
+            Request.InitialTargetPlayerId = Event.InitialTargetPlayerId;
+            Request.bAlertOnSpawn = true;
+        }
+        Event.NextSpawnTime = Now + Rules->RetryInterval;
+        return true;
+    }
+
     struct FPlayerObserver
     {
         FVector Location = FVector::ZeroVector;
@@ -243,7 +305,9 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
             // 1. 固有僵尸通道：玩家靠近未激活的固有区时一次性入队
             for (const auto& Region : State.Regions)
             {
-                if (Region.Role != EBBBMonsterSpawnRegionRole::Population || State.ActivatedPopulationRegionIds.Contains(Region.Id))
+                const bool bPlaced = Region.Role == EBBBMonsterSpawnRegionRole::Placed;
+                if ((!bPlaced && Region.Role != EBBBMonsterSpawnRegionRole::Population)
+                    || !IsRegionActive(Region) || State.ActivatedPopulationRegionIds.Contains(Region.Id))
                 {
                     continue;
                 }
@@ -254,7 +318,7 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                     continue;
                 }
                 const double Radius = Region.ActivationRadius > 0.0f ? Region.ActivationRadius : Definition->PopulationActivationRadius;
-                bool bTrigger = Players.IsEmpty() && PopDef->bAllowWithoutObservers;
+                bool bTrigger = bPlaced || (Players.IsEmpty() && PopDef->bAllowWithoutObservers);
                 for (const auto& Player : Players)
                 {
                     if (Region.DistanceToPoint(Player.Location) <= Radius)
@@ -282,9 +346,29 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
             {
                 auto& Event = State.ActiveEvents[EventIdx];
                 const auto* WaveDef = Definition->FindEventWave(Event.EventId);
-                if (!WaveDef || !WaveDef->SpawnDefinition)
+                if (!WaveDef || (WaveDef->Rounds == INDEX_NONE && !WaveDef->SpawnDefinition))
                 {
                     State.ActiveEvents.RemoveAt(EventIdx);
+                    continue;
+                }
+                const bool bInFlight = (Spawn.Reserved > 0 && Spawn.Source == EBBBMonsterSpawnSource::EventWave && Spawn.EventId == Event.EventId)
+                    || State.Queue.ContainsByPredicate([Id = Event.EventId](const FBBBMonsterDirectorQueuedRequest& Item)
+                    {
+                        return Item.Source == EBBBMonsterSpawnSource::EventWave && Item.EventId == Id;
+                    });
+                if (bInFlight || Now < Event.NextSpawnTime)
+                {
+                    continue;
+                }
+                const int32 CurrentEventAlive = EventAlive.FindRef(TPair<FGuid, FName>(State.InstanceId, Event.EventId));
+                const int32 WorldSlots = FMath::Max(0, WorldLimit - WorldAlive - Reserved);
+                if (WaveDef->Rounds != INDEX_NONE)
+                {
+                    const int32 Slots = FMath::Min(WorldSlots, WaveDef->MaxAlive - CurrentEventAlive);
+                    if (!ScheduleModuleRound(State, Event, *WaveDef, Slots, Now))
+                    {
+                        State.ActiveEvents.RemoveAt(EventIdx);
+                    }
                     continue;
                 }
                 auto ScaledWave = *WaveDef;
@@ -302,17 +386,6 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                     State.ActiveEvents.RemoveAt(EventIdx);
                     continue;
                 }
-                const bool bInFlight = (Spawn.Reserved > 0 && Spawn.Source == EBBBMonsterSpawnSource::EventWave && Spawn.EventId == Event.EventId)
-                    || State.Queue.ContainsByPredicate([Id = Event.EventId](const FBBBMonsterDirectorQueuedRequest& Item)
-                    {
-                        return Item.Source == EBBBMonsterSpawnSource::EventWave && Item.EventId == Id;
-                    });
-                if (bInFlight || Now < Event.NextSpawnTime)
-                {
-                    continue;
-                }
-                const int32 CurrentEventAlive = EventAlive.FindRef(TPair<FGuid, FName>(State.InstanceId, Event.EventId));
-                const int32 WorldSlots = FMath::Max(0, WorldLimit - WorldAlive - Reserved);
                 const int32 RequestCount = CalculateEventRequest(ScaledWave, Event.Spawned, CurrentEventAlive, WorldSlots);
                 if (RequestCount <= 0)
                 {
@@ -354,7 +427,8 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
             }
 
             // 3. 动态波次通道
-            if (Definition->bEnableDynamicHorde && Definition->DynamicHordeSpawnDefinition && !State.bDynamicHordePaused)
+            if (Definition->bEnableDynamicHorde && (Definition->bModuleLayout || Definition->DynamicHordeSpawnDefinition)
+                && !State.bDynamicHordePaused)
             {
                 const bool bPausedByEvent = Definition->bPauseDynamicHordeDuringEvent && !State.ActiveEvents.IsEmpty();
                 if (bPausedByEvent)
@@ -379,11 +453,38 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                     {
                         FBBBMonsterDirectorQueuedRequest Req;
                         Req.Source = EBBBMonsterSpawnSource::DynamicHorde;
-                        Req.Definition = Definition->DynamicHordeSpawnDefinition;
-                        BuildPlayerRingRegions(Players, Definition->DynamicHordeSampleRadius, Definition->DynamicHordeSampleHalfHeight, Req.Regions);
+                        if (Definition->bModuleLayout)
+                        {
+                            TArray<const FBBBMonsterSpawnRegionDefinition*> Eligible;
+                            for (const auto& Region : State.Regions)
+                            {
+                                if (Region.Role == EBBBMonsterSpawnRegionRole::Ambient && IsRegionActive(Region)
+                                    && Players.ContainsByPredicate([&](const FPlayerObserver& Player)
+                                    {
+                                        return Region.DistanceToPoint(Player.Location) <= Definition->DynamicHordeSampleRadius;
+                                    }))
+                                {
+                                    Eligible.Add(&Region);
+                                }
+                            }
+                            if (!Eligible.IsEmpty())
+                            {
+                                const auto& Region = *Eligible[State.DynamicHordeCounter % Eligible.Num()];
+                                Req.Definition = Region.SpawnDefinitionOverride;
+                                Req.Regions.Add(Region);
+                            }
+                        }
+                        else
+                        {
+                            Req.Definition = Definition->DynamicHordeSpawnDefinition;
+                            BuildPlayerRingRegions(Players, Definition->DynamicHordeSampleRadius, Definition->DynamicHordeSampleHalfHeight, Req.Regions);
+                        }
                         Req.Count = FMath::Clamp(FMath::RoundToInt32(Scale * Definition->DynamicHordeBatchCount), 1, 512);
                         Req.bAlertOnSpawn = true;
-                        State.Queue.Add(MoveTemp(Req));
+                        if (!Req.Regions.IsEmpty())
+                        {
+                            State.Queue.Add(MoveTemp(Req));
+                        }
                     }
                     FRandomStream Random(UBBBMonsterSpawnProcessor::RandomBits(State.Seed, ++State.DynamicHordeCounter, 0x511u));
                     State.NextDynamicHordeTime = Now + Random.FRandRange(Definition->DynamicHordeMinInterval, Definition->DynamicHordeMaxInterval);

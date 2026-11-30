@@ -27,6 +27,9 @@ public:
     /** @param Settings 当前世界实际使用的血效配置 @return 无 提前准备少量血迹 */
     void Prepare(const UBBBMonsterBloodPresentationDefinition &Settings);
 
+    /** @return 初始血迹槽是否就绪 */
+    bool HasPreparedSlots() const { return Decals.Num() >= DesiredDecals; }
+
     /**
      * @param Settings	共享静态表现配置
      * @param Impacts	本轮接触事实

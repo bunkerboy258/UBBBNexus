@@ -15,6 +15,11 @@ struct FBBBMonsterDirectorActiveEvent final
     int32 Spawned = 0;
     double NextSpawnTime = 0.0;
     int32 InitialTargetPlayerId = INDEX_NONE;
+    /** 当前轮次及区内已结算数量 */
+    int32 RoundIndex = 0;
+    int32 RegionIndex = 0;
+    int32 RegionSpawned = 0;
+    double RegionStartedAt = -1.0;
 };
 
 /** 导演内部等待提交给刷怪机的请求项 */
@@ -45,6 +50,8 @@ struct ABBB_EVAC_API FBBBMonsterDirectorFragment final : public FMassFragment
     TArray<FBBBMonsterSpawnRegionDefinition> ExcludeRegions;
     /** 已触发过的固有刷怪区标识 防止重复铺怪 */
     TSet<FName> ActivatedPopulationRegionIds;
+    /** 本局已经触发过的模块事件 */
+    TSet<FName> TriggeredModuleEvents;
     /** 当前正在运行的预制事件波次 */
     TArray<FBBBMonsterDirectorActiveEvent> ActiveEvents;
     /** 导演内部短队列 按优先级依次喂给刷怪机 */

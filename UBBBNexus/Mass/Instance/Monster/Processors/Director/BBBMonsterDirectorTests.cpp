@@ -47,7 +47,7 @@ bool FBBBMonsterDirectorBudgetTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("允许暂停动态波次"), State.bDynamicHordePaused);
 
     FBBBMonsterDirectorTriggerEventWaveLocalControlPacket Trigger;
-    Trigger.EventId = TEXT("Alarm01");
+    Trigger.Events.Add(TEXT("Alarm01"), INDEX_NONE);
     TestTrue(TEXT("配置存在的事件允许触发"), Trigger.IsValid() && Trigger.CanApply(State, Spawn));
     Trigger.Apply(State, Spawn);
     TestEqual(TEXT("触发后进入活跃事件表"), State.ActiveEvents.Num(), 1);

@@ -79,6 +79,9 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "预制波次", meta = (DisplayName = "预制波次列表"))
     TArray<FBBBMonsterDirectorEventWaveDefinition> EventWaves;
 
+    /** 当前运行配置来自现场导演模块 */
+    bool bModuleLayout = false;
+
     /**
      * @param EventId	事件标识
      * @return 匹配的预制波次配置指针 未找到返回空

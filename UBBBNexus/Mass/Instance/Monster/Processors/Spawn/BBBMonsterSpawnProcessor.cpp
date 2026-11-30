@@ -24,6 +24,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterGroundFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Spawn/BBBMonsterSpawnInitializationProcessor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Tags/BBBMonsterTag.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Presentation/BBBMonsterSpawnPreparationSubsystem.h"
 
 namespace
 {
@@ -163,6 +164,10 @@ FVector UBBBMonsterSpawnProcessor::Candidate(const TArray<FBBBMonsterSpawnRegion
         return FVector::ZeroVector;
     }
     const auto& Region = Regions[Index % Regions.Num()];
+    if (Region.Shape == EBBBMonsterSpawnRegionShape::Point)
+    {
+        return Region.Transform.GetLocation();
+    }
     FRandomStream Random(RandomBits(Seed, Index, 0x104u));
     FVector Local = FVector::ZeroVector;
     if (Region.Shape == EBBBMonsterSpawnRegionShape::Box)
@@ -261,6 +266,15 @@ void UBBBMonsterSpawnProcessor::Filter(UWorld& World, const UBBBMonsterSpawnDefi
         if (Input.ContainsNaN() || !NavData || !Navigation->ProjectPointToNavigation(Input, Projected, FVector(100.0, 100.0, 600.0), NavData))
         {
             Reason = TEXT("没有可用导航位置");
+        }
+        if (Reason.IsEmpty() && Regions.Num() == 1 && Regions[0].Shape == EBBBMonsterSpawnRegionShape::Point)
+        {
+            if (FVector::DistSquaredXY(Input, Projected.Location) > 1.0)
+            {
+                Reason = TEXT("预摆点水平位置不在导航范围");
+            }
+            Projected.Location.X = Input.X;
+            Projected.Location.Y = Input.Y;
         }
         if (Reason.IsEmpty())
         {
@@ -396,6 +410,10 @@ void UBBBMonsterSpawnProcessor::Filter(UWorld& World, const UBBBMonsterSpawnDefi
 void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMassExecutionContext& Context)
 {
     UWorld* World = Context.GetWorld();
+    if (World->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>()->IsBlocking())
+    {
+        return;
+    }
     TArray<FVector> Observers;
     TArray<FVector> Directions;
     ReadObservers(*World, Observers, Directions);
@@ -677,9 +695,17 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
                 return;
             }
             TMap<UBBBMonsterDefinition*, FBBBMonsterSpawnData> Batches;
+            const auto* Preparation = CurrentWorld->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
             for (const auto& Point : Points)
             {
                 auto* Monster = Point.Definition.Get();
+                if (Monster && !Preparation->Allows(*Monster))
+                {
+                    UE_LOG(LogTemp, Error, TEXT("[BBBMonsterSpawn] 类型未登记 %s 地图 %s 事件 %s"),
+                        *Monster->GetPathName(), *CurrentWorld->GetMapName(), *EventId.ToString());
+                    ++RejectedCount;
+                    continue;
+                }
                 if (!Monster || !Monster->EntityConfig || !CanCreateNow(*CurrentWorld, *SpawnDefinition, *Monster,
                     Point.Transform, Current->Regions, Current->ExcludeRegions, CurrentObservers, CurrentDirections, CurrentOccupied))
                 {

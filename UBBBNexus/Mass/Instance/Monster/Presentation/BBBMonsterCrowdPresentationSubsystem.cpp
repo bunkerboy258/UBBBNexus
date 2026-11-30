@@ -159,6 +159,15 @@ bool UBBBMonsterCrowdPresentationSubsystem::HasPresentation(FMassEntityHandle En
     return Component && Instance->Id.IsValid() && HasAnimatedProxy(*Component);
 }
 
+bool UBBBMonsterCrowdPresentationSubsystem::Prewarm(USkeletalMesh& Mesh)
+{
+    if (Components.Contains(&Mesh) || UnsupportedBodies.Contains(&Mesh))
+    {
+        return false;
+    }
+    return GetOrCreateComponent(Mesh) != nullptr;
+}
+
 bool UBBBMonsterCrowdPresentationSubsystem::Present(FMassEntityHandle Entity, USkeletalMesh& Mesh, const FTransform& Target,
     int32 Sequence, float Phase, bool bFrozen, float Alpha, float DeltaSeconds, FTransform& Display)
 {
