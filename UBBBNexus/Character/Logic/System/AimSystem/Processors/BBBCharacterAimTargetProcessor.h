@@ -1,4 +1,5 @@
 #pragma once
+class ABBBCharacter;
 struct FBBBCharacterControlState;
 struct FBBBAimState;
 
@@ -12,5 +13,5 @@ public:
      * @param State	瞄准运行事实
      * @return 无
      */
-    void Update(const FBBBCharacterControlState &Control, FBBBAimState &State) const;
+    void Update(const ABBBCharacter &Character, const FBBBCharacterControlState &Control, FBBBAimState &State, bool bActionsAllowed) const;
 };

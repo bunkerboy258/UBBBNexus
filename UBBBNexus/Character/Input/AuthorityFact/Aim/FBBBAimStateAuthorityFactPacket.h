@@ -14,9 +14,12 @@ struct FBBBAimStateAuthorityFactPacket final
     /** 世界空间瞄准目标 */
     FVector AimTargetWorld = FVector::ZeroVector;
 
+    /** 角色实际交给动画的世界空间瞄准点 */
+    FVector PoseAimTargetWorld = FVector::ZeroVector;
+
     bool IsValid() const
     {
-        return !AimTargetWorld.ContainsNaN();
+        return !AimTargetWorld.ContainsNaN() && !PoseAimTargetWorld.ContainsNaN();
     }
 
     bool CanApply(const FBBBCharacterInputContext &Context) const
@@ -28,6 +31,8 @@ struct FBBBAimStateAuthorityFactPacket final
     {
         Context.Aim.bIsAiming = bIsAiming;
         Context.Aim.AimTargetWorld = AimTargetWorld;
+        Context.Aim.PoseAimTargetWorld = PoseAimTargetWorld;
+        Context.Aim.DepthEquipment.Reset();
         if (Context.bIsMirror)
         {
             Context.Control.bFire = bFire;

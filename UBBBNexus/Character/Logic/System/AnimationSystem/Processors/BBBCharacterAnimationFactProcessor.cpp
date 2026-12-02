@@ -74,7 +74,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
         AimOrigin = CharacterMesh->GetSocketLocation(AimConfig.AimIKOriginBoneName);
     }
 
-    const FVector AimTargetWorld = AimState.AimTargetWorld;
+    const FVector AimTargetWorld = AimState.PoseAimTargetWorld;
     const bool bCanUseAimTarget = !AimTargetWorld.ContainsNaN()
         && !AimOrigin.ContainsNaN()
         && !(AimTargetWorld - AimOrigin).IsNearlyZero();

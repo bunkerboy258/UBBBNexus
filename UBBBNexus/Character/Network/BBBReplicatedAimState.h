@@ -21,4 +21,8 @@ struct FBBBReplicatedAimState final
     /** 使用网络定点压缩的世界空间瞄准目标 */
     UPROPERTY()
     FVector_NetQuantize10 AimTargetWorld = FVector::ZeroVector;
+
+    /** 控制端已确认的角色瞄准点 */
+    UPROPERTY()
+    FVector_NetQuantize10 PoseAimTargetWorld = FVector::ZeroVector;
 };

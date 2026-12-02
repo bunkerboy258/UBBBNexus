@@ -396,7 +396,9 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
     FVector ViewLocation;
     FRotator ViewRotation;
     Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
-    AimState.AimTargetWorld = ResolveAimTargetWorld(ViewLocation, Facing.Vector());
+    AimState.AimRayOrigin = ViewLocation;
+    AimState.AimRayDirection = Facing.Vector();
+    AimState.AimTargetWorld = ResolveAimTargetWorld(ViewLocation, AimState.AimRayDirection);
     Character->SubmitInput(MovementState);
     Character->SubmitInput(AimState);
     Character->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{bFire});

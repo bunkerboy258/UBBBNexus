@@ -16,6 +16,7 @@ void FBBBAimObservationProcessor::Update(FBBBCharacterNetworkUpdateContext &Cont
     ReplicatedAimState.bIsAiming = Context.AimState.bIsAiming;
     ReplicatedAimState.bFire = Context.Data.Parse.ReadControlState().bFire;
     ReplicatedAimState.AimTargetWorld = Context.AimState.AimTargetWorld;
+    ReplicatedAimState.PoseAimTargetWorld = Context.AimState.PoseAimTargetWorld;
 
     // 首次观测立即发送 瞄准开关变化优先于周期节流
     bool bShouldTransmit = !Context.AimObservationState.LastObservedAim.IsSet();
@@ -31,7 +32,8 @@ void FBBBAimObservationProcessor::Update(FBBBCharacterNetworkUpdateContext &Cont
         const bool bTargetChanged = !FVector(Previous.AimTargetWorld).Equals(
             FVector(ReplicatedAimState.AimTargetWorld),
             0.5f);
-        bShouldTransmit |= bIntervalElapsed && bTargetChanged;
+        const bool bPoseChanged = !FVector(Previous.PoseAimTargetWorld).Equals(ReplicatedAimState.PoseAimTargetWorld, 0.5f);
+        bShouldTransmit |= bIntervalElapsed && (bTargetChanged || bPoseChanged);
     }
 
     // 只在发送条件成立时推进快照和时间 保证间隔从上次实际提交计算

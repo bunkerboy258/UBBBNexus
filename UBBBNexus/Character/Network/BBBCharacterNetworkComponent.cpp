@@ -164,7 +164,8 @@ void UBBBCharacterNetworkComponent::ServerSubmitAimState_Implementation(
     if (!ensureMsgf(
         Character
             && IsOwnerAuthority()
-            && !FVector(AimState.AimTargetWorld).ContainsNaN(),
+            && !FVector(AimState.AimTargetWorld).ContainsNaN()
+            && !FVector(AimState.PoseAimTargetWorld).ContainsNaN(),
         TEXT("瞄准状态网络投递被拒绝")))
     {
         return;
@@ -272,6 +273,7 @@ void UBBBCharacterNetworkComponent::SubmitAimStateInput(
     Packet.bIsAiming = AimState.bIsAiming;
     Packet.bFire = AimState.bFire;
     Packet.AimTargetWorld = AimState.AimTargetWorld;
+    Packet.PoseAimTargetWorld = AimState.PoseAimTargetWorld;
     Character->SubmitInput(MoveTemp(Packet));
 }
 
