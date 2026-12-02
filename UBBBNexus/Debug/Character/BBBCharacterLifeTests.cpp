@@ -79,9 +79,9 @@ bool FBBBCharacterLifeTest::RunTest(const FString &Parameters)
         }
         World->Tick(LEVELTICK_All, 0.1f);
     };
-    const auto Damage = [&](float Amount)
+    const auto Damage = [&](float Amount, const FVector& Direction = FVector::ForwardVector)
     {
-        Character->SubmitInput(FBBBCharacterDamageLocalControlPacket{{FBBBHitContribution{Amount, TEXT("spine_03"), Character->GetActorLocation(), FVector::ForwardVector}}});
+        Character->SubmitInput(FBBBCharacterDamageLocalControlPacket{{FBBBHitContribution{Amount, TEXT("spine_03"), Character->GetActorLocation(), Direction}}});
     };
     Step();
     const float MaxHealth = Character->GetCharacterConfig().MaximumHealth;
@@ -122,7 +122,8 @@ bool FBBBCharacterLifeTest::RunTest(const FString &Parameters)
     Overhead->RegisterComponent();
     Ceiling->SetActorLocation(FVector(0.0f, 0.0f, 140.0f));
 
-    Damage(MaxArmor + MaxHealth + 100.0f);
+    // 低顶场景验证动画倒地胶囊。定向致倒会进入布娃娃，由下方冲击场景单独覆盖。
+    Damage(MaxArmor + MaxHealth + 100.0f, FVector::ZeroVector);
     Damage(50.0f);
     Step();
     TestTrue(TEXT("致倒地命中不溢出"), Character->GetLifePhase() == EBBBCharacterLifePhase::Downed);

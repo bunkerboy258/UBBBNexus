@@ -30,6 +30,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Projectile/Presentation/BBBProjectilePresentation.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Projectile/Fragments/Collision/BBBProjectileImpact.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterAuraFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Health/BBBMonsterHealthInputFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Health/BBBMonsterHealthFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Network/BBBMonsterNetworkInputFragment.h"
@@ -94,7 +95,7 @@ bool FBBBMassRuntimeTest::RunTest(const FString& Parameters)
         FBBBMonsterHitReactionFragment::StaticStruct(),
         FBBBMonsterPerceptionInputFragment::StaticStruct(), FBBBMonsterStimulusFragment::StaticStruct(),
         FBBBMonsterVariationFragment::StaticStruct(), FBBBMonsterGoreFragment::StaticStruct(), FBBBMonsterGroundFragment::StaticStruct(),
-        FBBBMonsterTraversalFragment::StaticStruct()
+        FBBBMonsterTraversalFragment::StaticStruct(), FBBBMonsterAuraFragment::StaticStruct()
     });
     const FMassEntityHandle Monster = Manager.CreateEntity(MonsterType);
     const FGuid InstanceId = FGuid::NewGuid();
@@ -176,6 +177,7 @@ bool FBBBMassRuntimeTest::RunTest(const FString& Parameters)
 
     const auto CombinedBaseline = Manager.GetFragmentDataChecked<FBBBMonsterDamageFragment>(Monster).Contributions;
     const auto ReactionBaseline = Manager.GetFragmentDataChecked<FBBBMonsterHitReactionFragment>(Monster);
+    const auto HealthBaseline = Manager.GetFragmentDataChecked<FBBBMonsterHealthFragment>(Monster);
     FBBBHitContribution Gun{10.f};
     Gun.Part = 0;
     Gun.AddDurableDamage = 10.f;
@@ -208,7 +210,7 @@ bool FBBBMassRuntimeTest::RunTest(const FString& Parameters)
     // 结束独立夹具场景 后续弹丸用例继续使用原有四十生命基线
     Manager.GetFragmentDataChecked<FBBBMonsterDamageFragment>(Monster).Contributions = CombinedBaseline;
     Manager.GetFragmentDataChecked<FBBBMonsterHitReactionFragment>(Monster) = ReactionBaseline;
-    Consume();
+    Manager.GetFragmentDataChecked<FBBBMonsterHealthFragment>(Monster) = HealthBaseline;
 
     const FMassArchetypeHandle ProjectileType = Manager.CreateArchetype({
         FTransformFragment::StaticStruct(), FMassVelocityFragment::StaticStruct(),
@@ -328,15 +330,20 @@ bool FBBBMassRuntimeTest::RunTest(const FString& Parameters)
         Manager.GetFragmentDataChecked<FBBBMonsterNetworkFragment>(Monster).ReceivedRevision, 3u);
 
     World->WorldType = EWorldType::PIE;
-    World->SetPlayInEditorInitialNetMode(NM_Client);
     Manager.GetFragmentDataChecked<FBBBMonsterDeathFragment>(Monster).DestroyAtTime = 0.0f;
+    World->SetPlayInEditorInitialNetMode(NM_ListenServer);
     Run(UBBBMonsterLifecycleProcessor::StaticClass());
     TestTrue(TEXT("尚未交接最终贡献不能回收"), Manager.IsEntityValid(Monster));
     Manager.GetFragmentDataChecked<FBBBMonsterNetworkFragment>(Monster).bDamageSubmitted = true;
+    World->SetPlayInEditorInitialNetMode(NM_Client);
+    Run(UBBBMonsterLifecycleProcessor::StaticClass());
+    TestTrue(TEXT("镜像不能擅自回收死亡实例"), Manager.IsEntityValid(Monster));
+    World->SetPlayInEditorInitialNetMode(NM_ListenServer);
     Run(UBBBMonsterLifecycleProcessor::StaticClass());
     TestFalse(TEXT("交接后允许安全回收"), Manager.IsEntityValid(Monster));
     TestFalse(TEXT("回收实体拒绝旧输入"), Mass->SubmitInput(Monster, Damage));
     World->WorldType = EWorldType::Game;
+    World->SetPlayInEditorInitialNetMode(NM_Standalone);
 
     const FMassEntityHandle NewMonster = Manager.CreateEntity(MonsterType);
     Manager.GetFragmentDataChecked<FBBBMonsterNetworkFragment>(NewMonster).InstanceId = FGuid::NewGuid();
