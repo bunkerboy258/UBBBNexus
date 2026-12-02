@@ -10,6 +10,8 @@ struct FBBBCharacterItemOperationState final
     GENERATED_BODY()
     /** 待获得的型号 */
     TArray<FName> PendingItemIds;
+    /** 需一并入包的请求，其首项索引和项数 */
+    TMap<int32, int32> AtomicAcquisitionGroups;
     /** 与型号对应的整次获取数量 */
     TArray<int32> PendingQuantities;
     /** 与获得请求逐项对应的可选来源身份 */

@@ -12,21 +12,11 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 
-void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContext &Context) const
+namespace
 {
-    auto &Inventory = Context.RuntimeData.Item.ItemInventoryState;
-    auto &Operations = Context.RuntimeData.Item.ItemOperationState;
-    Operations.AcquisitionResults.Reset();
-    for (int32 Request = 0; Request < Operations.PendingItemIds.Num(); ++Request)
+    bool AcquireItem(FBBBCharacterItemUpdateContext& Context, const FBBBCharacterItemInventoryState& Inventory,
+        TArray<FBBBCharacterItem>& TargetSlots, FName Id, int32 Quantity)
     {
-        const FName Id = Operations.PendingItemIds[Request];
-        FBBBCharacterItemAcquisitionResult *Result = nullptr;
-        if (Operations.PendingAcquisitionKeys.IsValidIndex(Request)
-            && Operations.PendingAcquisitionKeys[Request].SourceId.IsValid())
-        {
-            Result = &Operations.AcquisitionResults.AddDefaulted_GetRef();
-            Result->Key = Operations.PendingAcquisitionKeys[Request];
-        }
         UBBBItemDefinition *Definition = nullptr;
         TSubclassOf<AActor> ActorClass;
         int32 Candidates = 0;
@@ -49,11 +39,9 @@ void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContex
         {
             ActorClass = Equipment;
         }
-        ++Operations.Revision;
         if (Candidates != 1 || !Definition || Definition->MaxStack < 1)
         {
-            ++Operations.RejectedCount;
-            continue;
+            return false;
         }
         int32 Start = 0;
         int32 Count = Inventory.EquipmentSlotCount;
@@ -72,14 +60,14 @@ void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContex
             Start = Inventory.EquipmentSlotCount + Inventory.WearableSlotCount + Inventory.ConsumableSlotCount;
             Count = Inventory.MiscSlotCount;
         }
-        int32 Remaining = Operations.PendingQuantities[Request];
+        int32 Remaining = Quantity;
         TArray<int32> Slots;
         TArray<int32> Added;
         for (int32 Pass = 0; Pass < 2; ++Pass)
         {
             for (int32 Slot = Start; Slot < Start + Count && Remaining > 0; ++Slot)
             {
-                const auto &Item = Inventory.Slots[Slot];
+                const auto &Item = TargetSlots[Slot];
                 const bool bExisting = Item.Definition == Definition && Item.Quantity > 0;
                 if ((Pass == 0 && !bExisting) || (Pass == 1 && Item.Definition))
                 {
@@ -96,15 +84,14 @@ void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContex
         }
         if (Remaining > 0)
         {
-            ++Operations.RejectedCount;
-            continue;
+            return false;
         }
         TArray<AActor *> Created;
         Created.SetNumZeroed(Slots.Num());
         bool bPrepared = true;
         for (int32 Index = 0; Index < Slots.Num(); ++Index)
         {
-            if (Inventory.Slots[Slots[Index]].Definition || !ActorClass)
+            if (TargetSlots[Slots[Index]].Definition || !ActorClass)
             {
                 continue;
             }
@@ -134,12 +121,11 @@ void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContex
                     Actor->Destroy();
                 }
             }
-            ++Operations.RejectedCount;
-            continue;
+            return false;
         }
         for (int32 Index = 0; Index < Slots.Num(); ++Index)
         {
-            auto &Item = Inventory.Slots[Slots[Index]];
+            auto &Item = TargetSlots[Slots[Index]];
             if (!Item.Definition)
             {
                 Item.InstanceId = FGuid::NewGuid();
@@ -148,13 +134,70 @@ void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContex
             }
             Item.Quantity += Added[Index];
         }
-        ++Inventory.Revision;
-        ++Operations.SucceededCount;
-        if (Result)
-        {
-            Result->bSucceeded = true;
-        }
+        return true;
     }
+}
+
+void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContext &Context) const
+{
+    auto& Inventory = Context.RuntimeData.Item.ItemInventoryState;
+    auto& Operations = Context.RuntimeData.Item.ItemOperationState;
+    Operations.AcquisitionResults.Reset();
+    for (int32 First = 0; First < Operations.PendingItemIds.Num();)
+    {
+        const int32 Count = FMath::Max(1, Operations.AtomicAcquisitionGroups.FindRef(First));
+        TArray<FBBBCharacterItem> Staged;
+        if (Count > 1)
+        {
+            Staged = Inventory.Slots;
+        }
+        auto& Target = Count > 1 ? Staged : Inventory.Slots;
+        bool bAccepted = true;
+        for (int32 Index = First; Index < First + Count; ++Index)
+        {
+            if (!AcquireItem(Context, Inventory, Target, Operations.PendingItemIds[Index], Operations.PendingQuantities[Index]))
+            {
+                bAccepted = false;
+                break;
+            }
+        }
+        if (Count > 1 && bAccepted)
+        {
+            Inventory.Slots = MoveTemp(Staged);
+        }
+        else if (Count > 1)
+        {
+            for (int32 Slot = 0; Slot < Staged.Num(); ++Slot)
+            {
+                if (!Inventory.Slots[Slot].HeldInstance && IsValid(Staged[Slot].HeldInstance))
+                {
+                    Staged[Slot].HeldInstance->Destroy();
+                }
+            }
+        }
+        for (int32 Index = First; Index < First + Count; ++Index)
+        {
+            const auto& Key = Operations.PendingAcquisitionKeys[Index];
+            if (Key.SourceId.IsValid())
+            {
+                auto& Result = Operations.AcquisitionResults.AddDefaulted_GetRef();
+                Result.Key = Key;
+                Result.bSucceeded = bAccepted;
+            }
+        }
+        ++Operations.Revision;
+        if (bAccepted)
+        {
+            ++Inventory.Revision;
+            Operations.SucceededCount += Count;
+        }
+        else
+        {
+            Operations.RejectedCount += Count;
+        }
+        First += Count;
+    }
+    Operations.AtomicAcquisitionGroups.Reset();
     Operations.PendingItemIds.Reset();
     Operations.PendingQuantities.Reset();
     Operations.PendingAcquisitionKeys.Reset();

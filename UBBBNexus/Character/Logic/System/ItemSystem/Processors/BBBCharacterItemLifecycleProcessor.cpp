@@ -83,6 +83,7 @@ void FBBBCharacterItemLifecycleProcessor::Shutdown(FBBBCharacterItemUpdateContex
     Inventory.BackpackSlotCount = 0;
     ++Inventory.Revision;
     auto &Operations = Context.RuntimeData.Item.ItemOperationState;
+    Operations.AtomicAcquisitionGroups.Reset();
     Operations.PendingItemIds.Reset();
     Operations.PendingQuantities.Reset();
     Operations.PendingAcquisitionKeys.Reset();
