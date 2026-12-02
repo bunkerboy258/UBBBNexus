@@ -173,6 +173,7 @@ namespace BBBCharacterInput
         {
             Slot.Data.Phases.Append(Packet.Phases);
             Slot.Data.Healths.Append(Packet.Healths);
+            Slot.Data.Armors.Append(Packet.Armors);
             Slot.Data.Revisions.Append(Packet.Revisions);
             Slot.Data.HitSerials.Append(Packet.HitSerials);
             Slot.Data.Bones.Append(Packet.Bones);
