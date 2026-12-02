@@ -32,7 +32,6 @@ struct FBBBAimStateAuthorityFactPacket final
         Context.Aim.bIsAiming = bIsAiming;
         Context.Aim.AimTargetWorld = AimTargetWorld;
         Context.Aim.PoseAimTargetWorld = PoseAimTargetWorld;
-        Context.Aim.DepthEquipment.Reset();
         if (Context.bIsMirror)
         {
             Context.Control.bFire = bFire;

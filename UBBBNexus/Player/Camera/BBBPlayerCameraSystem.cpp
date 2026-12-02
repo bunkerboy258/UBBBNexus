@@ -2,6 +2,7 @@
 #include "BBBWork/UBBBNexus/Player/Camera/Processors/BBBPlayerCameraImpulseProcessor.h"
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -24,6 +25,77 @@ ABBBPlayerCameraSystem::ABBBPlayerCameraSystem()
     Boom->PrimaryComponentTick.TickGroup = TG_PostPhysics;
     Boom->PrimaryComponentTick.EndTickGroup = TG_PostPhysics;
     Boom->AddTickPrerequisiteActor(this);
+}
+
+void ABBBPlayerCameraSystem::ResetAimDepth()
+{
+    AimDepthHistory.Reset();
+}
+
+FVector ABBBPlayerCameraSystem::UpdateAimDepth(const FVector &Origin, const FVector &Direction, const FVector &HitWorld)
+{
+    const double Depth = FVector::DotProduct(HitWorld - Origin, Direction);
+    if (!Direction.IsNormalized() || !FMath::IsFinite(Depth) || Depth < 0.0)
+    {
+        ResetAimDepth();
+        return HitWorld;
+    }
+
+    if (!AimDepthHistory.IsSet())
+    {
+        FAimDepthHistory &First = AimDepthHistory.Emplace();
+        First.PreviousHitDepth = Depth;
+        First.AcceptedDepth = Depth;
+        First.PoseDepth = Depth;
+        return Origin + Direction * Depth;
+    }
+
+    // 逆深度反映越肩视差 同样的距离变化在近景更明显
+    const auto InverseDepth = [](double Distance) { return 1.0 / (1.0 + Distance); };
+    constexpr double JumpThreshold = 1.0 / 1200.0;
+    FAimDepthHistory &History = AimDepthHistory.GetValue();
+    const double Now = GetWorld()->GetTimeSeconds();
+    const double Change = InverseDepth(Depth) - InverseDepth(History.AcceptedDepth);
+    if (FMath::Abs(Change) <= JumpThreshold)
+    {
+        History.CandidateSince.Reset();
+        History.AcceptedDepth = Depth;
+    }
+    else
+    {
+        const double PreviousChange = InverseDepth(History.PreviousHitDepth) - InverseDepth(History.AcceptedDepth);
+        if (!History.CandidateSince.IsSet() || PreviousChange * Change <= 0.0
+            || FMath::Abs(Change - PreviousChange) > JumpThreshold)
+        {
+            History.CandidateSince = Now;
+        }
+        const double ConfirmAt = History.CandidateSince.GetValue() + FMath::Max(0.0f, DepthConfirmSeconds);
+        if (Now >= ConfirmAt)
+        {
+            History.BlendStartDepth = History.PoseDepth;
+            History.BlendSince = ConfirmAt;
+            History.AcceptedDepth = Depth;
+            History.CandidateSince.Reset();
+        }
+    }
+    History.PreviousHitDepth = Depth;
+
+    History.PoseDepth = History.AcceptedDepth;
+    if (History.BlendSince.IsSet())
+    {
+        const double Elapsed = Now - History.BlendSince.GetValue();
+        if (Elapsed < DepthBlendSeconds)
+        {
+            const double Alpha = FMath::SmoothStep(0.0, 1.0, Elapsed / DepthBlendSeconds);
+            History.PoseDepth = 1.0 / FMath::Lerp(InverseDepth(History.BlendStartDepth),
+                InverseDepth(History.AcceptedDepth), Alpha) - 1.0;
+        }
+        else
+        {
+            History.BlendSince.Reset();
+        }
+    }
+    return Origin + Direction * History.PoseDepth;
 }
 
 void ABBBPlayerCameraSystem::Initialize(ABBBCharacter &InCharacter, APlayerController &InController)

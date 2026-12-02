@@ -99,6 +99,10 @@ void UBBBPlayerInputSystem::SetInputEnabled(const bool bEnabled)
     bInputEnabled = bEnabled;
     if (!bEnabled)
     {
+        if (IsValid(Camera))
+        {
+            Camera->ResetAimDepth();
+        }
         if (ABBBCharacter *Target = Character.Get())
         {
             Target->SubmitInput(FBBBCharacterRescueCancelLocalControlPacket{});
@@ -381,6 +385,7 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
     // 本地角色持有期间由输入系统维护唯一游戏视角
     if (IsValid(Camera) && Controller->GetViewTarget() != Camera)
     {
+        Camera->ResetAimDepth();
         Controller->SetViewTarget(Camera);
     }
     FRotator Facing = Controller->GetControlRotation();
@@ -396,9 +401,13 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
     FVector ViewLocation;
     FRotator ViewRotation;
     Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
-    AimState.AimRayOrigin = ViewLocation;
-    AimState.AimRayDirection = Facing.Vector();
-    AimState.AimTargetWorld = ResolveAimTargetWorld(ViewLocation, AimState.AimRayDirection);
+    const FVector ViewDirection = Facing.Vector();
+    AimState.AimTargetWorld = ResolveAimTargetWorld(ViewLocation, ViewDirection);
+    AimState.PoseAimTargetWorld.Reset();
+    if (bInputEnabled && IsValid(Camera))
+    {
+        AimState.PoseAimTargetWorld = Camera->UpdateAimDepth(ViewLocation, ViewDirection, AimState.AimTargetWorld);
+    }
     Character->SubmitInput(MovementState);
     Character->SubmitInput(AimState);
     Character->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{bFire});

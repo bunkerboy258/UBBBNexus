@@ -33,6 +33,15 @@ public:
      */
     void Initialize(ABBBCharacter &InCharacter, APlayerController &InController);
     /**
+     * @param Origin		本帧准星起点
+     * @param Direction	本帧准星单位方向
+     * @param HitWorld	本次准星查询的目标
+     * @return 本帧交给角色姿势的世界目标
+     */
+    FVector UpdateAimDepth(const FVector &Origin, const FVector &Direction, const FVector &HitWorld);
+    /** @return 无 丢弃上次视角的深度历史 */
+    void ResetAimDepth();
+    /**
      * 提交相机贡献
      * @param Packet	相机输入
      * @return 无
@@ -53,6 +62,25 @@ public:
 
 private:
     friend class FBBBPlayerCameraImpulseProcessor;
+
+    /** 近景深度跳变需持续的时间 单位秒 */
+    UPROPERTY(EditDefaultsOnly, Category = "相机|瞄准", meta = (ClampMin = "0.0", DisplayName = "深度确认时间"))
+    float DepthConfirmSeconds = 0.035f;
+    /** 确认后将角色姿势过渡到新深度的时间 单位秒 */
+    UPROPERTY(EditDefaultsOnly, Category = "相机|瞄准", meta = (ClampMin = "0.0", DisplayName = "深度过渡时间"))
+    float DepthBlendSeconds = 0.040f;
+
+    /** 本地视角采样的射线深度 单位厘米 */
+    struct FAimDepthHistory
+    {
+        double PreviousHitDepth = 0.0;
+        double AcceptedDepth = 0.0;
+        double PoseDepth = 0.0;
+        double BlendStartDepth = 0.0;
+        TOptional<double> CandidateSince;
+        TOptional<double> BlendSince;
+    };
+    TOptional<FAimDepthHistory> AimDepthHistory;
 
     /** 根据瞄准和站蹲进度应用构图与本机景深 */
     void ApplyComposition(float AimAlpha, float CrouchAlpha);

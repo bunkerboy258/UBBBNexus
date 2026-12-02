@@ -17,11 +17,8 @@ struct FBBBCharacterControlState final
     /** 世界空间瞄准目标 */
     FVector AimTargetWorld = FVector::ZeroVector;
 
-    /** 本帧准星射线的世界起点 */
-    FVector AimRayOrigin = FVector::ZeroVector;
-
-    /** 本帧准星射线的单位方向 只提供目标点的输入使用零向量 */
-    FVector AimRayDirection = FVector::ZeroVector;
+    /** 动画使用的姿势目标 */
+    FVector PoseAimTargetWorld = FVector::ZeroVector;
 
     /** 是否保持瞄准 */
     bool bAim = false;

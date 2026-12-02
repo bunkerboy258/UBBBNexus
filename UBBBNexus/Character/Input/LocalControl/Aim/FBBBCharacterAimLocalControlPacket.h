@@ -17,16 +17,13 @@ struct FBBBCharacterAimLocalControlPacket final
 
     bool bAim = false;
 
-    /** 本帧准星射线的世界起点 */
-    FVector AimRayOrigin = FVector::ZeroVector;
-
-    /** 本帧准星射线的单位方向 只提供目标点的输入使用零向量 */
-    FVector AimRayDirection = FVector::ZeroVector;
+    /** 动画使用的姿势目标 */
+    TOptional<FVector> PoseAimTargetWorld;
 
     /** @return 包内容是否合法 */
     bool IsValid() const
     {
-        return !AimTargetWorld.ContainsNaN() && !AimRayOrigin.ContainsNaN() && !AimRayDirection.ContainsNaN();
+        return !AimTargetWorld.ContainsNaN() && (!PoseAimTargetWorld.IsSet() || !PoseAimTargetWorld->ContainsNaN());
     }
 
     /**
@@ -47,7 +44,6 @@ struct FBBBCharacterAimLocalControlPacket final
     {
         Context.Control.AimTargetWorld = AimTargetWorld;
         Context.Control.bAim = bAim;
-        Context.Control.AimRayOrigin = AimRayOrigin;
-        Context.Control.AimRayDirection = AimRayDirection;
+        Context.Control.PoseAimTargetWorld = PoseAimTargetWorld.Get(AimTargetWorld);
     }
 };
