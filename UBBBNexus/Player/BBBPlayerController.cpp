@@ -351,9 +351,13 @@ void ABBBPlayerController::SetFrontendInputCaptured(bool bCaptured)
     {
         return;
     }
-    if (bCaptured && IsBackpackOpen())
+    if (bCaptured)
     {
-        ItemView->SetBackpackOpen(false);
+        GameplayMouseLockUntil = 0.0;
+        if (IsBackpackOpen())
+        {
+            ItemView->SetBackpackOpen(false);
+        }
     }
     SetMouseMenuMode(bCaptured);
 }
