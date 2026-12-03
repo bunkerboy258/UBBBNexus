@@ -8,6 +8,7 @@
 #include "MassExecutor.h"
 #include "MassProcessingContext.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
+#include "BBBWork/UBBBNexus/Mass/Core/BBBMassValidationLibrary.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterSpawnDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterSpawnPoolDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterVariationDefinition.h"
@@ -110,6 +111,25 @@ bool FBBBMonsterSpawnBudgetTest::RunTest(const FString& Parameters)
     Profile->CandidateCount = 17;
     Profile->CandidatesPerFrame = 3;
     auto& Manager = World->GetSubsystem<UMassEntitySubsystem>()->GetMutableEntityManager();
+    const FBBBMonsterSpawnPoolEntry* Entry = Profile->Pool ? Profile->Pool->Entries.FindByPredicate([](const auto& Candidate)
+    {
+        return Candidate.Definition && Candidate.Definition->EntityConfig;
+    }) : nullptr;
+    if (!TestNotNull(TEXT("初始化出生池所需的正式模板"), Entry))
+    {
+        return false;
+    }
+    World->WorldType = EWorldType::PIE;
+    World->SetPlayInEditorInitialNetMode(NM_DedicatedServer);
+    const auto Warmup = UBBBMassValidationLibrary::SpawnPopulation(World, {Entry->Definition->EntityConfig.Get()}, 1,
+        FVector(0, 0, 200), 100.0f);
+    World->SetPlayInEditorInitialNetMode(NM_Standalone);
+    World->WorldType = EWorldType::Game;
+    if (!TestEqual(TEXT("通过正式初始化通道预热出生池"), Warmup.Num(), 1))
+    {
+        return false;
+    }
+    Manager.DestroyEntity(Warmup[0]);
     const auto Type = Manager.CreateArchetype({FBBBMonsterSpawnFragment::StaticStruct(), FBBBMonsterSpawnInputFragment::StaticStruct()});
     const auto A = Manager.CreateEntity(Type);
     const auto B = Manager.CreateEntity(Type);
