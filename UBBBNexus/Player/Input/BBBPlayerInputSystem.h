@@ -71,6 +71,8 @@ private:
     void SubmitRun(bool bRun);
     /** @param bCrouch 是否请求蹲伏 @return 无 */
     void SubmitCrouch(bool bCrouch);
+    /** 提供奔跑动作当前值的增强输入组件 */
+    TWeakObjectPtr<UEnhancedInputComponent> RunInputComponent;
     TWeakObjectPtr<ABBBCharacter> Character;
     UPROPERTY()
     TObjectPtr<ABBBPlayerCameraSystem> Camera;

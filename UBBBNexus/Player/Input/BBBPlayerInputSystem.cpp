@@ -232,19 +232,8 @@ void UBBBPlayerInputSystem::Bind(UEnhancedInputComponent &Input)
     }
     if (Config.RunAction)
     {
-        Input.BindActionValueLambda(Config.RunAction, ETriggerEvent::Started,
-            [this](const FInputActionValue &Value)
-            {
-                SubmitRun(true);
-            });
-        for (const ETriggerEvent Event : {ETriggerEvent::Completed, ETriggerEvent::Canceled})
-        {
-            Input.BindActionValueLambda(Config.RunAction, Event,
-                [this](const FInputActionValue &Value)
-                {
-                    SubmitRun(false);
-                });
-        }
+        Input.BindActionValue(Config.RunAction);
+        RunInputComponent = &Input;
     }
     if (Config.CrouchAction)
     {
@@ -409,6 +398,8 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
         AimState.PoseAimTargetWorld = Camera->UpdateAimDepth(ViewLocation, ViewDirection, AimState.AimTargetWorld);
     }
     Character->SubmitInput(MovementState);
+    const UEnhancedInputComponent* RunInput = RunInputComponent.Get();
+    SubmitRun(Config.RunAction && RunInput && RunInput->GetBoundActionValue(Config.RunAction).Get<bool>());
     Character->SubmitInput(AimState);
     Character->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{bFire});
 
