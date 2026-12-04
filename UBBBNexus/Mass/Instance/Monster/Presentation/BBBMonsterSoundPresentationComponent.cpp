@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Sound/SoundAttenuation.h"
 
 UBBBMonsterSoundPresentationComponent::UBBBMonsterSoundPresentationComponent()
 {
@@ -51,6 +52,8 @@ void UBBBMonsterSoundPresentationComponent::RequestVoice(const TArray<TObjectPtr
 
     ++RequestedVoiceCount;
     LastVoiceEvent = Event;
+    const bool bCombatVoice = Event == TEXT("Death") || Event == TEXT("Hit");
+    const float AudibleDistance = bCombatVoice ? BoundSettings->GetCombatAudibleDistance() : BoundSettings->AudibleDistance;
     const float RequestedPriority = Event == TEXT("Death") ? 5.0f
         : Event == TEXT("Hit") ? 4.0f
         : Event == TEXT("Attack") ? 3.0f
@@ -67,7 +70,7 @@ void UBBBMonsterSoundPresentationComponent::RequestVoice(const TArray<TObjectPtr
     }
 
     if (GetWorld()->GetNetMode() == NM_DedicatedServer
-        || !UGameplayStatics::AreAnyListenersWithinRange(this, GetComponentLocation(), BoundSettings->AudibleDistance))
+        || !UGameplayStatics::AreAnyListenersWithinRange(this, GetComponentLocation(), AudibleDistance))
     {
         return;
     }
@@ -75,7 +78,15 @@ void UBBBMonsterSoundPresentationComponent::RequestVoice(const TArray<TObjectPtr
     Stop();
     SetSound(Pool[Index]);
     PreviousSound = Pool[Index];
-    SetAttenuationSettings(BoundSettings->Attenuation);
+    if (bCombatVoice)
+    {
+        AdjustAttenuation(BoundSettings->GetCombatAttenuationSettings());
+    }
+    else
+    {
+        SetOverrideAttenuation(false);
+        SetAttenuationSettings(BoundSettings->Attenuation.Get());
+    }
     ConcurrencySet.Reset();
     ConcurrencySet.Add(bAction ? BoundSettings->ActionConcurrency : BoundSettings->AmbientConcurrency);
     Priority = RequestedPriority;

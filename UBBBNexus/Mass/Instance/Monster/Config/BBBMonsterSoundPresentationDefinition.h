@@ -4,6 +4,7 @@
 #include "BBBMonsterSoundVoice.h"
 #include "BBBMonsterSoundPresentationDefinition.generated.h"
 
+struct FSoundAttenuationSettings;
 class USoundAttenuation;
 class USoundConcurrency;
 
@@ -62,6 +63,10 @@ public:
     UPROPERTY(EditAnywhere, Category = "小怪|声音", meta = (ClampMin = "1.0", Units = "cm", DisplayName = "最大听觉距离"))
     float AudibleDistance = 2500.0f;
 
+    /** 受击、死亡和断肢使用较远的发声距离 */
+    UPROPERTY(EditAnywhere, Category = "小怪|声音", meta = (ClampMin = "1.0", Units = "cm", DisplayName = "战斗声音距离"))
+    float CombatAudibleDistance = 4500.0f;
+
     /** 待机巡逻发声最短间隔 */
     UPROPERTY(EditAnywhere, Category = "小怪|声音", meta = (ClampMin = "0.1", Units = "s", DisplayName = "待机最短间隔"))
     float IdleIntervalMin = 6.0f;
@@ -104,4 +109,8 @@ public:
 
     /** @return 参数和非循环素材是否完整有效 */
     bool IsValid() const;
+
+    float GetCombatAudibleDistance() const;
+    /** @return 受击 死亡和断肢使用的距离衰减副本 */
+    FSoundAttenuationSettings GetCombatAttenuationSettings() const;
 };

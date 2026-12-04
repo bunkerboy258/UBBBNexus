@@ -11,6 +11,9 @@ struct FHitResult;
 class UBBBMonsterBloodPresentationDefinition;
 class UDecalComponent;
 
+class UBBBMonsterSoundPresentationDefinition;
+class USoundAttenuation;
+
 /** 世界共享血迹组件池 不创建逐命中玩法 Actor 或 Tick */
 UCLASS()
 class ABBB_EVAC_API UBBBMonsterBloodPresentationSubsystem final : public UWorldSubsystem
@@ -79,6 +82,10 @@ private:
     int32 DesiredDecals = 0;
     /** 已请求首段声音与通道的当前世界资源 */
     TSet<TWeakObjectPtr<const UBBBMonsterBloodPresentationDefinition>> PreparedSettings;
+
+    /** 命中和断肢衰减由当前世界持有，与静态资源的生命周期分离 */
+    UPROPERTY(Transient)
+    TMap<TObjectPtr<UBBBMonsterSoundPresentationDefinition>, TObjectPtr<USoundAttenuation>> CombatContactAttenuations;
 
     /** 受上限约束的血迹组件 */
     UPROPERTY(Transient)

@@ -8,6 +8,7 @@ bool UBBBMonsterSoundPresentationDefinition::IsValid() const
 {
     if (Voices.IsEmpty() || !Attenuation || !AmbientConcurrency || !ActionConcurrency || !ContactConcurrency
         || !FMath::IsFinite(AudibleDistance) || AudibleDistance <= 0.0f
+        || !FMath::IsFinite(CombatAudibleDistance) || CombatAudibleDistance <= 0.0f
         || !FMath::IsFinite(IdleIntervalMin) || IdleIntervalMin <= 0.0f
         || !FMath::IsFinite(IdleIntervalMax) || IdleIntervalMax < IdleIntervalMin
         || !FMath::IsFinite(ChaseIntervalMin) || ChaseIntervalMin <= 0.0f
@@ -68,4 +69,16 @@ bool UBBBMonsterSoundPresentationDefinition::IsValid() const
         && ActionConcurrency->Concurrency.MaxCount > 0 && !ActionConcurrency->Concurrency.bLimitToOwner
         && ActionConcurrency->Concurrency.GetMaxCount() == ActionConcurrency->Concurrency.MaxCount
         && ContactConcurrency->Concurrency.MaxCount > 0 && !ContactConcurrency->Concurrency.bLimitToOwner;
+}
+
+float UBBBMonsterSoundPresentationDefinition::GetCombatAudibleDistance() const
+{
+    return FMath::Max(AudibleDistance, CombatAudibleDistance);
+}
+
+FSoundAttenuationSettings UBBBMonsterSoundPresentationDefinition::GetCombatAttenuationSettings() const
+{
+    FSoundAttenuationSettings Settings = Attenuation ? Attenuation->Attenuation : FSoundAttenuationSettings{};
+    Settings.FalloffDistance += FMath::Max(0.0f, GetCombatAudibleDistance() - Settings.GetMaxDimension());
+    return Settings;
 }

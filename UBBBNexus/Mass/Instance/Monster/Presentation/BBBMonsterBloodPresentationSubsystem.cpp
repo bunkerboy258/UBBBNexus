@@ -13,6 +13,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundCue.h"
 #include "Sound/SoundWave.h"
@@ -109,6 +110,7 @@ void UBBBMonsterBloodPresentationSubsystem::Deinitialize()
     PreparationSettings = nullptr;
     DesiredDecals = 0;
     PreparedSettings.Reset();
+    CombatContactAttenuations.Reset();
     Super::Deinitialize();
 }
 
@@ -123,12 +125,18 @@ void UBBBMonsterBloodPresentationSubsystem::Publish(const UBBBMonsterBloodPresen
     DesiredDecals = FMath::Max(DesiredDecals,
         FMath::Min(Decals.Num() + Impacts.Num() * 3, FMath::Clamp(Settings.MaximumDecals, 1, 256)));
     const auto* Presentation = Settings.GetTypedOuter<UBBBMonsterPresentationDefinition>();
-    const auto* Sounds = Presentation ? Presentation->Sounds.Get() : nullptr;
+    auto* Sounds = Presentation ? Presentation->Sounds.Get() : nullptr;
     if (Sounds && Sounds->Attenuation && Sounds->ContactConcurrency)
     {
+        auto& ContactAttenuation = CombatContactAttenuations.FindOrAdd(Sounds);
+        if (!ContactAttenuation)
+        {
+            ContactAttenuation = NewObject<USoundAttenuation>(this, NAME_None, RF_Transient);
+            ContactAttenuation->Attenuation = Sounds->GetCombatAttenuationSettings();
+        }
         for (const FBBBMonsterBloodImpact& Impact : Impacts)
         {
-            if (Impact.bDripOnly || !UGameplayStatics::AreAnyListenersWithinRange(World, Impact.Position, Sounds->AudibleDistance))
+            if (Impact.bDripOnly || !UGameplayStatics::AreAnyListenersWithinRange(World, Impact.Position, Sounds->GetCombatAudibleDistance()))
             {
                 continue;
             }
@@ -141,7 +149,7 @@ void UBBBMonsterBloodPresentationSubsystem::Publish(const UBBBMonsterBloodPresen
             }
             FRandomStream Random(static_cast<int32>(HashCombineFast(Impact.Seed, GetTypeHash(Impact.Position))));
             UGameplayStatics::PlaySoundAtLocation(World, Pool[Random.RandRange(0, Pool.Num() - 1)], Impact.Position,
-                bTear ? 1.0f : 0.8f, Random.FRandRange(0.95f, 1.05f), 0.0f, Sounds->Attenuation, Sounds->ContactConcurrency);
+                bTear ? 1.0f : 0.8f, Random.FRandRange(0.95f, 1.05f), 0.0f, ContactAttenuation, Sounds->ContactConcurrency);
         }
     }
     bool bHasSpray = false;
