@@ -5,6 +5,8 @@
 #include "BBBWork/UBBBNexus/Player/BBBPlayerItemDisplayData.h"
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
 #include "BBBWork/UBBBNexus/Item/Consumable/Base/BBBConsumable.h"
+#include "BBBWork/UBBBNexus/Item/Wearable/Catalog/BBBWearableCatalog.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SScrollBar.h"
@@ -23,6 +25,7 @@
 #include "Types/PaintArgs.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SComboButton.h"
 #include "Widgets/Notifications/SProgressBar.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
@@ -371,7 +374,13 @@ TSharedRef<SWidget> UBBBPlayerItemView::MakeBackpack()
                     [SNew(SOverlay) + SOverlay::Slot()[SNew(SImage).Image(&Keycap)]
                         + SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Label(INVTEXT("B"), 16)]]]
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0)[Label(INVTEXT("CLOSE"), 18)]]);
-    Place(*Canvas, 345, 1037, 700, 32, SAssignNew(StatusText, STextBlock).Font(Font(17)).ColorAndOpacity(MutedText)
+    Place(*Canvas, 270, 1030, 176, 42, SNew(SComboButton)
+        .Tag(TEXT("Backpack.Wardrobe"))
+        .MenuPlacement(MenuPlacement_AboveAnchor)
+        .OnGetMenuContent(FOnGetContent::CreateUObject(this, &UBBBPlayerItemView::MakeWardrobeMenu))
+        .Visibility_Lambda([this] { return PanelPage == EBBBItemPanelPage::Character ? EVisibility::Visible : EVisibility::Collapsed; })
+        .ButtonContent()[Label(INVTEXT("领取装扮"), 18)]);
+    Place(*Canvas, 470, 1037, 700, 32, SAssignNew(StatusText, STextBlock).Font(Font(17)).ColorAndOpacity(MutedText)
         .Visibility(EVisibility::HitTestInvisible));
     BackpackChrome = Fit(Canvas, 1080);
     StoragePanel = LeftWing;
@@ -386,4 +395,80 @@ TSharedRef<SWidget> UBBBPlayerItemView::MakeBackpack()
         + SOverlay::Slot()[SNew(SImage).Image(&Matte).Visibility(EVisibility::HitTestInvisible)]
         + SOverlay::Slot()[Fit(CaptureImage, 1080)]
         + SOverlay::Slot()[BackpackChrome.ToSharedRef()];
+}
+
+TSharedRef<SWidget> UBBBPlayerItemView::MakeWardrobeMenu()
+{
+    using namespace BBBItemUI;
+    const ABBBPlayerController* Controller = GetItemController();
+    ABBBCharacter* Character = Controller ? Cast<ABBBCharacter>(Controller->GetPawn()) : nullptr;
+    const UBBBWearableCatalog* Catalog = Character ? Character->GetCharacterConfig().Item.WearableCatalog.Get() : nullptr;
+    if (!Catalog || !Controller->HasItemInventory())
+    {
+        return SNew(STextBlock).Font(Font(16)).Text(INVTEXT("装扮暂不可用"));
+    }
+
+    const auto& Inventory = Character->RuntimeData.Item.ReadCharacterItemInventoryState();
+    const auto& Config = Character->GetCharacterConfig().Item;
+    TSet<FName> Owned;
+    for (const auto& Item : Inventory.Slots)
+    {
+        if (IsValid(Item.Definition) && Item.Quantity > 0)
+        {
+            Owned.Add(Item.Definition->ItemId);
+        }
+    }
+    int32 Start = 0;
+    int32 Count = 0;
+    Controller->GetStorageRange(EBBBItemType::Wearable, Start, Count);
+    bool bHasSpace = false;
+    for (int32 StorageSlot = Start; StorageSlot < Start + Count; ++StorageSlot)
+    {
+        if (!Controller->GetItemDefinition(StorageSlot))
+        {
+            bHasSpace = true;
+            break;
+        }
+    }
+
+    const auto List = SNew(SScrollBox);
+    List->AddSlot().Padding(10.0f, 6.0f)
+    [SNew(STextBlock).Font(Font(17)).ColorAndOpacity(MutedText)
+        .Text(bHasSpace ? INVTEXT("点击领取到穿戴背包") : INVTEXT("穿戴背包已满"))];
+    const TWeakObjectPtr<ABBBCharacter> OriginalPawn(Character);
+    const TWeakObjectPtr<UBBBPlayerItemView> View(this);
+    for (const FName WearSlot : Config.WearSlots)
+    {
+        List->AddSlot().Padding(10.0f, 8.0f, 10.0f, 3.0f)
+        [SNew(STextBlock).Text(BBBItemText::WearPosition(WearSlot)).Font(ArtFont(18))];
+        for (const auto& Entry : Catalog->Items)
+        {
+            const UBBBItemDefinition* Definition = Entry.Definition.Get();
+            if (!IsValid(Definition) || Definition->WearSlot != WearSlot || Catalog->FindItem(Definition->ItemId) != &Entry)
+            {
+                continue;
+            }
+            const FName ItemId = Definition->ItemId;
+            const FText Name = Definition->DisplayName.IsEmpty() ? FText::FromName(ItemId) : Definition->DisplayName;
+            const bool bOwned = Owned.Contains(ItemId);
+            List->AddSlot().Padding(8.0f, 1.0f)
+            [SNew(SButton).IsEnabled(bHasSpace && !bOwned).ToolTipText(FText::FromName(ItemId))
+                .OnClicked_Lambda([View, OriginalPawn, ItemId]()
+                {
+                    auto* ActiveView = View.Get();
+                    auto* ActiveController = ActiveView ? ActiveView->GetItemController() : nullptr;
+                    if (!ActiveView || !ActiveView->bBackpackOpen || ActiveView->bAwaitingPlacementResult || !ActiveController
+                        || !OriginalPawn.IsValid() || ActiveController->GetPawn() != OriginalPawn.Get())
+                    {
+                        return FReply::Handled();
+                    }
+                    ActiveView->bAwaitingPlacementResult = ActiveController->SubmitItemAdd(ItemId);
+                    FSlateApplication::Get().DismissAllMenus();
+                    return FReply::Handled();
+                })
+                [SNew(STextBlock).Font(Font(16))
+                    .Text(bOwned ? FText::Format(INVTEXT("{0}  已拥有"), Name) : Name)]];
+        }
+    }
+    return SNew(SBox).MinDesiredWidth(310.0f).MaxDesiredHeight(460.0f)[List];
 }

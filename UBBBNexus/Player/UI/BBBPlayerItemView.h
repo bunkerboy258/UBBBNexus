@@ -89,6 +89,8 @@ private:
     void RefreshItems();
     /** @return 本地背包布局 */
     TSharedRef<SWidget> MakeBackpack();
+    /** @return 当前角色目录中的可领取装扮 */
+    TSharedRef<SWidget> MakeWardrobeMenu();
     /** @return 当前角色战斗数据的全视口覆层 */
     TSharedRef<SWidget> MakeGameplayHud();
     /** @return 独立探索覆层 完成提示位于背包之上 */
