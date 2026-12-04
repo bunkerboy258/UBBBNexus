@@ -201,6 +201,7 @@ void UBBBAnimInstance::PublishAnimationFacts(
     SourceMeshWorldTransform = FactState.MeshWorldTransform;
     SourceVelocity = FactState.Velocity;
     SourceLastUpdateVelocity = FactState.LastUpdateVelocity;
+    SourceFootBaseTranslationDelta = FactState.FootBaseTranslationDelta;
     SourceAcceleration = FactState.Acceleration;
     SourceMaxAcceleration = FactState.MaxAcceleration;
     SourceFacingWorld = FactState.FacingWorld;

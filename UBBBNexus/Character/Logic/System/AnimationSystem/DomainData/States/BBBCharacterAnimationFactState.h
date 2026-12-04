@@ -72,6 +72,15 @@ struct FBBBCharacterAnimationFactState final
     UPROPERTY(Transient)
     FVector LastUpdateVelocity = FVector::ZeroVector;
 
+    /** 脚底节点的基座补偿量 包含世界锚点的水平回移及坡面无法解释的高度增量 */
+    FVector FootBaseTranslationDelta = FVector::ZeroVector;
+
+    /** 上一采样帧的活动支撑组件 避免切换地面时串用变换 */
+    TWeakObjectPtr<UPrimitiveComponent> LastMovingBase;
+
+    /** 上一采样帧的活动支撑组件世界变换 */
+    FTransform LastMovingBaseTransform = FTransform::Identity;
+
     /** 移动组件当前加速度 */
     UPROPERTY(Transient)
     FVector Acceleration = FVector::ZeroVector;

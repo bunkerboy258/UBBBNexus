@@ -121,6 +121,37 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.MeshWorldTransform = CharacterMesh->GetComponentTransform();
     FactState.Velocity = Movement->Velocity;
     FactState.LastUpdateVelocity = Movement->GetLastUpdateVelocity();
+    UPrimitiveComponent* MovingBase = Movement->IsMovingOnGround()
+        ? Cast<UPrimitiveComponent>(Movement->GetMovementBaseObject()) : nullptr;
+    FactState.FootBaseTranslationDelta = FVector::ZeroVector;
+    if (MovingBase && MovingBase->Mobility == EComponentMobility::Movable)
+    {
+        const FTransform& BaseTransform = MovingBase->GetComponentTransform();
+        if (FactState.LastMovingBase.Get() == MovingBase)
+        {
+            // 与 CMC 一样使用胶囊底端计算支撑位移 不混入角色自身走位或胶囊中心的摆动
+            const FVector SupportPoint = FactState.ActorLocation - FVector::UpVector * Capsule->GetScaledCapsuleHalfHeight();
+            const FVector RelativeSupport = BaseTransform.InverseTransformPositionNoScale(SupportPoint);
+            const FVector PreviousSupport = FactState.LastMovingBaseTransform.TransformPositionNoScale(RelativeSupport);
+            const FVector Delta = SupportPoint - PreviousSupport;
+            if (Delta.SizeSquared() <= FMath::Square(200.0))
+            {
+                const FFindFloorResult& Floor = Movement->CurrentFloor;
+                const FVector FloorNormal = Floor.HitResult.ImpactNormal;
+                const double ExpectedSlopeRise = Floor.IsWalkableFloor() && FloorNormal.Z > UE_DOUBLE_SMALL_NUMBER
+                    ? -(FloorNormal.X * Delta.X + FloorNormal.Y * Delta.Y) / FloorNormal.Z
+                    : 0.0;
+                // 脚底节点用负水平增量搬运世界脚印 同时从骨盆垂直修正扣除坡面以外的基座升降
+                FactState.FootBaseTranslationDelta = FVector(-Delta.X, -Delta.Y, Delta.Z - ExpectedSlopeRise);
+            }
+        }
+        FactState.LastMovingBase = MovingBase;
+        FactState.LastMovingBaseTransform = BaseTransform;
+    }
+    else
+    {
+        FactState.LastMovingBase.Reset();
+    }
     // 移动系统已统一本地采样与还原事实 动画发布不再区分来源
     FactState.Acceleration = RuntimeData.Locomotion.ReadLocomotionState().Acceleration;
     FactState.MovementInput = RuntimeData.Locomotion.ReadLocomotionState().MovementInput;

@@ -161,6 +161,10 @@ public:
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     FVector SourceLastUpdateVelocity = FVector::ZeroVector;
 
+    /** 世界脚印的水平回移与移动基座的垂直骨盆补偿 */
+    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
+    FVector SourceFootBaseTranslationDelta = FVector::ZeroVector;
+
     /** 本帧角色世界加速度 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     FVector SourceAcceleration = FVector::ZeroVector;
