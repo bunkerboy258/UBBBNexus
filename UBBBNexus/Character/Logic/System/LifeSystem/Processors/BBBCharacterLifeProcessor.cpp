@@ -27,6 +27,7 @@ void FBBBCharacterLifeProcessor::Update(FBBBCharacterLifeUpdateContext &Context)
     auto &Delivery = Domain.DamageDeliveryState;
     const bool bMirror = Context.Data.External.ReadNetworkIdentityState().bIsMirror;
     const auto &World = Context.Data.External.ReadWorldState();
+    const bool bCanReceiveHits = Context.Character.GetActorEnableCollision();
     Delivery.Hits.Reset();
 
     if (bMirror && Input.bHasResult && (!State.bInitialized || Input.ResultRevision > State.Revision))
@@ -73,6 +74,10 @@ void FBBBCharacterLifeProcessor::Update(FBBBCharacterLifeUpdateContext &Context)
     bool bTookDamage = false;
     for (const auto& Value : Input.Hits)
     {
+        if (!bCanReceiveHits)
+        {
+            break;
+        }
         if (bMirror)
         {
             Delivery.Hits.Add(Value);
@@ -233,7 +238,7 @@ void FBBBCharacterLifeProcessor::Update(FBBBCharacterLifeUpdateContext &Context)
     const auto &Physical = Context.Data.PhysicalPresentation.ReadPhysicalPresentationState();
     State.bActionsAllowed = State.Phase == EBBBCharacterLifePhase::Alive && !Rescue.bHelping && !Rescue.bReceiving
         && !Physical.bRagdollRequested && Physical.RagdollSnapshot.Phase == EBBBCharacterPhysicalPhase::Animated;
-    Context.Character.SetCanBeDamaged(State.bInitialized && State.Phase != EBBBCharacterLifePhase::Dead
+    Context.Character.SetCanBeDamaged(bCanReceiveHits && State.bInitialized && State.Phase != EBBBCharacterLifePhase::Dead
         && !Context.Character.GetWorld()->IsPlayingReplay());
 
     if (!Delivery.Hits.IsEmpty())

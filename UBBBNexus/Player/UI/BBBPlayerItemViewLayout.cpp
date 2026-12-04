@@ -409,7 +409,6 @@ TSharedRef<SWidget> UBBBPlayerItemView::MakeWardrobeMenu()
     }
 
     const auto& Inventory = Character->RuntimeData.Item.ReadCharacterItemInventoryState();
-    const auto& Config = Character->GetCharacterConfig().Item;
     TSet<FName> Owned;
     for (const auto& Item : Inventory.Slots)
     {
@@ -437,14 +436,14 @@ TSharedRef<SWidget> UBBBPlayerItemView::MakeWardrobeMenu()
         .Text(bHasSpace ? INVTEXT("点击领取到穿戴背包") : INVTEXT("穿戴背包已满"))];
     const TWeakObjectPtr<ABBBCharacter> OriginalPawn(Character);
     const TWeakObjectPtr<UBBBPlayerItemView> View(this);
-    for (const FName WearSlot : Config.WearSlots)
+    for (const FName WearSlot : Inventory.WearSlots)
     {
         List->AddSlot().Padding(10.0f, 8.0f, 10.0f, 3.0f)
         [SNew(STextBlock).Text(BBBItemText::WearPosition(WearSlot)).Font(ArtFont(18))];
         for (const auto& Entry : Catalog->Items)
         {
             const UBBBItemDefinition* Definition = Entry.Definition.Get();
-            if (!IsValid(Definition) || Definition->WearSlot != WearSlot || Catalog->FindItem(Definition->ItemId) != &Entry)
+            if (!IsValid(Definition) || Definition->WearSlot != WearSlot || !Character->CanWearAppearance(Definition->ItemId))
             {
                 continue;
             }
@@ -458,7 +457,8 @@ TSharedRef<SWidget> UBBBPlayerItemView::MakeWardrobeMenu()
                     auto* ActiveView = View.Get();
                     auto* ActiveController = ActiveView ? ActiveView->GetItemController() : nullptr;
                     if (!ActiveView || !ActiveView->bBackpackOpen || ActiveView->bAwaitingPlacementResult || !ActiveController
-                        || !OriginalPawn.IsValid() || ActiveController->GetPawn() != OriginalPawn.Get())
+                        || !OriginalPawn.IsValid() || ActiveController->GetPawn() != OriginalPawn.Get()
+                        || !OriginalPawn->CanWearAppearance(ItemId))
                     {
                         return FReply::Handled();
                     }

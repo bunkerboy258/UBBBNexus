@@ -246,6 +246,9 @@ public:
 
     /** @return 实际持有物品的外侧定义 */
     UBBBItemDefinition *GetHeldItemDefinition() const;
+
+    /** 返回此角色当前外观可应用的穿戴物资格 */
+    bool CanWearAppearance(FName ItemId) const;
     /** @return 实际持有真实物品的稳定身份 镜像为空 */
     FGuid GetHeldItemIdentity() const;
     /** @return 当前持有物品的基本使用序号 */

@@ -6,6 +6,44 @@
 
 namespace
 {
+    const FBBBCharacterAppearancePreset *ResolveSoldierPreset(const FBBBCharacterAppearanceConfig &Config,
+        const FBBBCharacterAppearanceStyleState &Style)
+    {
+        const FName *SoldierId = Style.BaseParts.Find(TEXT("Soldier"));
+        if (!SoldierId)
+        {
+            SoldierId = Config.DefaultBaseParts.Find(TEXT("Soldier"));
+        }
+        return SoldierId ? Config.MaterialPresets.Find(*SoldierId) : nullptr;
+    }
+
+    bool ResolveWearableTarget(const FBBBCharacterAppearanceConfig &Config, const FBBBCharacterAppearancePreset *Preset,
+        const FBBBWearableCatalogEntry &Entry, FName WearSlot, FName &Part, int32 &PaletteIndex)
+    {
+        Part = !Preset && WearSlot == TEXT("Gloves") ? FName(TEXT("Arms")) : WearSlot;
+        PaletteIndex = INDEX_NONE;
+        const FBBBAppearanceResource &Resource = Entry.Appearance;
+        if (Resource.Part != Part || !Entry.Definition || Entry.Definition->WearSlot != WearSlot)
+        {
+            return false;
+        }
+        if (Preset && Resource.Mesh.IsNull())
+        {
+            PaletteIndex = Preset->Palettes.IndexOfByPredicate([WearSlot](const auto &Palette)
+            {
+                return Palette.WearSlot == WearSlot;
+            });
+            if (!Preset->Palettes.IsValidIndex(PaletteIndex))
+            {
+                return false;
+            }
+            const auto &Palette = Preset->Palettes[PaletteIndex];
+            return !Palette.MaterialSlot.IsNone() && Palette.Textures.IsValidIndex(Resource.PaletteIndex)
+                && !Palette.Textures[Resource.PaletteIndex].IsNull();
+        }
+        return (Resource.Mesh.IsNull() && Resource.MaterialOverrides.IsEmpty()) || Config.ComponentNames.Contains(Part);
+    }
+
     void PublishSelection(FBBBCharacterAppearanceSnapshot &Selection, TArray<FBBBCharacterAppearancePart> &&Parts,
         const FBBBCharacterAppearanceStyleState &Style)
     {
@@ -20,6 +58,14 @@ namespace
     }
 }
 
+bool FBBBCharacterAppearanceSelectionProcessor::CanWear(const FBBBCharacterAppearanceConfig &Config,
+    const FBBBCharacterAppearanceStyleState &Style, const FBBBWearableCatalogEntry &Entry, FName WearSlot)
+{
+    FName Part;
+    int32 PaletteIndex;
+    return ResolveWearableTarget(Config, ResolveSoldierPreset(Config, Style), Entry, WearSlot, Part, PaletteIndex);
+}
+
 void FBBBCharacterAppearanceSelectionProcessor::Update(FBBBCharacterAppearanceUpdateContext &Context) const
 {
     if (Context.bIsMirror)
@@ -31,7 +77,7 @@ void FBBBCharacterAppearanceSelectionProcessor::Update(FBBBCharacterAppearanceUp
     auto &Selection = Context.Data.Appearance.SelectionState.Snapshot;
     TArray<FBBBCharacterAppearancePart> Parts;
     const FName *SoldierId = Style.BaseParts.Find(TEXT("Soldier"));
-    const auto *Preset = SoldierId ? Context.Config.MaterialPresets.Find(*SoldierId) : nullptr;
+    const auto *Preset = SoldierId ? ResolveSoldierPreset(Context.Config, Style) : nullptr;
     if (Preset)
     {
         Parts.AddDefaulted();
@@ -51,26 +97,22 @@ void FBBBCharacterAppearanceSelectionProcessor::Update(FBBBCharacterAppearanceUp
                 continue;
             }
             const FName WearSlot = Inventory.WearSlots[Index - Inventory.BackpackSlotCount];
-            if (Entry->Appearance.Part != WearSlot)
+            FName Slot;
+            int32 PaletteIndex;
+            if (!ResolveWearableTarget(Context.Config, Preset, *Entry, WearSlot, Slot, PaletteIndex))
             {
                 continue;
             }
-            if (!Entry->Appearance.Mesh.IsNull())
+            if (PaletteIndex == INDEX_NONE)
             {
                 auto &Part = Parts.AddDefaulted_GetRef();
-                Part.Slot = WearSlot;
+                Part.Slot = Slot;
                 Part.ItemId = Item.Definition->ItemId;
                 Part.InstanceId = Item.InstanceId;
-                continue;
             }
-            const int32 PaletteIndex = Preset->Palettes.IndexOfByPredicate([WearSlot](const auto &Palette)
+            else
             {
-                return Palette.WearSlot == WearSlot;
-            });
-            const int32 Choice = Entry->Appearance.PaletteIndex;
-            if (Preset->Palettes.IsValidIndex(PaletteIndex) && Preset->Palettes[PaletteIndex].Textures.IsValidIndex(Choice))
-            {
-                Parts[0].PaletteChoices[PaletteIndex] = Choice;
+                Parts[0].PaletteChoices[PaletteIndex] = Entry->Appearance.PaletteIndex;
             }
         }
         PublishSelection(Selection, MoveTemp(Parts), Style);
@@ -103,7 +145,12 @@ void FBBBCharacterAppearanceSelectionProcessor::Update(FBBBCharacterAppearanceUp
         }
         const FName WearSlot = Inventory.WearSlots[Index - Inventory.BackpackSlotCount];
         const FBBBWearableCatalogEntry *Entry = Context.Catalog ? Context.Catalog->FindItem(Item.Definition->ItemId) : nullptr;
-        const FName Slot = WearSlot == TEXT("Gloves") ? FName(TEXT("Arms")) : WearSlot;
+        FName Slot;
+        int32 PaletteIndex;
+        if (!Entry || !ResolveWearableTarget(Context.Config, nullptr, *Entry, WearSlot, Slot, PaletteIndex))
+        {
+            continue;
+        }
         FBBBCharacterAppearancePart *Part = Parts.FindByPredicate(
             [Slot](const FBBBCharacterAppearancePart &Value)
             {
@@ -116,7 +163,7 @@ void FBBBCharacterAppearanceSelectionProcessor::Update(FBBBCharacterAppearanceUp
         }
         Part->ItemId = Item.Definition->ItemId;
         Part->InstanceId = Item.InstanceId;
-        if (Entry && !Entry->Appearance.RequiredWearSlot.IsNone())
+        if (!Entry->Appearance.RequiredWearSlot.IsNone())
         {
             Part->bVisible = OccupiedWearSlots.Contains(Entry->Appearance.RequiredWearSlot);
         }

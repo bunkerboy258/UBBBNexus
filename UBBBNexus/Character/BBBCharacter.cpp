@@ -4,6 +4,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/BBBEquipment.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Config/BBBEquipmentDefinition.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Network/BBBEquipmentNetworkComponent.h"
+#include "BBBWork/UBBBNexus/Item/Wearable/Catalog/BBBWearableCatalog.h"
 #include "BBBWork/UBBBNexus/Character/Logic/Core/Initialization/BBBCharacterInitializer.h"
 #include "BBBWork/UBBBNexus/Character/Logic/Core/Shutdown/BBBCharacterShutdown.h"
 #include "BBBWork/UBBBNexus/Character/Network/BBBCharacterNetworkComponent.h"
@@ -187,6 +188,20 @@ UBBBItemDefinition *ABBBCharacter::GetHeldItemDefinition() const
         return Equipment->GetDefinition();
     }
     return nullptr;
+}
+
+bool ABBBCharacter::CanWearAppearance(FName ItemId) const
+{
+    const auto &Config = GetCharacterConfig();
+    const auto *Entry = Config.Item.WearableCatalog ? Config.Item.WearableCatalog->FindItem(ItemId) : nullptr;
+    if (!Entry)
+    {
+        return false;
+    }
+    const FName WearSlot = Entry->Definition->WearSlot;
+    const auto &Inventory = RuntimeData.Item.ReadCharacterItemInventoryState();
+    return Inventory.WearSlots.Contains(WearSlot) && FBBBCharacterAppearanceSelectionProcessor::CanWear(
+        Config.Appearance, RuntimeData.Appearance.ReadCharacterAppearanceStyleState(), *Entry, WearSlot);
 }
 
 FGuid ABBBCharacter::GetHeldItemIdentity() const
