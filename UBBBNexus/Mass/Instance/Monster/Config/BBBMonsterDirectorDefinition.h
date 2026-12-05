@@ -60,7 +60,7 @@ public:
     float DynamicHordeMaxInterval = 90.0f;
 
     /** 每次动态波次刷怪数量 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动态波次", meta = (DisplayName = "单波数量", ClampMin = "1", ClampMax = "128", EditCondition = "bEnableDynamicHorde"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动态波次", meta = (DisplayName = "单波数量", ClampMin = "1", ClampMax = "144", EditCondition = "bEnableDynamicHorde"))
     int32 DynamicHordeBatchCount = 12;
 
     /** 围绕存活玩家动态采样区域的水平半径 */

@@ -42,7 +42,7 @@ bool UBBBMonsterDirectorDefinition::Validate(FString& Error) const
         }
         if (!FMath::IsFinite(DynamicHordeMinInterval) || !FMath::IsFinite(DynamicHordeMaxInterval)
             || DynamicHordeMinInterval < 5.0f || DynamicHordeMaxInterval < DynamicHordeMinInterval
-            || DynamicHordeBatchCount < 1 || DynamicHordeBatchCount > 128
+            || DynamicHordeBatchCount < 1 || DynamicHordeBatchCount > 144
             || !FMath::IsFinite(DynamicHordeSampleRadius) || DynamicHordeSampleRadius < 500.0f
             || !FMath::IsFinite(DynamicHordeSampleHalfHeight) || DynamicHordeSampleHalfHeight < 100.0f)
         {
