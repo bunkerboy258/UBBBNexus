@@ -15,6 +15,36 @@
 #include "UObject/UnrealType.h"
 #include "PhysicsEngine/BodySetup.h"
 
+namespace
+{
+    AStaticMeshActor *CreateDisplayObject(UWorld &World, UStaticMesh &Mesh)
+    {
+        FActorSpawnParameters Parameters;
+        Parameters.ObjectFlags |= RF_Transient;
+        Parameters.bDeferConstruction = true;
+        Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        auto *Actor = World.SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform::Identity, Parameters);
+        if (!Actor)
+        {
+            return nullptr;
+        }
+        Actor->SetReplicates(false);
+        Actor->SetActorTickEnabled(false);
+        auto *Component = Actor->GetStaticMeshComponent();
+        Component->SetCanEverAffectNavigation(false);
+        Component->SetGenerateOverlapEvents(false);
+        Component->SetMobility(EComponentMobility::Movable);
+        Component->SetCastShadow(false);
+        Component->SetStaticMesh(&Mesh);
+        Component->SetCollisionObjectType(ECC_PhysicsBody);
+        Component->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        Actor->SetActorHiddenInGame(true);
+        Actor->FinishSpawning(FTransform::Identity);
+        Component->SetSimulatePhysics(true);
+        return Actor;
+    }
+}
+
 bool UBBBEquipmentDisplaySubsystem::DoesSupportWorldType(const EWorldType::Type Type) const
 {
     return Type == EWorldType::Game || Type == EWorldType::PIE || Type == EWorldType::EditorPreview;
@@ -77,6 +107,11 @@ bool UBBBEquipmentDisplaySubsystem::Emit(UStaticMesh *Mesh, const FTransform &Tr
     {
         return false;
     }
+    const auto *Body = Mesh->GetBodySetup();
+    if (!Body || Body->AggGeom.GetElementCount() == 0)
+    {
+        return false;
+    }
     const auto &Views = GetWorld()->ViewLocationsRenderedLastFrame;
     if (!Views.IsEmpty() && !Views.ContainsByPredicate([&](const FVector &View)
         { return FVector::DistSquared(View, Transform.GetLocation()) <= FMath::Square(3000.0); }))
@@ -94,18 +129,52 @@ bool UBBBEquipmentDisplaySubsystem::Emit(UStaticMesh *Mesh, const FTransform &Tr
     }
     if (Slot == INDEX_NONE)
     {
-        PrepareMesh(Mesh);
-        return false;
+        // 当前释放请求必须完成显示 冷池直接复用最早到期对象 不把本次释放留给下一次动作
+        for (int32 Index = 0; Index < Objects.Num(); ++Index)
+        {
+            if (!IsValid(Objects[Index]))
+            {
+                Slot = Index;
+                break;
+            }
+            if (Slot == INDEX_NONE || ExpiresAt[Index] < ExpiresAt[Slot])
+            {
+                Slot = Index;
+            }
+        }
+        if (Slot == INDEX_NONE || !IsValid(Objects[Slot]))
+        {
+            auto *Actor = CreateDisplayObject(*GetWorld(), *Mesh);
+            if (!Actor)
+            {
+                return false;
+            }
+            if (Slot == INDEX_NONE)
+            {
+                Slot = Objects.Add(Actor);
+                ExpiresAt.Add(-1);
+            }
+            else
+            {
+                Objects[Slot] = Actor;
+                ExpiresAt[Slot] = -1;
+            }
+        }
     }
     Release(Slot);
     auto *Actor = Objects[Slot].Get();
     auto *Component = Actor->GetStaticMeshComponent();
+    Actor->SetActorEnableCollision(true);
+    if (Component->GetStaticMesh() != Mesh)
+    {
+        Component->SetStaticMesh(Mesh);
+        Component->SetSimulatePhysics(true);
+    }
     Component->SetCollisionResponseToAllChannels(bStaticOnly ? ECR_Ignore : ECR_Block);
     Component->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
     Component->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
     Actor->SetActorTransform(Transform, false, nullptr, ETeleportType::TeleportPhysics);
     Actor->SetActorHiddenInGame(false);
-    Actor->SetActorEnableCollision(true);
     Component->SetPhysicsLinearVelocity(Linear);
     Component->SetPhysicsAngularVelocityInRadians(Angular);
     Component->WakeAllRigidBodies();
@@ -214,29 +283,11 @@ void UBBBEquipmentDisplaySubsystem::Tick(float)
         }
         return;
     }
-    FActorSpawnParameters Parameters;
-    Parameters.ObjectFlags |= RF_Transient;
-    Parameters.bDeferConstruction = true;
-    Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    auto *Actor = GetWorld()->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform::Identity, Parameters);
+    auto *Actor = CreateDisplayObject(*GetWorld(), *Mesh);
     if (!Actor)
     {
         return;
     }
-    Actor->SetReplicates(false);
-    Actor->SetActorTickEnabled(false);
-    auto *Component = Actor->GetStaticMeshComponent();
-    Component->SetMobility(EComponentMobility::Movable);
-    Component->SetStaticMesh(Mesh);
-    Component->SetGenerateOverlapEvents(false);
-    Component->SetCanEverAffectNavigation(false);
-    Component->SetCastShadow(false);
-    Component->SetCollisionObjectType(ECC_PhysicsBody);
-    Component->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-    Actor->SetActorEnableCollision(false);
-    Actor->SetActorHiddenInGame(true);
-    Actor->FinishSpawning(FTransform::Identity);
-    Component->SetSimulatePhysics(true);
     const int32 Index = Objects.Add(Actor);
     ExpiresAt.Add(-1);
     Release(Index);

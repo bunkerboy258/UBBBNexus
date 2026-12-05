@@ -153,14 +153,16 @@ void UBBBCharacterOldMagazineDisplayAnimNotifyState::NotifyEnd(
     // 通知结束派发时姿势已跨过释放点 只刷新掉落位置 保留释放前的甩动速度
     Magazine->UpdateComponentToWorld();
     const FTransform DropWorld = Magazine->GetComponentTransform();
+    bool bEmitted = false;
     if (auto *Display = World->GetSubsystem<UBBBEquipmentDisplaySubsystem>())
     {
-        Display->Emit(MagazineMesh, DropWorld, Magazine->GetReleaseLinearVelocity(),
+        bEmitted = Display->Emit(MagazineMesh, DropWorld, Magazine->GetReleaseLinearVelocity(),
             Magazine->GetReleaseAngularVelocity(), DroppedLifeSeconds, false);
     }
 
     Magazine->SetVisibility(false);
     Magazine->SetComponentTickEnabled(false);
     Magazine->RemoveTickPrerequisiteComponent(MeshComp);
-    UE_LOG(LogTemp, Log, TEXT("[BBBRifleMagazine] Old magazine dropped Character=%s"), *Character->GetName());
+    UE_LOG(LogTemp, Log, TEXT("[BBBRifleMagazine] Old magazine %s Character=%s"),
+        bEmitted ? TEXT("dropped") : TEXT("not emitted"), *Character->GetName());
 }
