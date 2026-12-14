@@ -47,7 +47,10 @@ enum class EBBBCharacterMontageSlot : uint8
     AdditiveHitReact
 };
 
-/** 每个角色自己保存运行数据 外部操作从 SubmitInput 进来 每帧由 UpdatePipeline 安排处理顺序 */
+/**
+ * 角色实例持有一份 RuntimeData 和一组业务系统.
+ * SubmitInput 将请求写入黑板的固定槽位. CharacterUpdatePipeline 决定各系统何时读写黑板.
+ */
 UCLASS()
 class ABBB_EVAC_API ABBBCharacter : public ACharacter
 {
@@ -61,8 +64,8 @@ class ABBB_EVAC_API ABBBCharacter : public ACharacter
 
     friend class ABBBPlayerCameraSystem;
 
-
 public:
+    //// 角色状态查询
     /** @return 角色当前移动的世界空间速度 单位为厘米每秒 */
     FVector GetMovementVelocity() const;
 
@@ -168,10 +171,11 @@ public:
         return RuntimeData.Life.ReadLifeState().bActionsAllowed;
     }
 
-    /**
-     * 构造角色并装配相机臂与相机等默认组件
-     */
+    //// 生命周期与引擎回调
+
+    /** 构造角色并创建默认组件 */
     ABBBCharacter();
+
     /**
      * 游戏开始时通过初始化器装配全部运行时对象
      */
@@ -223,8 +227,11 @@ public:
         return *CharacterConfigAsset;
     }
 
+    //// 外部输入
+
     /**
-     * 把输入存到当前角色对应的槽位 由 ParseSystem 在下一次解析时读取
+     * 编译期按包类型选择 RuntimeData.Parse.InputState 中的槽位.
+     * 同一轮的请求由包自身合并. ParseSystem 消费槽位时再判断能否应用.
      * @param Packet	输入包
      * @return 无 提交时不执行动作
      */
@@ -237,6 +244,8 @@ public:
         Slot.Data.Accumulate(Packet);
         Slot.bActive = true;
     }
+
+    //// 主手物品与装备查询
 
     /** @return 当前激活主手装备 */
     UFUNCTION(BlueprintPure, Category = "BBB|装备")
@@ -297,58 +306,76 @@ public:
      */
     static EBBBCharacterMontageSlot ClassifyMontageSlot(FName SlotName);
 
-    /** 角色公开持有的唯一运行时聚合黑板 */
+    //// 运行时黑板
+
+    /** 各领域共享这一份角色数据. Parse 保存待解析的请求和已解析的控制状态. */
     UPROPERTY(Transient)
     FBBBCharacterRuntimeData RuntimeData;
 
 protected:
+    //// 配置与网络组件
+
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ABBB|配置", meta = (DisplayName = "角色配置资产"))
     TObjectPtr<UBBBCharacterConfig> CharacterConfigAsset = nullptr;
 
     UPROPERTY(VisibleAnywhere, Category = "ABBB|网络", meta = (DisplayName = "角色网络组件"))
     TObjectPtr<UBBBCharacterNetworkComponent> CharacterNetworkComponent;
+
     /** 装备独立网络传输组件 */
     UPROPERTY(VisibleAnywhere, Category = "ABBB|网络", meta = (DisplayName = "装备网络组件"))
     TObjectPtr<UBBBEquipmentNetworkComponent> EquipmentNetworkComponent;
 
-    /*分类命名为ABBB是为了快点找到(bushi*/
-
 private:
+    //// 引擎物理组件
+
     /** 与角色网格绑定的局部物理受击组件 */
     UPROPERTY(VisibleAnywhere, Category = "BBB|物理", meta = (DisplayName = "物理受击"))
     TObjectPtr<UBBBCharacterHitReactionComponent> HitReaction;
+
     /** 局部受击的姿势恢复组件 */
     UPROPERTY(VisibleAnywhere, Category = "BBB|物理", meta = (DisplayName = "物理动画"))
     TObjectPtr<UPhysicalAnimationComponent> PhysicalAnimation;
-    /** 角色物理表现调度器 */
-    FBBBCharacterPhysicalPresentationSystem PhysicalPresentationSystem;
-    FBBBCharacterAimSystem AimSystem;
 
-    FBBBCharacterLocomotionSystem LocomotionSystem;
+    //// 身体表现与移动
 
-    /** 无独立 Tick 的攀爬业务系统 */
-    FBBBCharacterTraversalSystem TraversalSystem;
+    /** 协调布偶与局部物理表现 */
+    FBBBCharacterPhysicalPresentationSystem  PhysicalPresentationSystem;
+    /** 更新角色瞄准姿态 */
+    FBBBCharacterAimSystem                   AimSystem;
+    /** 将控制意图应用到角色与移动组件 */
+    FBBBCharacterLocomotionSystem            LocomotionSystem;
+    /** 处理攀爬等越障动作 */
+    FBBBCharacterTraversalSystem             TraversalSystem;
 
-    /** 独立维护生命阶段和受击事实 */
-    FBBBCharacterLifeSystem LifeSystem;
+    //// 生命与体力
 
-    /** 独立维护体力池 */
-    FBBBCharacterStaminaSystem StaminaSystem;
+    /** 维护生命阶段与救援状态 */
+    FBBBCharacterLifeSystem                  LifeSystem;
+    /** 维护体力消耗和恢复 */
+    FBBBCharacterStaminaSystem               StaminaSystem;
 
-    FBBBCharacterItemSystem ItemSystem;
-    /** 世界掉落物的独立领取协调 */
-    FBBBCharacterPickupSystem PickupSystem;
+    //// 物品与交互
 
-    FBBBCharacterAppearanceSystem AppearanceSystem;
+    /** 维护背包与快捷栏选择 */
+    FBBBCharacterItemSystem                  ItemSystem;
+    /** 协调世界物品的领取与交付 */
+    FBBBCharacterPickupSystem                PickupSystem;
+    /** 更新角色外观 */
+    FBBBCharacterAppearanceSystem            AppearanceSystem;
+    /** 维护实际持有关系和物品使用状态 */
+    FBBBCharacterInteractionSystem           InteractionSystem;
 
-    FBBBCharacterInteractionSystem InteractionSystem;
+    //// 输入解析与结果发布
 
-    FBBBCharacterParseSystem ParseSystem;
+    /** 消费固定输入槽位 将有效请求写入黑板 */
+    FBBBCharacterParseSystem                 ParseSystem;
+    /** 向动画实例发布本帧快照 */
+    FBBBCharacterAnimationSystem             AnimationSystem;
+    /** 观察业务结果并处理网络同步 */
+    FBBBCharacterNetworkSystem               NetworkSystem;
 
-    FBBBCharacterAnimationSystem AnimationSystem;
+    //// 帧调度
 
-    FBBBCharacterNetworkSystem NetworkSystem;
-
-
-    FBBBCharacterUpdatePipeline CharacterUpdatePipeline;
+    /** 统一调度角色系统. 执行顺序见 Update 和 LateUpdate. */
+    FBBBCharacterUpdatePipeline              CharacterUpdatePipeline;
 };

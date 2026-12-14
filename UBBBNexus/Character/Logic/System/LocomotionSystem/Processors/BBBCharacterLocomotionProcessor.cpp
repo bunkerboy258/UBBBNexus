@@ -481,7 +481,7 @@ void FBBBCharacterLocomotionProcessor::Update(
         return;
     }
 
-    // 蹲伏期间不允许同帧跳跃
+    // 输入解析已登记跳跃意图. 移动阶段还要排除同帧蹲伏请求.
     if (!bWantsCrouch && ControlData.bJump)
     {
         Character.Jump();

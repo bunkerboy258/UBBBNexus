@@ -409,6 +409,7 @@ void UBBBPlayerInputSystem::SubmitActions()
     }
     FirePressCount = 0;
 
+    // 切换角色或禁用输入会先清除待提交的跳跃. 提交后清除标记 防止下一帧重复提交.
     if (bJump)
     {
         Character->SubmitInput(FBBBJumpLocalControlPacket{});

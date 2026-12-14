@@ -4,7 +4,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
 /**
- * 跳跃请求包 与装备动作无冲突
+ * 跳跃请求只记录本轮是否按下. 移动系统读取控制状态后决定是否调用 Character.Jump().
  */
 struct FBBBJumpLocalControlPacket final
 {
@@ -24,7 +24,7 @@ struct FBBBJumpLocalControlPacket final
     }
 
     /**
-     * 检查本帧是否允许执行
+     * 角色允许行动且本轮未开始救援时才接受请求
      * @param Context	黑板上下文
      * @return 是否允许执行
      */
@@ -34,8 +34,9 @@ struct FBBBJumpLocalControlPacket final
     }
 
     /**
-     * 登记跳跃意图到控制事实
+     * 将跳跃意图写入黑板的 ControlState
      * @param Context	黑板上下文
+     * @return 无
      */
     void Apply(FBBBCharacterInputContext &Context) const
     {

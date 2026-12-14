@@ -121,7 +121,7 @@ void FBBBCharacterUpdatePipeline::Update(const float DeltaSeconds)
     NetworkIdentityState.bLocallyControlled = Character->IsLocallyControlled();
     NetworkIdentityState.bIsMirror = !NetworkIdentityState.bLocallyControlled;
     
-    // 先处理输入
+    // 先按本帧身份解析输入. 后续系统读取同一份黑板中的控制状态.
     Character->ParseSystem.Update();
 
     if (NetworkIdentityState.bIsMirror)
