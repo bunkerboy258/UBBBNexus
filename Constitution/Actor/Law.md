@@ -141,7 +141,7 @@ BBBActor实例目录/
 - `Input/LocalControl/`    定义本机控制的输入包
 - `Input/RemoteMessage/`   定义远端投送来的待审核输入包
 - `Input/AuthorityFact/`   定义权威端发来的权威事实结果输入包
-- 禁止在 `Character/Input/` 新增除了上述定义之外的直属文件夹或文件
+- `Character/Input/` 除上述三个目录外只允许直属示例文件 `FBBBExampleLocalControlPacket.h`. 示例仅供复制参考 不注册槽位 不参与运行时解析
 - 第三级按照'输入类型'的影响的玩法/功能领域 进行直觉性的划分
 - 所有具体输入包.h文件放且只能放在第四级
 - 如果存在不同网络身份可共用一种输入包的情况 强制重复实现 禁止混用
