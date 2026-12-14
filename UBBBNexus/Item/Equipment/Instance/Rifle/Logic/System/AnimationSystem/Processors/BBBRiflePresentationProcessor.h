@@ -1,5 +1,8 @@
 #pragma once
 
+#include "CoreMinimal.h"
+
+class ABBBRifleEquipment;
 class UAnimMontage;
 struct FBBBRifleAnimationUpdateContext;
 
@@ -7,6 +10,12 @@ struct FBBBRifleAnimationUpdateContext;
 class FBBBRiflePresentationProcessor final
 {
 public:
+    /** 应用显隐结果并响应装备与主动作序号. */
+    static void Update(FBBBRifleAnimationUpdateContext &Context);
+
+    /** 逐次派发本机蓝图事件. 同帧多次事件不能合并成一次蒙太奇播放. */
+    static void EmitShot(ABBBRifleEquipment &Equipment, const FTransform &MuzzleTransform);
+
     /**
      * @param Context	本次更新上下文
      * @param Montage	覆盖对应槽位的角色蒙太奇

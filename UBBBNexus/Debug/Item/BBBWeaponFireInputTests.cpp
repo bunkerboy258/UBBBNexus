@@ -5,7 +5,8 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/BBBRifleEquipment.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Config/BBBRifleDefinition.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/Context/BBBRifleActionUpdateContext.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionProcessor.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionLifecycleProcessor.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/BBBRifleActionSystem.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ParseSystem/DomainData/Context/BBBRifleParseUpdateContext.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ParseSystem/Processors/BBBRifleParseProcessor.h"
 #include "BBBWork/UBBBNexus/Player/Camera/BBBPlayerCameraSystem.h"
@@ -56,14 +57,14 @@ bool FBBBWeaponClickTest::RunTest(const FString &Parameters)
     Equipment->SetActorTickEnabled(false);
     Equipment->GetEquipmentSkeletalMesh()->SetComponentTickEnabled(false);
     auto &Data = Equipment->RuntimeData;
-    FBBBRifleActionProcessor::Initialize(Data, *Definition);
+    FBBBRifleActionLifecycleProcessor::Initialize(Data, *Definition);
     const auto Update = [&]()
     {
         FBBBRifleParseUpdateContext Parse{Data, true};
         FBBBRifleParseProcessor::Update(Parse);
         FBBBRifleActionUpdateContext Action{*Equipment, *Character,
             *Equipment->GetEquipmentSkeletalMesh(), *Definition, Data, *World, true};
-        FBBBRifleActionProcessor::Update(Action);
+        FBBBRifleActionSystem::Update(Action);
     };
     const auto Step = [&](const float Seconds, const int32 PressCount)
     {
@@ -89,7 +90,7 @@ bool FBBBWeaponClickTest::RunTest(const FString &Parameters)
     TestEqual(TEXT("释放取消尚未就绪的点击"), State.FireSequence, 3);
     Step(0.001f, 1);
     Step(0.02f, 1);
-    FBBBRifleActionProcessor::Stop(Data);
+    FBBBRifleActionLifecycleProcessor::Stop(Data);
     Step(0.1f, 0);
     TestEqual(TEXT("生命周期清理不遗留延后射击"), State.FireSequence, 4);
 

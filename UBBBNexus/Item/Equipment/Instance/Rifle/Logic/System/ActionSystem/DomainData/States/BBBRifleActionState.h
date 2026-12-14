@@ -14,6 +14,10 @@ struct FBBBRifleActionState final
     /** 最近一次确认开火的序号 */
     int32 FireSequence = 0;
 
+    /** 镜像首次更新只记录基线. 动作处理不依赖动画是否已播放. */
+    bool bHasProcessedFrame = false;
+    int32 LastProcessedFireSequence = 0;
+
     /** 当前换弹流程序号 */
     int32 ReloadSequence = 0;
 

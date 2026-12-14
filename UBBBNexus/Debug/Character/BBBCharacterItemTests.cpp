@@ -12,7 +12,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/BBBRifleEquipment.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Config/BBBRifleDefinition.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionProcessor.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionLifecycleProcessor.h"
 
 /** 验证单一物品身份 独立武器状态与整次数量获取 */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBBBCharacterItemSystemTest, "BBB.Character.ItemSystem",
@@ -91,8 +91,8 @@ bool FBBBCharacterItemSystemTest::RunTest(const FString &Parameters)
     SecondDefinition->ItemId = TEXT("SecondRifle");
     FirstDefinition->AmmoCapacity = 10;
     SecondDefinition->AmmoCapacity = 30;
-    FBBBRifleActionProcessor::Initialize(First->RuntimeData, *FirstDefinition);
-    FBBBRifleActionProcessor::Initialize(Second->RuntimeData, *SecondDefinition);
+    FBBBRifleActionLifecycleProcessor::Initialize(First->RuntimeData, *FirstDefinition);
+    FBBBRifleActionLifecycleProcessor::Initialize(Second->RuntimeData, *SecondDefinition);
     Domain.ItemInventoryState.Slots[0] = {FGuid::NewGuid(), FirstDefinition, First, 1};
     Domain.ItemInventoryState.Slots[1] = {FGuid::NewGuid(), SecondDefinition, Second, 1};
     Character->SubmitInput(FBBBCharacterItemSelectLocalControlPacket{{0}});

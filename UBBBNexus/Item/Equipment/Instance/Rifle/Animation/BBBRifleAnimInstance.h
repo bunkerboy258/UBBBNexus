@@ -218,7 +218,7 @@ protected:
     float TimeSinceLastFireSeconds = 0.0f;
 
 private:
-    friend class FBBBRifleAnimationProcessor;
+    friend class FBBBRifleSnapshotProcessor;
 
     /** 由动画系统发布的专属后坐力序列引用 */
     UPROPERTY(Transient)

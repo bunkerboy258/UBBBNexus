@@ -387,7 +387,7 @@ public:
 
 private:
     friend class FBBBEquipmentInitializer;
-    friend class FBBBRifleAnimationProcessor;
+    friend class FBBBRifleSnapshotProcessor;
     friend class FBBBMeleeAnimationProcessor;
     friend class FBBBPistolAnimationProcessor;
     friend class FBBBRevolverAnimationProcessor;
@@ -457,7 +457,6 @@ private:
      * @return 无
      */
     void PublishAnimationFacts(const FBBBEquipmentAnimationFacts &Facts);
-
 
     UPROPERTY(Transient, BlueprintReadOnly, Category = "Equipment|Animation", meta = (AllowPrivateAccess = "true"))
     FBBBEquipmentAnimationFacts AnimationFacts;

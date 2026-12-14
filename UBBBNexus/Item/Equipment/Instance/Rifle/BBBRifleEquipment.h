@@ -79,8 +79,8 @@ protected:
 
 private:
 
-    /** 允许动作处理器调用实例表现事件 */
-    friend class FBBBRifleActionProcessor;
+    /** 由表现处理器派发实例蓝图事件 */
+    friend class FBBBRiflePresentationProcessor;
 
     //~ Begin AActor Interface
     /** 每帧驱动一次实例更新管线 */

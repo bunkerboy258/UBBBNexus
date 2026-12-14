@@ -19,7 +19,11 @@ struct FBBBRifleActionDomainState final
     }
 
 private:
-    friend class FBBBRifleActionProcessor;
+    friend class FBBBRifleEquipProcessor;
+    friend class FBBBRifleMirrorProcessor;
+    friend class FBBBRiflePrimaryActionProcessor;
+    friend class FBBBRifleReloadProcessor;
+    friend class FBBBRifleActionLifecycleProcessor;
     friend class FBBBRifleParseProcessor;
     /** 动作处理完留下的状态 */
     FBBBRifleActionState ActionState;

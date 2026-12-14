@@ -13,7 +13,8 @@ struct FBBBRifleAnimationDomainState final
 
 private:
     friend class FBBBRiflePoseProcessor;
-    friend class FBBBRifleAnimationProcessor;
+    friend class FBBBRiflePresentationProcessor;
+    friend class FBBBRifleReloadAnimationProcessor;
     /** 上一次更新动画的记录 */
     FBBBRifleAnimationState AnimationState;
 };

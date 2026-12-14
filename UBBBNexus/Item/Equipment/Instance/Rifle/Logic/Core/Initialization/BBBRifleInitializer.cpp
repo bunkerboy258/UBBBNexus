@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/BBBRifleEquipment.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Config/BBBRifleDefinition.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionProcessor.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionLifecycleProcessor.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Projectile/Presentation/BBBProjectilePresentationSubsystem.h"
@@ -21,7 +21,7 @@ bool FBBBRifleInitializer::InitializeInstance(ABBBEquipment &BaseEquipment) cons
         *Equipment.GetName(), *RifleDefinition->GetPathName(), RifleDefinition->FireInterval);
 
     // 运行时数值属于当前实例. 不回写多个实例共享的定义资产.
-    FBBBRifleActionProcessor::Initialize(Equipment.RuntimeData, *RifleDefinition);
+    FBBBRifleActionLifecycleProcessor::Initialize(Equipment.RuntimeData, *RifleDefinition);
     // 装备初始化时先让当前世界准备好共用的显示资源
     if (RifleDefinition->ProjectileDefinition && Equipment.GetWorld())
     {

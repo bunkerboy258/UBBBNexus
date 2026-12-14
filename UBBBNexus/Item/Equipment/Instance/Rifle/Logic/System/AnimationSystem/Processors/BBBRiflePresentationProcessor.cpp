@@ -13,6 +13,34 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 
+#include "Components/SkeletalMeshComponent.h"
+
+void FBBBRiflePresentationProcessor::Update(FBBBRifleAnimationUpdateContext &Context)
+{
+    const auto &Action = Context.RuntimeData.Action.ReadRifleActionState();
+    auto &State = Context.RuntimeData.Animation.AnimationState;
+    Context.WeaponMesh.SetHiddenInGame(Action.bHide);
+    if (Action.bEquippedThisFrame)
+    {
+        FBBBRiflePresentationProcessor::SubmitCharacterMontage(Context, Context.Definition.CharacterEquipMontage);
+    }
+
+    // 第一次镜像快照只建立当前状态 不补播进入视野以前的射击
+    // 同一动作可能持续很多帧 只有序号变化才触发一次新的动画表现
+    if (State.FireSequence != Action.FireSequence && (State.bInitialized || Context.bCausal))
+    {
+        FBBBRiflePresentationProcessor::PlayFire(Context);
+    }
+
+    State.FireSequence = Action.FireSequence;
+    State.bInitialized = true;
+}
+
+void FBBBRiflePresentationProcessor::EmitShot(ABBBRifleEquipment &Equipment, const FTransform &MuzzleTransform)
+{
+    Equipment.EmitShot(MuzzleTransform);
+}
+
 void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
     const FBBBRifleAnimationUpdateContext &Context, UAnimMontage *Montage)
 {
