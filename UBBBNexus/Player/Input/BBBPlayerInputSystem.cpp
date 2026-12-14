@@ -1,81 +1,165 @@
 #include "BBBWork/UBBBNexus/Player/Input/BBBPlayerInputSystem.h"
+
+#include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
+#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Aim/FBBBCharacterAimLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Animation/FBBBCharacterFireIntentLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Interaction/FBBBCharacterInteractionPrimaryLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Interaction/FBBBCharacterInteractionSecondaryLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Player/BBBPlayerController.h"
-#include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
-#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBJumpLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBRunLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBCrouchLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Player/Camera/BBBPlayerCameraSystem.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentPrimaryLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentSecondaryLocalControlPacket.h"
-#include "EnhancedInputComponent.h"
-#include "EnhancedPlayerInput.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Life/FBBBCharacterRescueBeginLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Life/FBBBCharacterRescueCancelLocalControlPacket.h"
-#include "InputActionValue.h"
-#include "GameFramework/PlayerController.h"
+#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBCharacterMovementLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBCrouchLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBJumpLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBRunLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/BBBEquipment.h"
+#include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
+#include "BBBWork/UBBBNexus/Player/BBBPlayerController.h"
+#include "BBBWork/UBBBNexus/Player/Camera/BBBPlayerCameraSystem.h"
+
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedPlayerInput.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "InputActionValue.h"
 #include "Slate/SceneViewport.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Base/BBBEquipment.h"
-#include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
 
 namespace
 {
-TAutoConsoleVariable<float> MouseSensitivity(TEXT("bbb.Input.MouseSensitivity"), 1.0f, TEXT("本地鼠标视角灵敏度倍率"));
+    TAutoConsoleVariable<float> MouseSensitivity(TEXT("bbb.Input.MouseSensitivity"), 1.0f, TEXT("本地鼠标视角灵敏度倍率"));
 
-bool IsRunHeld(const APlayerController& Controller, const UInputAction* RunAction)
-{
-    const UEnhancedPlayerInput* Input = Cast<UEnhancedPlayerInput>(Controller.PlayerInput);
-    if (!RunAction || !Input)
+    bool IsRunHeld(const APlayerController& Controller, const UInputAction* RunAction)
     {
-        return false;
-    }
-    if (Input->GetActionValue(RunAction).Get<bool>())
-    {
-        return true;
-    }
-
-    const UWorld* World = Controller.GetWorld();
-    const UGameViewportClient* ViewportClient = World ? World->GetGameViewport() : nullptr;
-    const FSceneViewport* Viewport = ViewportClient ? ViewportClient->GetGameViewport() : nullptr;
-    if (!Viewport || !Viewport->HasFocus() || !FSlateApplication::IsInitialized())
-    {
-        return false;
-    }
-    const FSlateApplication& Slate = FSlateApplication::Get();
-    if (!Slate.IsActive())
-    {
-        return false;
-    }
-
-    // 视口清空按键后 增强输入会忽略仍按住的数字映射直到松开 奔跑的持续意图按当前绑定的 Shift 状态恢复
-    const FModifierKeysState Modifiers = Slate.GetModifierKeys();
-    if (!Modifiers.IsShiftDown())
-    {
-        return false;
-    }
-    for (const FEnhancedActionKeyMapping& Mapping : Input->GetEnhancedActionMappingsView())
-    {
-        if (Mapping.Action == RunAction && ((Mapping.Key == EKeys::LeftShift && Modifiers.IsLeftShiftDown())
-            || (Mapping.Key == EKeys::RightShift && Modifiers.IsRightShiftDown())))
+        const UEnhancedPlayerInput* Input = Cast<UEnhancedPlayerInput>(Controller.PlayerInput);
+        if (!RunAction || !Input)
+        {
+            return false;
+        }
+        if (Input->GetActionValue(RunAction).Get<bool>())
         {
             return true;
         }
+
+        // 视口清空输入后 仍按住的 Shift 可能不会再次触发 只恢复当前映射中的奔跑键
+        const UWorld* World = Controller.GetWorld();
+        const UGameViewportClient* ViewportClient = World ? World->GetGameViewport() : nullptr;
+        const FSceneViewport* Viewport = ViewportClient ? ViewportClient->GetGameViewport() : nullptr;
+        if (!Viewport || !Viewport->HasFocus() || !FSlateApplication::IsInitialized())
+        {
+            return false;
+        }
+        const FSlateApplication& Slate = FSlateApplication::Get();
+        if (!Slate.IsActive())
+        {
+            return false;
+        }
+
+        const FModifierKeysState Modifiers = Slate.GetModifierKeys();
+        if (!Modifiers.IsShiftDown())
+        {
+            return false;
+        }
+        for (const FEnhancedActionKeyMapping& Mapping : Input->GetEnhancedActionMappingsView())
+        {
+            if (Mapping.Action == RunAction && ((Mapping.Key == EKeys::LeftShift && Modifiers.IsLeftShiftDown())
+                || (Mapping.Key == EKeys::RightShift && Modifiers.IsRightShiftDown())))
+            {
+                return true;
+            }
+        }
+        return false;
     }
-    return false;
-}
 }
 
 UBBBPlayerInputSystem::UBBBPlayerInputSystem()
 {
     PrimaryComponentTick.bCanEverTick = true;
     PrimaryComponentTick.TickGroup = TG_PrePhysics;
+}
+
+void UBBBPlayerInputSystem::Bind(UEnhancedInputComponent &Input)
+{
+    if (!ensureMsgf(Config.MoveAction && Config.LookAction,
+        TEXT("[BBBInput]Configure input actions on the player input component")))
+    {
+        return;
+    }
+
+    Input.BindAction(Config.MoveAction, ETriggerEvent::Triggered, this, &ThisClass::OnMove);
+    Input.BindAction(Config.LookAction, ETriggerEvent::Triggered, this, &ThisClass::OnLook);
+    for (const ETriggerEvent Event : {ETriggerEvent::Completed, ETriggerEvent::Canceled})
+    {
+        Input.BindAction(Config.MoveAction, Event, this, &ThisClass::StopMoving);
+    }
+
+    // 按住型动作在正常松开和输入被取消时都要释放
+    const auto BindHold = [this, &Input](const UInputAction *Action, auto Handler)
+    {
+        if (!Action)
+        {
+            return;
+        }
+        Input.BindAction(Action, ETriggerEvent::Started, this, Handler, true);
+        Input.BindAction(Action, ETriggerEvent::Completed, this, Handler, false);
+        Input.BindAction(Action, ETriggerEvent::Canceled, this, Handler, false);
+    };
+
+    BindHold(Config.FireAction, &ThisClass::OnFire);
+    BindHold(Config.PrecisionAimAction, &ThisClass::OnAim);
+    BindHold(Config.CrouchAction, &ThisClass::SubmitCrouch);
+    BindHold(Config.RescueAction, &ThisClass::SubmitRescue);
+
+    // 单次动作只在按下时触发
+    if (Config.JumpAction)
+    {
+        Input.BindAction(Config.JumpAction, ETriggerEvent::Started, this, &ThisClass::QueueJump);
+    }
+    if (Config.ReloadAction)
+    {
+        Input.BindAction(Config.ReloadAction, ETriggerEvent::Started, this, &ThisClass::SubmitReload);
+    }
+
+    for (int32 Slot = 0; Slot < Config.ItemSlotActions.Num(); ++Slot)
+    {
+        if (!ensureMsgf(Config.ItemSlotActions[Slot], TEXT("[BBBInput]快捷槽位动作缺失 Slot=%d"), Slot))
+        {
+            continue;
+        }
+        Input.BindAction(Config.ItemSlotActions[Slot], ETriggerEvent::Started, this, &ThisClass::SubmitItemSlot, Slot);
+    }
+}
+
+void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTick TickType,
+    FActorComponentTickFunction *ThisTickFunction)
+{
+    if (Character.IsValid() && Character->RuntimeData.Interaction.ReadInteractionUseState().bBusy)
+    {
+        bFire = false;
+        FirePressCount = 0;
+        bAim = false;
+    }
+
+    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+    APlayerController *Controller = Cast<APlayerController>(GetOwner());
+    if (!Controller || !Controller->IsLocalController())
+    {
+        return;
+    }
+
+    SetCharacter(Cast<ABBBCharacter>(Controller->GetPawn()));
+    if (!Character.IsValid())
+    {
+        return;
+    }
+
+    const FRotator Facing = UpdateView(*Controller);
+    SubmitMovement(Facing);
+    SubmitRun(bInputEnabled && IsRunHeld(*Controller, Config.RunAction));
+    SubmitAim(*Controller, Facing.Vector());
+    SubmitActions();
 }
 
 void UBBBPlayerInputSystem::SetCharacter(ABBBCharacter *Target)
@@ -97,6 +181,7 @@ void UBBBPlayerInputSystem::SetCharacter(ABBBCharacter *Target)
     {
         return;
     }
+
     if (ABBBCharacter *Previous = Character.Get())
     {
         // 解绑时释放持续输入 保留最后朝向避免无输入帧将角色转向世界零度
@@ -104,71 +189,124 @@ void UBBBPlayerInputSystem::SetCharacter(ABBBCharacter *Target)
         ReleasedControl.FacingWorld = Previous->GetActorRotation();
         Previous->SubmitInput(ReleasedControl);
         Previous->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{false});
-        Previous->SubmitInput(FBBBCharacterRescueCancelLocalControlPacket{});
-        SubmitRun(false);
-        SubmitCrouch(false);
+        ReleaseHeldInputs();
         Previous->RemoveTickPrerequisiteComponent(this);
     }
-    if (Camera)
-    {
-        if (Controller && Controller->GetViewTarget() == Camera)
-        {
-            Controller->SetViewTarget(Controller);
-        }
-        Camera->Destroy();
-        Camera = nullptr;
-    }
+
+    DestroyPlayerCamera(Controller);
     Character = Target;
-    MovementState = FBBBCharacterMovementLocalControlPacket();
-    AimState = FBBBCharacterAimLocalControlPacket();
-    bFire = false;
-    FirePressCount = 0;
-    bJump = false;
-    MoveAxis = FVector2D::ZeroVector;
-    LookAxis = FVector2D::ZeroVector;
+    ResetInput();
+
     if (!Target)
     {
         return;
     }
-    // 控制器先采样输入 适配层再提交数据 角色随后更新 不依赖相机本帧跟随计算
+
+    // 控制器先采样输入 适配层再提交数据 角色随后更新
     AddTickPrerequisiteActor(Controller);
     Target->AddTickPrerequisiteComponent(this);
-    if (!ensureMsgf(CameraClass, TEXT("[BBBInput]玩家输入组件未配置相机蓝图类")))
-    {
-        return;
-    }
-    FActorSpawnParameters Parameters;
-    Parameters.Owner = Controller;
-    Camera = GetWorld()->SpawnActor<ABBBPlayerCameraSystem>(
-        CameraClass, Target->GetActorTransform(), Parameters);
-    if (ensureMsgf(Camera, TEXT("[BBBInput]Camera creation failed")))
-    {
-        Camera->Initialize(*Target, *Controller);
-    }
+    CreatePlayerCamera(*Controller, *Target);
 }
 
 void UBBBPlayerInputSystem::SetInputEnabled(const bool bEnabled)
 {
     bInputEnabled = bEnabled;
-    if (!bEnabled)
+    if (bEnabled)
     {
-        if (IsValid(Camera))
-        {
-            Camera->ResetAimDepth();
-        }
-        if (ABBBCharacter *Target = Character.Get())
-        {
-            Target->SubmitInput(FBBBCharacterRescueCancelLocalControlPacket{});
-        }
-        SubmitRun(false);
-        SubmitCrouch(false);
-        MovementState = FBBBCharacterMovementLocalControlPacket();
-        AimState = FBBBCharacterAimLocalControlPacket();
-        bFire = false;
-        FirePressCount = 0;
-        bJump = false;
-        MoveAxis = FVector2D::ZeroVector;
-        LookAxis = FVector2D::ZeroVector;
+        return;
+    }
+
+    if (IsValid(Camera))
+    {
+        Camera->ResetAimDepth();
+    }
+    ReleaseHeldInputs();
+    ResetInput();
+}
+
+void UBBBPlayerInputSystem::ReleaseHeldInputs()
+{
+    SubmitRescue(false);
+    SubmitRun(false);
+    SubmitCrouch(false);
+}
+
+void UBBBPlayerInputSystem::ResetInput()
+{
+    MoveAxis = FVector2D::ZeroVector;
+    LookAxis = FVector2D::ZeroVector;
+    bAim = false;
+    bFire = false;
+    FirePressCount = 0;
+    bJump = false;
+}
+
+void UBBBPlayerInputSystem::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    SetCharacter(nullptr);
+    Super::EndPlay(EndPlayReason);
+}
+
+void UBBBPlayerInputSystem::OnMove(const FInputActionValue &Value)
+{
+    if (bInputEnabled)
+    {
+        MoveAxis = Value.Get<FVector2D>();
+    }
+}
+
+void UBBBPlayerInputSystem::StopMoving()
+{
+    MoveAxis = FVector2D::ZeroVector;
+}
+
+void UBBBPlayerInputSystem::OnLook(const FInputActionValue &Value)
+{
+    if (bInputEnabled)
+    {
+        LookAxis += Value.Get<FVector2D>();
+    }
+}
+
+bool UBBBPlayerInputSystem::CanStartInteraction() const
+{
+    return bInputEnabled && Character.IsValid()
+        && !Character->RuntimeData.Interaction.ReadInteractionUseState().bBusy;
+}
+
+void UBBBPlayerInputSystem::OnFire(const bool bHeld)
+{
+    bFire = bHeld && CanStartInteraction();
+    if (bFire)
+    {
+        ++FirePressCount;
+    }
+}
+
+void UBBBPlayerInputSystem::OnAim(const bool bHeld)
+{
+    bAim = bHeld && CanStartInteraction();
+}
+
+void UBBBPlayerInputSystem::QueueJump()
+{
+    bJump = bInputEnabled;
+}
+
+void UBBBPlayerInputSystem::SubmitRescue(const bool bHeld)
+{
+    if (!Character.IsValid())
+    {
+        return;
+    }
+
+    if (!bHeld)
+    {
+        Character->SubmitInput(FBBBCharacterRescueCancelLocalControlPacket{});
+    }
+    else if (bInputEnabled)
+    {
+        Character->SubmitInput(FBBBCharacterRescueBeginLocalControlPacket{});
     }
 }
 
@@ -213,141 +351,99 @@ void UBBBPlayerInputSystem::SubmitCrouch(const bool bCrouch)
     }
 }
 
-void UBBBPlayerInputSystem::Bind(UEnhancedInputComponent &Input)
+FRotator UBBBPlayerInputSystem::UpdateView(APlayerController &Controller)
 {
-    if (!ensureMsgf(Config.MoveAction && Config.LookAction,
-        TEXT("[BBBInput]Configure input actions on the player input component")))
+    // 只接管默认控制器或角色的视角 正在播放或混合的演出镜头等发起者交还
+    AActor *CurrentView = Controller.GetViewTarget();
+    if (IsValid(Camera) && (!CurrentView || CurrentView == &Controller || CurrentView == Character.Get())
+        && Controller.PlayerCameraManager && !Controller.PlayerCameraManager->PendingViewTarget.Target)
+    {
+        Camera->ResetAimDepth();
+        Controller.SetViewTarget(Camera);
+    }
+
+    FRotator Facing = Controller.GetControlRotation();
+    const float TurnRate = BaseTurnRate * MouseSensitivity.GetValueOnGameThread();
+    Facing.Yaw += LookAxis.X * TurnRate;
+    Facing.Pitch = FMath::ClampAngle(Facing.Pitch + LookAxis.Y * TurnRate, -89.0f, 89.0f);
+    Controller.SetControlRotation(Facing);
+    LookAxis = FVector2D::ZeroVector;
+    return Facing;
+}
+
+void UBBBPlayerInputSystem::SubmitMovement(const FRotator &Facing)
+{
+    FBBBCharacterMovementLocalControlPacket Movement;
+    const FVector2D Axis = MoveAxis.Size() > Config.MoveDeadZone ? MoveAxis : FVector2D::ZeroVector;
+    const FRotator Yaw(0.0f, Facing.Yaw, 0.0f);
+    Movement.MoveWorld = (Yaw.Vector() * Axis.Y
+        + FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y) * Axis.X).GetClampedToMaxSize(1.0f);
+    Movement.FacingWorld = Facing;
+    Character->SubmitInput(Movement);
+}
+
+void UBBBPlayerInputSystem::SubmitAim(APlayerController &Controller, const FVector &ViewDirection)
+{
+    FVector ViewLocation;
+    FRotator ViewRotation;
+    Controller.GetPlayerViewPoint(ViewLocation, ViewRotation);
+
+    FBBBCharacterAimLocalControlPacket Aim;
+    Aim.bAim = bAim;
+    Aim.AimTargetWorld = ResolveAimTargetWorld(ViewLocation, ViewDirection);
+    if (bInputEnabled && IsValid(Camera))
+    {
+        Aim.PoseAimTargetWorld = Camera->UpdateAimDepth(ViewLocation, ViewDirection, Aim.AimTargetWorld);
+    }
+    Character->SubmitInput(Aim);
+}
+
+void UBBBPlayerInputSystem::SubmitActions()
+{
+    Character->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{bFire});
+
+    // 主行为同时保留连续按住与采样间隔中的独立点击
+    if (bFire || FirePressCount > 0)
+    {
+        Character->SubmitInput(FBBBCharacterInteractionPrimaryLocalControlPacket{FirePressCount});
+    }
+    FirePressCount = 0;
+
+    if (bJump)
+    {
+        Character->SubmitInput(FBBBJumpLocalControlPacket{});
+    }
+    bJump = false;
+}
+
+void UBBBPlayerInputSystem::DestroyPlayerCamera(APlayerController *Controller)
+{
+    if (!Camera)
     {
         return;
     }
-    Input.BindActionValueLambda(Config.MoveAction, ETriggerEvent::Triggered,
-        [this](const FInputActionValue &Value)
-        {
-            if (bInputEnabled)
-            {
-                MoveAxis = Value.Get<FVector2D>();
-            }
-        });
-    Input.BindActionValueLambda(Config.LookAction, ETriggerEvent::Triggered,
-        [this](const FInputActionValue &Value)
-        {
-            if (bInputEnabled)
-            {
-                LookAxis += Value.Get<FVector2D>();
-            }
-        });
-    for (const ETriggerEvent Event : {ETriggerEvent::Completed, ETriggerEvent::Canceled})
+
+    if (Controller && Controller->GetViewTarget() == Camera)
     {
-        Input.BindActionValueLambda(Config.MoveAction, Event,
-            [this](const FInputActionValue &Value)
-            {
-                MoveAxis = FVector2D::ZeroVector;
-            });
+        Controller->SetViewTarget(Controller);
     }
-    if (Config.FireAction)
+    Camera->Destroy();
+    Camera = nullptr;
+}
+
+void UBBBPlayerInputSystem::CreatePlayerCamera(APlayerController &Controller, ABBBCharacter &Target)
+{
+    if (!ensureMsgf(CameraClass, TEXT("[BBBInput]玩家输入组件未配置相机蓝图类")))
     {
-        Input.BindActionValueLambda(Config.FireAction, ETriggerEvent::Started,
-                                    [this](const FInputActionValue &Value)
-                                    {
-                                        bFire = bInputEnabled && Character.IsValid() &&
-                                                !Character->RuntimeData.Interaction.ReadInteractionUseState().bBusy;
-                                        if (bFire)
-                                        {
-                                            ++FirePressCount;
-                                        }
-                                    });
-        for (const ETriggerEvent Event : {ETriggerEvent::Completed, ETriggerEvent::Canceled})
-        {
-            Input.BindActionValueLambda(Config.FireAction, Event,
-                [this](const FInputActionValue &Value)
-                {
-                    bFire = false;
-                });
-        }
+        return;
     }
-    if (Config.PrecisionAimAction)
+    FActorSpawnParameters Parameters;
+    Parameters.Owner = &Controller;
+    Camera = GetWorld()->SpawnActor<ABBBPlayerCameraSystem>(
+        CameraClass, Target.GetActorTransform(), Parameters);
+    if (ensureMsgf(Camera, TEXT("[BBBInput]Camera creation failed")))
     {
-        Input.BindActionValueLambda(Config.PrecisionAimAction, ETriggerEvent::Started,
-                                    [this](const FInputActionValue &Value)
-                                    {
-                                        AimState.bAim =
-                                            bInputEnabled && Character.IsValid() &&
-                                            !Character->RuntimeData.Interaction.ReadInteractionUseState().bBusy;
-                                    });
-        for (const ETriggerEvent Event : {ETriggerEvent::Completed, ETriggerEvent::Canceled})
-        {
-            Input.BindActionValueLambda(Config.PrecisionAimAction, Event,
-                [this](const FInputActionValue &Value)
-                {
-                    AimState.bAim = false;
-                });
-        }
-    }
-    if (Config.CrouchAction)
-    {
-        Input.BindActionValueLambda(Config.CrouchAction, ETriggerEvent::Started,
-            [this](const FInputActionValue &Value)
-            {
-                SubmitCrouch(true);
-            });
-        for (const ETriggerEvent Event : {ETriggerEvent::Completed, ETriggerEvent::Canceled})
-        {
-            Input.BindActionValueLambda(Config.CrouchAction, Event,
-                [this](const FInputActionValue &Value)
-                {
-                    SubmitCrouch(false);
-                });
-        }
-    }
-    if (Config.JumpAction)
-    {
-        Input.BindActionValueLambda(Config.JumpAction, ETriggerEvent::Started,
-            [this](const FInputActionValue &Value)
-            {
-                bJump = bInputEnabled;
-            });
-    }
-    if (Config.ReloadAction)
-    {
-        Input.BindActionValueLambda(Config.ReloadAction, ETriggerEvent::Started,
-            [this](const FInputActionValue &Value)
-            {
-                SubmitReload();
-            });
-    }
-    if (Config.RescueAction)
-    {
-        Input.BindActionValueLambda(Config.RescueAction, ETriggerEvent::Started,
-            [this](const FInputActionValue &Value)
-            {
-                if (bInputEnabled && Character.IsValid())
-                {
-                    Character->SubmitInput(FBBBCharacterRescueBeginLocalControlPacket{});
-                }
-            });
-        for (const ETriggerEvent Event : {ETriggerEvent::Completed, ETriggerEvent::Canceled})
-        {
-            Input.BindActionValueLambda(Config.RescueAction, Event,
-                [this](const FInputActionValue &Value)
-                {
-                    if (Character.IsValid())
-                    {
-                        Character->SubmitInput(FBBBCharacterRescueCancelLocalControlPacket{});
-                    }
-                });
-        }
-    }
-    for (int32 Slot = 0; Slot < Config.ItemSlotActions.Num(); ++Slot)
-    {
-        if (!ensureMsgf(Config.ItemSlotActions[Slot], TEXT("[BBBInput]快捷槽位动作缺失 Slot=%d"), Slot))
-        {
-            continue;
-        }
-        Input.BindActionValueLambda(Config.ItemSlotActions[Slot], ETriggerEvent::Started,
-            [this, Slot](const FInputActionValue &Value)
-            {
-                SubmitItemSlot(Slot);
-            });
+        Camera->Initialize(Target, Controller);
     }
 }
 
@@ -396,79 +492,4 @@ FVector UBBBPlayerInputSystem::ResolveAimTargetWorld(const FVector& ViewLocation
 
     // 只向角色提交当前目标 枪口姿态负责收敛 子弹仍从实际枪口正前方发射
     return AimTarget;
-}
-
-void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTick TickType,
-    FActorComponentTickFunction *ThisTickFunction)
-{
-    if (Character.IsValid() && Character->RuntimeData.Interaction.ReadInteractionUseState().bBusy)
-    {
-        bFire = false;
-        FirePressCount = 0;
-        AimState.bAim = false;
-    }
-
-    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-    APlayerController *Controller = Cast<APlayerController>(GetOwner());
-    if (!Controller || !Controller->IsLocalController())
-    {
-        return;
-    }
-    SetCharacter(Cast<ABBBCharacter>(Controller->GetPawn()));
-    if (!Character.IsValid())
-    {
-        return;
-    }
-    // 只接管默认控制器或角色的视角 正在播放或混合的演出镜头等发起者交还
-    AActor *CurrentView = Controller->GetViewTarget();
-    if (IsValid(Camera) && (!CurrentView || CurrentView == Controller || CurrentView == Character.Get())
-        && Controller->PlayerCameraManager && !Controller->PlayerCameraManager->PendingViewTarget.Target)
-    {
-        Camera->ResetAimDepth();
-        Controller->SetViewTarget(Camera);
-    }
-    FRotator Facing = Controller->GetControlRotation();
-    const float TurnRate = BaseTurnRate * MouseSensitivity.GetValueOnGameThread();
-    Facing.Yaw += LookAxis.X * TurnRate;
-    Facing.Pitch = FMath::ClampAngle(Facing.Pitch + LookAxis.Y * TurnRate, -89.0f, 89.0f);
-    Controller->SetControlRotation(Facing);
-    LookAxis = FVector2D::ZeroVector;
-    const FVector2D Axis = MoveAxis.Size() > Config.MoveDeadZone ? MoveAxis : FVector2D::ZeroVector;
-    const FRotator Yaw(0.0f, Facing.Yaw, 0.0f);
-    MovementState.MoveWorld = (Yaw.Vector() * Axis.Y
-        + FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y) * Axis.X).GetClampedToMaxSize(1.0f);
-    MovementState.FacingWorld = Facing;
-    FVector ViewLocation;
-    FRotator ViewRotation;
-    Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
-    const FVector ViewDirection = Facing.Vector();
-    AimState.AimTargetWorld = ResolveAimTargetWorld(ViewLocation, ViewDirection);
-    AimState.PoseAimTargetWorld.Reset();
-    if (bInputEnabled && IsValid(Camera))
-    {
-        AimState.PoseAimTargetWorld = Camera->UpdateAimDepth(ViewLocation, ViewDirection, AimState.AimTargetWorld);
-    }
-    // 先把这次采到的移动和瞄准方向交给角色 按键触发的动作另外提交
-    Character->SubmitInput(MovementState);
-    SubmitRun(bInputEnabled && IsRunHeld(*Controller, Config.RunAction));
-    Character->SubmitInput(AimState);
-    Character->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{bFire});
-
-    // 主行为同时保留连续按住与采样间隔中的独立点击
-    if (bFire || FirePressCount > 0)
-    {
-        Character->SubmitInput(FBBBCharacterInteractionPrimaryLocalControlPacket{FirePressCount});
-    }
-    FirePressCount = 0;
-    if (bJump)
-    {
-        Character->SubmitInput(FBBBJumpLocalControlPacket{});
-    }
-    bJump = false;
-}
-
-void UBBBPlayerInputSystem::EndPlay(const EEndPlayReason::Type EndPlayReason)
-{
-    SetCharacter(nullptr);
-    Super::EndPlay(EndPlayReason);
 }
