@@ -30,48 +30,6 @@
 namespace
 {
     TAutoConsoleVariable<float> MouseSensitivity(TEXT("bbb.Input.MouseSensitivity"), 1.0f, TEXT("本地鼠标视角灵敏度倍率"));
-
-    bool IsRunHeld(const APlayerController& Controller, const UInputAction* RunAction)
-    {
-        const UEnhancedPlayerInput* Input = Cast<UEnhancedPlayerInput>(Controller.PlayerInput);
-        if (!RunAction || !Input)
-        {
-            return false;
-        }
-        if (Input->GetActionValue(RunAction).Get<bool>())
-        {
-            return true;
-        }
-
-        // 视口清空输入后 仍按住的 Shift 可能不会再次触发 只恢复当前映射中的奔跑键
-        const UWorld* World = Controller.GetWorld();
-        const UGameViewportClient* ViewportClient = World ? World->GetGameViewport() : nullptr;
-        const FSceneViewport* Viewport = ViewportClient ? ViewportClient->GetGameViewport() : nullptr;
-        if (!Viewport || !Viewport->HasFocus() || !FSlateApplication::IsInitialized())
-        {
-            return false;
-        }
-        const FSlateApplication& Slate = FSlateApplication::Get();
-        if (!Slate.IsActive())
-        {
-            return false;
-        }
-
-        const FModifierKeysState Modifiers = Slate.GetModifierKeys();
-        if (!Modifiers.IsShiftDown())
-        {
-            return false;
-        }
-        for (const FEnhancedActionKeyMapping& Mapping : Input->GetEnhancedActionMappingsView())
-        {
-            if (Mapping.Action == RunAction && ((Mapping.Key == EKeys::LeftShift && Modifiers.IsLeftShiftDown())
-                || (Mapping.Key == EKeys::RightShift && Modifiers.IsRightShiftDown())))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 }
 
 UBBBPlayerInputSystem::UBBBPlayerInputSystem()
@@ -155,11 +113,91 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
         return;
     }
 
-    const FRotator Facing = UpdateView(*Controller);
-    SubmitMovement(Facing);
-    SubmitRun(bInputEnabled && IsRunHeld(*Controller, Config.RunAction));
-    SubmitAim(*Controller, Facing.Vector());
-    SubmitActions();
+    // 只接管默认控制器或角色的视角 正在播放或混合的演出镜头等发起者交还
+    AActor *CurrentView = Controller->GetViewTarget();
+    if (IsValid(Camera) && (!CurrentView || CurrentView == Controller || CurrentView == Character.Get())
+        && Controller->PlayerCameraManager && !Controller->PlayerCameraManager->PendingViewTarget.Target)
+    {
+        Camera->ResetAimDepth();
+        Controller->SetViewTarget(Camera);
+    }
+
+    FRotator Facing = Controller->GetControlRotation();
+    const float TurnRate = BaseTurnRate * MouseSensitivity.GetValueOnGameThread();
+    Facing.Yaw += LookAxis.X * TurnRate;
+    Facing.Pitch = FMath::ClampAngle(Facing.Pitch + LookAxis.Y * TurnRate, -89.0f, 89.0f);
+    Controller->SetControlRotation(Facing);
+    LookAxis = FVector2D::ZeroVector;
+
+    // 将移动轴转换为世界方向
+    FBBBCharacterMovementLocalControlPacket Movement;
+    const FVector2D Axis = MoveAxis.Size() > Config.MoveDeadZone ? MoveAxis : FVector2D::ZeroVector;
+    const FRotator Yaw(0.0f, Facing.Yaw, 0.0f);
+    Movement.MoveWorld = (Yaw.Vector() * Axis.Y
+        + FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y) * Axis.X).GetClampedToMaxSize(1.0f);
+    Movement.FacingWorld = Facing;
+    Character->SubmitInput(Movement);
+
+    // 优先读取增强输入. 视口清空输入后仍按住的 Shift 可能不会再次触发.
+    const UInputAction *RunAction = Config.RunAction;
+    const UEnhancedPlayerInput *Input = Cast<UEnhancedPlayerInput>(Controller->PlayerInput);
+    const bool bCanRun = bInputEnabled && RunAction && Input;
+    bool bRun = bCanRun && Input->GetActionValue(RunAction).Get<bool>();
+    if (bCanRun && !bRun)
+    {
+        const UWorld *World = Controller->GetWorld();
+        const UGameViewportClient *ViewportClient = World ? World->GetGameViewport() : nullptr;
+        const FSceneViewport *Viewport = ViewportClient ? ViewportClient->GetGameViewport() : nullptr;
+        if (Viewport && Viewport->HasFocus() && FSlateApplication::IsInitialized() && FSlateApplication::Get().IsActive())
+        {
+            // 只恢复当前奔跑映射中仍按住的左侧或右侧 Shift
+            const FModifierKeysState Modifiers = FSlateApplication::Get().GetModifierKeys();
+            if (Modifiers.IsShiftDown())
+            {
+                for (const FEnhancedActionKeyMapping &Mapping : Input->GetEnhancedActionMappingsView())
+                {
+                    if (Mapping.Action == RunAction && ((Mapping.Key == EKeys::LeftShift && Modifiers.IsLeftShiftDown())
+                        || (Mapping.Key == EKeys::RightShift && Modifiers.IsRightShiftDown())))
+                    {
+                        bRun = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Character->SubmitInput(FBBBRunLocalControlPacket{bRun});
+
+    // 使用本帧控制朝向和相机位置计算瞄准点
+    const FVector ViewDirection = Facing.Vector();
+    FVector ViewLocation;
+    FRotator ViewRotation;
+    Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
+
+    FBBBCharacterAimLocalControlPacket Aim;
+    Aim.bAim = bAim;
+    Aim.AimTargetWorld = ResolveAimTargetWorld(ViewLocation, ViewDirection);
+    if (bInputEnabled && IsValid(Camera))
+    {
+        Aim.PoseAimTargetWorld = Camera->UpdateAimDepth(ViewLocation, ViewDirection, Aim.AimTargetWorld);
+    }
+    Character->SubmitInput(Aim);
+
+    Character->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{bFire});
+
+    // 主行为同时保留连续按住与采样间隔中的独立点击
+    if (bFire || FirePressCount > 0)
+    {
+        Character->SubmitInput(FBBBCharacterInteractionPrimaryLocalControlPacket{FirePressCount});
+    }
+    FirePressCount = 0;
+
+    // 切换角色或禁用输入会先清除待提交的跳跃. 提交后清除标记 防止下一帧重复提交.
+    if (bJump)
+    {
+        Character->SubmitInput(FBBBJumpLocalControlPacket{});
+    }
+    bJump = false;
 }
 
 void UBBBPlayerInputSystem::SetCharacter(ABBBCharacter *Target)
@@ -227,7 +265,10 @@ void UBBBPlayerInputSystem::SetInputEnabled(const bool bEnabled)
 void UBBBPlayerInputSystem::ReleaseHeldInputs()
 {
     SubmitRescue(false);
-    SubmitRun(false);
+    if (ABBBCharacter *Target = Character.Get())
+    {
+        Target->SubmitInput(FBBBRunLocalControlPacket{false});
+    }
     SubmitCrouch(false);
 }
 
@@ -335,86 +376,12 @@ void UBBBPlayerInputSystem::SubmitReload()
     Character->SubmitInput(FBBBCharacterInteractionSecondaryLocalControlPacket{});
 }
 
-void UBBBPlayerInputSystem::SubmitRun(const bool bRun)
-{
-    if (ABBBCharacter *Target = Character.Get())
-    {
-        Target->SubmitInput(FBBBRunLocalControlPacket{bRun && bInputEnabled});
-    }
-}
-
 void UBBBPlayerInputSystem::SubmitCrouch(const bool bCrouch)
 {
     if (ABBBCharacter *Target = Character.Get())
     {
         Target->SubmitInput(FBBBCrouchLocalControlPacket{bCrouch && bInputEnabled});
     }
-}
-
-FRotator UBBBPlayerInputSystem::UpdateView(APlayerController &Controller)
-{
-    // 只接管默认控制器或角色的视角 正在播放或混合的演出镜头等发起者交还
-    AActor *CurrentView = Controller.GetViewTarget();
-    if (IsValid(Camera) && (!CurrentView || CurrentView == &Controller || CurrentView == Character.Get())
-        && Controller.PlayerCameraManager && !Controller.PlayerCameraManager->PendingViewTarget.Target)
-    {
-        Camera->ResetAimDepth();
-        Controller.SetViewTarget(Camera);
-    }
-
-    FRotator Facing = Controller.GetControlRotation();
-    const float TurnRate = BaseTurnRate * MouseSensitivity.GetValueOnGameThread();
-    Facing.Yaw += LookAxis.X * TurnRate;
-    Facing.Pitch = FMath::ClampAngle(Facing.Pitch + LookAxis.Y * TurnRate, -89.0f, 89.0f);
-    Controller.SetControlRotation(Facing);
-    LookAxis = FVector2D::ZeroVector;
-    return Facing;
-}
-
-void UBBBPlayerInputSystem::SubmitMovement(const FRotator &Facing)
-{
-    FBBBCharacterMovementLocalControlPacket Movement;
-    const FVector2D Axis = MoveAxis.Size() > Config.MoveDeadZone ? MoveAxis : FVector2D::ZeroVector;
-    const FRotator Yaw(0.0f, Facing.Yaw, 0.0f);
-    Movement.MoveWorld = (Yaw.Vector() * Axis.Y
-        + FRotationMatrix(Yaw).GetUnitAxis(EAxis::Y) * Axis.X).GetClampedToMaxSize(1.0f);
-    Movement.FacingWorld = Facing;
-    Character->SubmitInput(Movement);
-}
-
-void UBBBPlayerInputSystem::SubmitAim(APlayerController &Controller, const FVector &ViewDirection)
-{
-    FVector ViewLocation;
-    FRotator ViewRotation;
-    Controller.GetPlayerViewPoint(ViewLocation, ViewRotation);
-
-    FBBBCharacterAimLocalControlPacket Aim;
-    Aim.bAim = bAim;
-    Aim.AimTargetWorld = ResolveAimTargetWorld(ViewLocation, ViewDirection);
-    if (bInputEnabled && IsValid(Camera))
-    {
-        Aim.PoseAimTargetWorld = Camera->UpdateAimDepth(ViewLocation, ViewDirection, Aim.AimTargetWorld);
-    }
-    Character->SubmitInput(Aim);
-}
-
-void UBBBPlayerInputSystem::SubmitActions()
-{
-    Character->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{bFire});
-
-    // 主行为同时保留连续按住与采样间隔中的独立点击
-    if (bFire || FirePressCount > 0)
-    {
-        Character->SubmitInput(FBBBCharacterInteractionPrimaryLocalControlPacket{FirePressCount});
-    }
-    FirePressCount = 0;
-
-    // 切换角色或禁用输入会先清除待提交的跳跃. 提交后清除标记 防止下一帧重复提交.
-    if (bJump)
-    {
-        Character->SubmitInput(FBBBJumpLocalControlPacket{});
-    }
-    bJump = false;
 }
 
 void UBBBPlayerInputSystem::DestroyPlayerCamera(APlayerController *Controller)

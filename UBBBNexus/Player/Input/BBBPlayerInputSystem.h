@@ -97,17 +97,6 @@ private:
     /** 提交蹲伏状态 */
     void SubmitCrouch(bool bCrouch);
 
-    /** 更新视角并返回本帧控制朝向 */
-    FRotator UpdateView(APlayerController &Controller);
-    /** 将移动轴转换为世界方向 */
-    void SubmitMovement(const FRotator &Facing);
-    /** 提交奔跑状态 */
-    void SubmitRun(bool bRun);
-    /** 根据本帧视线提交瞄准目标 */
-    void SubmitAim(APlayerController &Controller, const FVector &ViewDirection);
-    /** 提交主行为与跳跃并清空本帧事件 */
-    void SubmitActions();
-
     TWeakObjectPtr<ABBBCharacter> Character;
     UPROPERTY()
     TObjectPtr<ABBBPlayerCameraSystem> Camera;
