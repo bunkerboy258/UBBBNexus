@@ -7,6 +7,11 @@
 /** 网格可见时接收动画区间的限制通知. 仅登记本轮请求 */
 struct FBBBRifleBlockFireLocalControlPacket final : public FBBBEquipmentBlockFireLocalControlPacket<FBBBRifleBlockFireLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleBlockFireLocalControlPacket &)
+    {
+    }
+
     /** @return 请求有效 */
     bool IsValid() const
     {

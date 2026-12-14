@@ -7,6 +7,11 @@
 /** 动画允许恢复输入 只解除动画带来的限制 */
 struct FBBBShotgunAllowFireLocalControlPacket final : public FBBBEquipmentAllowFireLocalControlPacket<FBBBShotgunAllowFireLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBShotgunAllowFireLocalControlPacket &)
+    {
+    }
+
     /** @return 请求有效 */
     bool IsValid() const
     {

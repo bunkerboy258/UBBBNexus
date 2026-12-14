@@ -7,6 +7,11 @@
 /** 收到换弹结束通知 动作是否正常完成还要看本轮的装入结果 */
 struct FBBBShotgunInterruptReloadLocalControlPacket final : public FBBBEquipmentInterruptReloadLocalControlPacket<FBBBShotgunInterruptReloadLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBShotgunInterruptReloadLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据是否有效 */
     bool IsValid() const
     {

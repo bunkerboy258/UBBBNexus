@@ -7,6 +7,11 @@
 /** 登记本轮装备挂接事件 由动作系统发布本帧装备状态 */
 struct FBBBRifleEquipLocalControlPacket final : public FBBBEquipmentEquipLocalControlPacket<FBBBRifleEquipLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleEquipLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据有效 */
     bool IsValid() const
     {

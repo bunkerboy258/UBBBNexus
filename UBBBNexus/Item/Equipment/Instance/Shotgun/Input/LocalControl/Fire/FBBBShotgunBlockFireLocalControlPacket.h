@@ -7,6 +7,11 @@
 /** 动画进入限制区间 请求暂时禁止开火 */
 struct FBBBShotgunBlockFireLocalControlPacket final : public FBBBEquipmentBlockFireLocalControlPacket<FBBBShotgunBlockFireLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBShotgunBlockFireLocalControlPacket &)
+    {
+    }
+
     /** @return 请求有效 */
     bool IsValid() const
     {

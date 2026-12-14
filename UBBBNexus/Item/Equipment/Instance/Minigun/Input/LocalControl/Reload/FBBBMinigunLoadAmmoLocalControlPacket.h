@@ -7,6 +7,11 @@
 /** 动画到达装入帧 先记下通知 等动作处理器统一更新 */
 struct FBBBMinigunLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoLocalControlPacket<FBBBMinigunLoadAmmoLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBMinigunLoadAmmoLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据是否有效 */
     bool IsValid() const
     {

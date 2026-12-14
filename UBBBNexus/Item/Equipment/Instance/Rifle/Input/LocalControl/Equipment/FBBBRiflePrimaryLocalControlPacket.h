@@ -7,6 +7,12 @@
 /** 网格可见时登记主动作请求. 解析阶段只记录请求 是否执行由动作处理器决定 */
 struct FBBBRiflePrimaryLocalControlPacket final : public FBBBEquipmentPrimaryLocalControlPacket<FBBBRiflePrimaryLocalControlPacket>
 {
+    /** 与公共包共用同一合并规则. 解析时已合并的输入直接赋值. */
+    void Accumulate(const FBBBRiflePrimaryLocalControlPacket &Other)
+    {
+        FBBBEquipmentPrimaryLocalControlPacket<FBBBRiflePrimaryLocalControlPacket>::Accumulate(Other);
+    }
+
     /** @return 输入数据有效 */
     bool IsValid() const
     {

@@ -5,6 +5,12 @@
 /** 控制端上报的模型显隐状态 只接受较新的版本 */
 struct FBBBMeleeVisibilityRemoteMessagePacket final : public FBBBEquipmentVisibilityRemoteMessagePacket<FBBBMeleeVisibilityRemoteMessagePacket>
 {
+    /** 与公共包共用同一合并规则. 解析时已合并的输入直接赋值. */
+    void Accumulate(const FBBBMeleeVisibilityRemoteMessagePacket &Other)
+    {
+        FBBBEquipmentVisibilityRemoteMessagePacket<FBBBMeleeVisibilityRemoteMessagePacket>::Accumulate(Other);
+    }
+
     /** @return 结果数组完整且版本有效 */
     bool IsValid() const { return !this->Hidden.IsEmpty() && this->Hidden.Num() == this->Revisions.Num() && !this->Revisions.Contains(uint64(0)); }
     /** @param State 当前事实 @return 允许核对结果版本 */

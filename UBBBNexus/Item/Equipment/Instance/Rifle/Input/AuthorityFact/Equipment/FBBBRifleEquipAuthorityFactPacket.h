@@ -7,6 +7,11 @@
 /** 镜像登记本轮挂接事件. 仅提交表现所需的请求 不重建持有关系. */
 struct FBBBRifleEquipAuthorityFactPacket final : public FBBBEquipmentEquipAuthorityFactPacket<FBBBRifleEquipAuthorityFactPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleEquipAuthorityFactPacket &)
+    {
+    }
+
     /** @return 输入数据有效 */
     bool IsValid() const
     {

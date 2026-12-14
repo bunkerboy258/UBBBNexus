@@ -7,6 +7,11 @@
 /** 记录角色刚拿起这件装备 本轮更新时处理 */
 struct FBBBShotgunEquipLocalControlPacket final : public FBBBEquipmentEquipLocalControlPacket<FBBBShotgunEquipLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBShotgunEquipLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据有效 */
     bool IsValid() const
     {

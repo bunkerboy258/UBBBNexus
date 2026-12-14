@@ -5,6 +5,12 @@
 /** 动作结束属于公共接口 这类装备忽略该通知 */
 struct FBBBShotgunEndActionLocalControlPacket final : public FBBBEquipmentEndActionLocalControlPacket<FBBBShotgunEndActionLocalControlPacket>
 {
+    /** 与公共包共用同一合并规则. 解析时已合并的输入直接赋值. */
+    void Accumulate(const FBBBShotgunEndActionLocalControlPacket &Other)
+    {
+        FBBBEquipmentEndActionLocalControlPacket<FBBBShotgunEndActionLocalControlPacket>::Accumulate(Other);
+    }
+
     /** @return 请求格式有效 */
     bool IsValid() const
     {

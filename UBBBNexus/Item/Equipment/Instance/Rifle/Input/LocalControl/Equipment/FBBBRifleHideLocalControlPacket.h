@@ -5,6 +5,11 @@
 /** 只更新网格隐藏标记. 后续主动请求可据此判断能否接受 */
 struct FBBBRifleHideLocalControlPacket final : public FBBBEquipmentHideLocalControlPacket<FBBBRifleHideLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleHideLocalControlPacket &)
+    {
+    }
+
     /** @return 请求格式有效 */
     bool IsValid() const
     {

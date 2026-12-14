@@ -5,6 +5,12 @@
 /** 控制端上报的网格显隐结果. 每条记录只与独立的 VisibilityRevision 比较. */
 struct FBBBRifleVisibilityRemoteMessagePacket final : public FBBBEquipmentVisibilityRemoteMessagePacket<FBBBRifleVisibilityRemoteMessagePacket>
 {
+    /** 与公共包共用同一合并规则. 解析时已合并的输入直接赋值. */
+    void Accumulate(const FBBBRifleVisibilityRemoteMessagePacket &Other)
+    {
+        FBBBEquipmentVisibilityRemoteMessagePacket<FBBBRifleVisibilityRemoteMessagePacket>::Accumulate(Other);
+    }
+
     /** @return 结果数组完整且版本有效 */
     bool IsValid() const
     {

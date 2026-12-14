@@ -7,6 +7,11 @@
 /** 记录动画区间的解除限制通知. 实际状态由动作处理器统一更新 */
 struct FBBBRifleAllowFireLocalControlPacket final : public FBBBEquipmentAllowFireLocalControlPacket<FBBBRifleAllowFireLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleAllowFireLocalControlPacket &)
+    {
+    }
+
     /** @return 请求有效 */
     bool IsValid() const
     {

@@ -5,6 +5,12 @@
 /** 接触结束属于公共接口 这类装备忽略该通知 */
 struct FBBBMinigunEndContactLocalControlPacket final : public FBBBEquipmentEndContactLocalControlPacket<FBBBMinigunEndContactLocalControlPacket>
 {
+    /** 与公共包共用同一合并规则. 解析时已合并的输入直接赋值. */
+    void Accumulate(const FBBBMinigunEndContactLocalControlPacket &Other)
+    {
+        FBBBEquipmentEndContactLocalControlPacket<FBBBMinigunEndContactLocalControlPacket>::Accumulate(Other);
+    }
+
     /** @return 请求格式有效 */
     bool IsValid() const
     {
