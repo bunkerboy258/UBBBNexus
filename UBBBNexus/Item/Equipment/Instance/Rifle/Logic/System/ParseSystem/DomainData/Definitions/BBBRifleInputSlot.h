@@ -1,6 +1,6 @@
 #pragma once
 
-/** 单种装备输入在当前解析帧中的固定槽位 */
+/** 一种输入包在本轮解析前的存储位置. 无字段请求也依靠 bActive 区分收到和未收到. */
 template<typename TPacket>
 struct TBBBRifleInputSlot final
 {

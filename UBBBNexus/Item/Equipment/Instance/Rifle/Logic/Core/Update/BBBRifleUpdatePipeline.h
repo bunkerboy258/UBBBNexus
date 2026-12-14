@@ -4,7 +4,7 @@
 
 class ABBBRifleEquipment;
 
-/** 每轮先解析输入并处理动作 动画和网络读取本轮的结果 */
+/** 每帧按解析输入 -> 更新动作 -> 发布动画 -> 观察网络变化的顺序调度同一实例. */
 class FBBBRifleUpdatePipeline final : public FBBBEquipmentUpdatePipeline
 {
 private:

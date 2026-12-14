@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-/** 步枪动作产生并跨帧保留的事实 */
+/** 动作领域的当前结果. 动作序号标识一次动作. Revision 用于判断收到的数据是否更新. */
 struct FBBBRifleActionState final
 {
     /** 弹匣容量 */
@@ -28,6 +28,7 @@ struct FBBBRifleActionState final
 
     /** 隐藏装备网格并拒绝新的主动输入 不改变内部生命周期 */
     bool bHide = false;
+
     /** 最新网格显示结果版本 */
     uint64 VisibilityRevision = 0;
 

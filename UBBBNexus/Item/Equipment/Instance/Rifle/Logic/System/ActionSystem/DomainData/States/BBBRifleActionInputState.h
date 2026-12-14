@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-/** 步枪动作领域本帧待处理输入与镜像结果 */
+/** 本轮由解析器写入的动作请求. 请求标记只表示输入已被接受 不表示动作已经完成. */
 struct FBBBRifleActionInputState final
 {
     /** 本帧是否收到装备表现请求 */

@@ -12,5 +12,6 @@ void FBBBRifleParseSystem::Update(ABBBRifleEquipment &Equipment)
     // 这件装备跟随持有角色的控制权 解析时据此选择要读的输入
     FBBBRifleParseUpdateContext Context{Equipment.RuntimeData, !Equipment.IsMirror()};
 
+    // 上下文只借用当前实例的黑板. 处理结束后由槽位和动作领域保留各自的数据.
     FBBBRifleParseProcessor::Update(Context);
 }

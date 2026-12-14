@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "BBBRifleCrouchedModifiers.generated.h"
 
-/** 步枪下蹲时叠加在当前腰射或瞄准配置上的倍率 全部为 1 时不变 */
+/** 蹲伏姿态下的动画与镜头倍率. 各字段描述相对基础配置的变化. */
 USTRUCT(BlueprintType)
 struct FBBBRifleCrouchedModifiers
 {

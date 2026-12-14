@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionState.h"
 
-/** 控制端上报的换弹开始状态 */
+/** 控制端上报的换弹开始事件. 序号标识动作 版本号决定记录能否覆盖当前状态. */
 struct FBBBRifleReloadStartRemoteMessagePacket final
 {
     /** 本帧收到的动作序号 */
@@ -22,7 +22,10 @@ struct FBBBRifleReloadStartRemoteMessagePacket final
             && !Revisions.Contains(uint64(0));
     }
 
-    /** @param State	本类装备当前动作事实 @return 是否有更新的结果 */
+    /**
+     * @param State	本类装备当前动作事实
+     * @return 是否有更新的结果
+     */
     bool CanApply(const FBBBRifleActionState &State) const
     {
         return Revisions.ContainsByPredicate([&State](uint64 Value)
@@ -31,7 +34,10 @@ struct FBBBRifleReloadStartRemoteMessagePacket final
         });
     }
 
-    /** @param State	本类装备的动作事实 @return 无 */
+    /**
+     * @param State	本类装备的动作事实
+     * @return 无
+     */
     void Apply(FBBBRifleActionState &State) const
     {
         for (int32 Index = 0; Index < Sequences.Num(); ++Index)

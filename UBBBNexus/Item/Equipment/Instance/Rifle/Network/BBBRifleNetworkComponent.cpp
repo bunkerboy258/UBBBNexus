@@ -15,6 +15,8 @@ UBBBRifleNetworkComponent::UBBBRifleNetworkComponent()
     SetIsReplicatedByDefault(false);
 }
 
+//// 发送. 记录动作序号和结束结果 由公共消息通道处理发送方向
+
 bool UBBBRifleNetworkComponent::PublishFire(int32 Sequence)
 {
     TArray<uint8> Data;
@@ -41,6 +43,8 @@ bool UBBBRifleNetworkComponent::PublishReloadEnd(int32 Sequence, const bool bCom
     return PublishMessage(2, MoveTemp(Data));
 }
 
+//// 接收. 先检查消息长度和字段范围 再区分控制端上报与权威端下发
+
 bool UBBBRifleNetworkComponent::ReceiveMessage(
     const uint8 Kind, const TArray<uint8> &Data, const uint64 Revision, const bool bRemoteMessage)
 {
@@ -65,6 +69,7 @@ bool UBBBRifleNetworkComponent::ReceiveMessage(
         return false;
     }
 
+    // 这里只提交输入包. 新旧版本的取舍留给解析阶段.
     if (Kind == 0)
     {
         if (bRemoteMessage)

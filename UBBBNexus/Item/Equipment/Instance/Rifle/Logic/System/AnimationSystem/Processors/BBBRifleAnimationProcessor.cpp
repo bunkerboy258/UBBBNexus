@@ -37,6 +37,7 @@ void FBBBRifleAnimationProcessor::Update(FBBBRifleAnimationUpdateContext &Contex
         FBBBRiflePresentationProcessor::PlayFire(Context);
     }
 
+    // 进入区间或切换序号时只触发一次. 角色和装备各用自己的蒙太奇.
     if (Action.bIsReloading && (!State.bIsReloading || State.ReloadSequence != Action.ReloadSequence))
     {
         FBBBRiflePresentationProcessor::SubmitCharacterMontage(Context, Context.Definition.CharacterReloadMontage);
@@ -56,6 +57,7 @@ void FBBBRifleAnimationProcessor::Update(FBBBRifleAnimationUpdateContext &Contex
         }
     }
 
+    // 记录动画层已处理的序号. 网络层仍然独立观察 ActionState.
     State.FireSequence = Action.FireSequence;
     State.ReloadSequence = Action.ReloadSequence;
     State.bIsReloading = Action.bIsReloading;

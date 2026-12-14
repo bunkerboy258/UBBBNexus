@@ -2,7 +2,7 @@
 
 class ABBBRifleEquipment;
 
-/** 根据持有者的控制权和房主身份决定是否需要发送结果 */
+/** 根据持有角色的控制权和权威身份决定是否运行观察处理器. 客机镜像只接收结果. */
 class FBBBRifleNetworkSystem final
 {
 public:

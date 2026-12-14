@@ -7,7 +7,7 @@
 class UBBBRifleDefinition;
 class UAnimSequence;
 
-/** 步枪动画图只读的动作结果 */
+/** 装备动画图读取的帧快照. 只有动画处理器发布新值. 蓝图读取时无需访问装备黑板. */
 UCLASS(BlueprintType)
 class ABBB_EVAC_API UBBBRifleAnimInstance final : public UBBBEquipmentAnimInstance
 {
@@ -230,6 +230,9 @@ private:
      * @param InAmmoCapacity			弹匣容量
      * @param bInReloading			当前换弹状态
      * @param InTimeSinceLastFireSeconds	距最近开火的时间
+     * @param InFireSequence				当前动作序号
+     * @param InSnapshotTimeSeconds		快照采样的世界时间
+     * @param Definition				当前实例使用的只读动画配置
      * @return 无
      */
     void PublishRifleSnapshot(
@@ -240,7 +243,6 @@ private:
         int32 InFireSequence,
         float InSnapshotTimeSeconds,
         const UBBBRifleDefinition &Definition);
-
 
     /** 腰射目标跟随速度 */
     UPROPERTY(BlueprintReadOnly, Transient, meta = (AllowPrivateAccess = "true", DisplayName = "腰射瞄准跟随速度"))

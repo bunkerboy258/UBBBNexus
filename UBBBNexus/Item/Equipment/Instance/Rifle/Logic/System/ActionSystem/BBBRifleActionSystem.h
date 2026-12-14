@@ -2,7 +2,7 @@
 
 class ABBBRifleEquipment;
 
-/** 把持有角色和装备数据交给动作处理器 */
+/** 收集持有角色和装备实例的本帧依赖. 将本地控制或镜像身份交给动作处理器. */
 class FBBBRifleActionSystem final
 {
 public:

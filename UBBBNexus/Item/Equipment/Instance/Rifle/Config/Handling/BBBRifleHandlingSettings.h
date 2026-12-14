@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "BBBRifleHandlingSettings.generated.h"
 
-/** 步枪在一种持枪姿态下提供的表现参数 */
+/** 一组姿态下的动画表现参数. 常规与精确瞄准各持有一份独立配置. */
 USTRUCT(BlueprintType)
 struct FBBBRifleHandlingSettings
 {

@@ -37,5 +37,6 @@ void FBBBRifleAnimationSystem::Stop(ABBBRifleEquipment &Equipment)
         return;
     }
     FBBBRifleAnimationUpdateContext Context{Equipment, *Character, *Mesh, *Definition, Equipment.RuntimeData, *World, !Equipment.IsMirror()};
+    // 结束持有时只清理动画状态 不再执行常规帧的姿势计算.
     FBBBRifleAnimationProcessor::Stop(Context);
 }

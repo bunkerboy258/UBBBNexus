@@ -2,7 +2,7 @@
 
 class ABBBRifleEquipment;
 
-/** 把本轮收到的输入分给对应的动作和显示状态 */
+/** 在本帧动作更新前选择解析路径. 控制端消费本地请求 镜像消费接收到的结果. */
 class FBBBRifleParseSystem final
 {
 public:

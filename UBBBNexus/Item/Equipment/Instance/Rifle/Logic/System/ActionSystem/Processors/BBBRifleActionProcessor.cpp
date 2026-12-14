@@ -48,6 +48,7 @@ void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
 {
     auto &Input = Context.RuntimeData.Action.ActionInputState;
     auto &State = Context.RuntimeData.Action.ActionState;
+    // 先发布控制端和镜像共用的本帧标记. 镜像的动作结果已由输入解析写入.
     State.bEquippedThisFrame = Input.bEquipRequested;
     if (Context.bCausal && Input.bEquipRequested)
     {
@@ -71,9 +72,6 @@ void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
         Clear(Input);
         return;
     }
-
-
-
 
     // 同帧收到区间结束与就绪通知时允许开火优先 不提前阻塞装备请求帧
     if (Input.bBlockFireRequested)
@@ -107,6 +105,7 @@ void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
         Context.Equipment.SubmitInput(FBBBRifleSecondaryLocalControlPacket{});
     }
 
+    // 这里登记新动作的开始. 动画和网络在各自更新阶段读取同一序号.
     if (Input.bReloadRequested && !State.bIsReloading && State.LoadedAmmo < State.AmmoCapacity)
     {
         if (ensureMsgf(Context.Definition.CharacterReloadMontage && Context.Definition.EquipmentReloadMontage,
@@ -172,6 +171,7 @@ void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
     Clear(Input);
 }
 
+//// 与 Mass 的交接边界. 共享定义提供配置 本次运行数据随实体输入提交.
 
 void FBBBRifleActionProcessor::SpawnProjectile(FBBBRifleActionUpdateContext& Context)
 {

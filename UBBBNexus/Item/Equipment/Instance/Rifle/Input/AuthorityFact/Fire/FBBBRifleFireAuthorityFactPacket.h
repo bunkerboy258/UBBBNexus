@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionState.h"
 
-/** 房主分发的开火动作序号 */
+/** 权威端下发的动作序号. 依据 ActionRevision 跳过已处理的记录. */
 struct FBBBRifleFireAuthorityFactPacket final
 {
     /** 本帧收到的动作序号 */
@@ -22,7 +22,10 @@ struct FBBBRifleFireAuthorityFactPacket final
             && !Revisions.Contains(uint64(0));
     }
 
-    /** @param State	本类装备当前动作事实 @return 是否有更新的结果 */
+    /**
+     * @param State	本类装备当前动作事实
+     * @return 是否有更新的结果
+     */
     bool CanApply(const FBBBRifleActionState &State) const
     {
         return Revisions.ContainsByPredicate([&State](uint64 Value)
@@ -31,7 +34,10 @@ struct FBBBRifleFireAuthorityFactPacket final
         });
     }
 
-    /** @param State	本类装备的动作事实 @return 无 */
+    /**
+     * @param State	本类装备的动作事实
+     * @return 无
+     */
     void Apply(FBBBRifleActionState &State) const
     {
         for (int32 Index = 0; Index < Sequences.Num(); ++Index)

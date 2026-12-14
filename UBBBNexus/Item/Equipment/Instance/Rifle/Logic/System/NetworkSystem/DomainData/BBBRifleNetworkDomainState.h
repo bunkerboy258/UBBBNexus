@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/NetworkSystem/DomainData/States/BBBRifleNetworkObservationState.h"
 
-/** 记录这一次持有期间各类消息发到了哪个版本 */
+/** 保存网络发布进度. 同一动作的动画播放进度由动画领域独立维护. */
 struct FBBBRifleNetworkDomainState final
 {
     /** @return 当前事实发送基准 */
@@ -13,5 +13,7 @@ struct FBBBRifleNetworkDomainState final
 
 private:
     friend class FBBBRifleNetworkProcessor;
+
+    /** 由网络处理器维护的发布记录 */
     FBBBRifleNetworkObservationState ObservationState;
 };

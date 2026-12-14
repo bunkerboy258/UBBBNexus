@@ -13,6 +13,7 @@ void FBBBRifleActionSystem::Update(ABBBRifleEquipment &Equipment)
     auto *Mesh = Equipment.GetEquipmentSkeletalMesh();
     auto *Definition = Cast<UBBBRifleDefinition>(Equipment.GetDefinition());
     auto *World = Equipment.GetWorld();
+    // 依赖未就绪时跳过本轮. 不把缺失的对象传入引用上下文.
     if (!(Character && Mesh && Definition && World))
     {
         return;

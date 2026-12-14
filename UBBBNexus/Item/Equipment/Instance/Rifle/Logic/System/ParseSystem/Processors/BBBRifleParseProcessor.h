@@ -6,7 +6,7 @@
 
 struct FBBBRifleParseUpdateContext;
 
-/** 提交时分类存放输入 更新时再按顺序检查和应用 */
+/** Submit 按包类型合并到固定槽位. Update 按角色控制身份消费槽位. Clear 结束本轮输入. */
 class FBBBRifleParseProcessor final
 {
 public:
@@ -52,6 +52,7 @@ public:
             {
                 Slot.Packet.Tokens.Append(Packet.Tokens);
             }
+            // 网络消息按到达顺序追加. 同一条记录的所有字段必须使用相同下标.
             else if constexpr (std::is_same_v<TPacket, FBBBRifleFireRemoteMessagePacket>)
             {
                 Slot.Packet.Sequences.Append(Packet.Sequences);
@@ -104,6 +105,8 @@ public:
     }
 
 private:
+    //// Select 由参数类型匹配重载 并返回黑板中唯一对应的槽位
+
     static TBBBRifleInputSlot<FBBBRifleEndContactLocalControlPacket> &Select(FBBBRifleInputState &State, const FBBBRifleEndContactLocalControlPacket &)
     {
         return State.EndContactLocalControl;
@@ -159,8 +162,6 @@ private:
     {
         return State.InterruptReload;
     }
-
-
 
     static TBBBRifleInputSlot<FBBBRifleFireRemoteMessagePacket> &Select(FBBBRifleInputState &State, const FBBBRifleFireRemoteMessagePacket &)
     {

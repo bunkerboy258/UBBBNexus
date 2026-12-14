@@ -63,6 +63,7 @@ void FBBBRiflePoseProcessor::Update(FBBBRifleAnimationUpdateContext &Context)
         return;
     }
 
+    // 位置和旋转都通过校验后再标记目标有效. 动画图按右手骨骼空间读取.
     Facts.LeftHandTargetHandRSpace = TargetHandRSpace;
     Facts.LeftHandTargetHandRSpaceRotation = TargetRotationHandRSpace.Rotator();
     Facts.bHasLeftHandTarget = true;

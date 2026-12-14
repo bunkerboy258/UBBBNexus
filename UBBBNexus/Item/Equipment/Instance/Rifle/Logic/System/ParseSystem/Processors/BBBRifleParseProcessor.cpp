@@ -4,6 +4,7 @@
 namespace
 {
     template<typename TPacket, typename TState>
+    // Permission 只读当前动作结果. State 指向这类包允许修改的目标.
     void Process(TBBBRifleInputSlot<TPacket> &Slot, TState &State, const FBBBRifleActionState &Permission)
     {
         if (!Slot.bActive) return;
@@ -22,6 +23,7 @@ void FBBBRifleParseProcessor::Update(FBBBRifleParseUpdateContext &Context)
     auto &Queue = Context.RuntimeData.Parse.InputState;
     auto &Input = Context.RuntimeData.Action.ActionInputState;
     auto &Action = Context.RuntimeData.Action.ActionState;
+    // 重置上轮的单次请求. 跨帧动作结果仍保留在 Action 中.
     Input.bEquipRequested = false;
     Input.bBlockFireRequested = false;
     Input.bAllowFireRequested = false;
@@ -36,6 +38,7 @@ void FBBBRifleParseProcessor::Update(FBBBRifleParseUpdateContext &Context)
         Process(Queue.EndActionLocalControl, Input, Action);
         Process(Queue.BeginContactLocalControl, Input, Action);
         Process(Queue.BeginActionLocalControl, Input, Action);
+        // 先处理显示再处理隐藏. 后续请求按最终可见性检查.
         Process(Queue.ShowLocalControl, Action, Action);
 
         Process(Queue.HideLocalControl, Action, Action);
@@ -67,6 +70,7 @@ void FBBBRifleParseProcessor::Update(FBBBRifleParseUpdateContext &Context)
 
 void FBBBRifleParseProcessor::Clear(FBBBRifleRuntimeData &Data)
 {
+    // 两条解析路径共用清理逻辑. 未选中的来源也一并清空 避免身份切换后重放.
     Data.Parse.InputState.EndContactLocalControl.bActive = false;
     Data.Parse.InputState.EndContactLocalControl.Packet = {};
     Data.Parse.InputState.EndActionLocalControl.bActive = false;

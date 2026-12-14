@@ -2,7 +2,7 @@
 
 class ABBBRifleEquipment;
 
-/** 按当前动作更新装备动画 同时提供角色握持时要用的姿势数据 */
+/** 先计算游戏线程上的姿势目标 再将动作变化和姿势快照交给动画层. */
 class FBBBRifleAnimationSystem final
 {
 public:

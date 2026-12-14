@@ -4,7 +4,7 @@
 
 class ABBBRifleEquipment;
 
-/** 卸下时停止动作和动画 再清理尚未解析的输入 */
+/** 结束当前持有周期. 先停止动作与动画 再清空可能由结束通知写入的输入. */
 class FBBBRifleShutdown final : public FBBBEquipmentShutdown
 {
 private:

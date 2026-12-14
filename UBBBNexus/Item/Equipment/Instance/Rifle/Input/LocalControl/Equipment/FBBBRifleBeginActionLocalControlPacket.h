@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentBeginActionLocalControlPacket.h"
 
-/** 动作开始属于公共接口 这类装备忽略该通知 */
+/** 动作开始通知来自公共接口. 本实例不消费该事件 因此 CanApply 始终拒绝. */
 struct FBBBRifleBeginActionLocalControlPacket final : public FBBBEquipmentBeginActionLocalControlPacket<FBBBRifleBeginActionLocalControlPacket>
 {
     /** @return 请求格式有效 */
@@ -10,12 +10,20 @@ struct FBBBRifleBeginActionLocalControlPacket final : public FBBBEquipmentBeginA
     {
         return true;
     }
-    /** @return 本类不支持此操作 */
+
+    /**
+     * @param State	当前动作状态
+     * @return 本类不支持此操作
+     */
     bool CanApply(const FBBBRifleActionState &State) const
     {
         return false;
     }
-    /** @param State 不修改的本类状态 @return 无 */
+
+    /**
+     * @param State	不修改的本类状态
+     * @return 无
+     */
     template<typename TState>
     void Apply(TState &State) const
     {

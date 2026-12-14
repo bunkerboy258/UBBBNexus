@@ -4,7 +4,7 @@
 
 class ABBBRifleEquipment;
 
-/** 装配步枪运行时数据 */
+/** 初始化一次持有周期. 核对实例定义并建立动作状态的初值. */
 class FBBBRifleInitializer final : public FBBBEquipmentInitializer
 {
 private:

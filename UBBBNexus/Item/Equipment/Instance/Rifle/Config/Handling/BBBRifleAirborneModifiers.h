@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "BBBRifleAirborneModifiers.generated.h"
 
-/** 腾空时叠加在腰射或瞄准基础参数上的倍率 */
+/** 腾空时应用于角色动画的表现倍率. 动画实例从定义中复制参数供动画图读取. */
 USTRUCT(BlueprintType)
 struct FBBBRifleAirborneModifiers
 {

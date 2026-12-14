@@ -2,7 +2,7 @@
 
 struct FBBBRifleNetworkUpdateContext;
 
-/** 步枪只读事实的发送处理器 */
+/** 按持有代次比较动作结果与发布记录. 只在对应消息被接受后推进该项记录. */
 class FBBBRifleNetworkProcessor final
 {
 public:

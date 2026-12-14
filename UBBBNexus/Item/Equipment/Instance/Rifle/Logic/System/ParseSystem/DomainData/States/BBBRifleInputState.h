@@ -25,7 +25,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/AuthorityFact/Reload/FBBBRifleReloadStartAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/AuthorityFact/Reload/FBBBRifleReloadEndAuthorityFactPacket.h"
 
-/** 按包类型分别保存输入 本机请求和远端结果各有自己的位置 */
+/** 每种包独占一个槽位. 解析顺序由 ParseProcessor::Update 指定 与字段排列顺序无关. */
 struct FBBBRifleInputState final
 {
     /** 接触区间的结束通知 */
@@ -42,12 +42,16 @@ struct FBBBRifleInputState final
 
     /** 房主分发的模型显隐结果 */
     TBBBRifleInputSlot<FBBBRifleVisibilityAuthorityFactPacket> VisibilityAuthorityFact;
+
     /** 控制端上报的模型显隐结果 */
     TBBBRifleInputSlot<FBBBRifleVisibilityRemoteMessagePacket> VisibilityRemoteMessage;
+
     /** 显示装备模型的请求 */
     TBBBRifleInputSlot<FBBBRifleShowLocalControlPacket> ShowLocalControl;
+
     /** 隐藏装备模型的请求 */
     TBBBRifleInputSlot<FBBBRifleHideLocalControlPacket> HideLocalControl;
+
     /** 装备挂接完成的通知 */
     TBBBRifleInputSlot<FBBBRifleEquipLocalControlPacket> Equip;
 
