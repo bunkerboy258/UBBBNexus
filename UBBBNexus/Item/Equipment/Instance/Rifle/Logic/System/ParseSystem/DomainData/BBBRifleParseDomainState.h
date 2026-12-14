@@ -12,6 +12,7 @@ struct FBBBRifleParseDomainState final
     }
 
 private:
+    friend class ABBBRifleEquipment;
     friend class FBBBRifleParseProcessor;
     /** 等待本次解析的输入槽 */
     FBBBRifleInputState InputState;

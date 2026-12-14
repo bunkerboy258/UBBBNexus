@@ -9,6 +9,7 @@ struct FBBBMeleeParseDomainState final
         return InputState;
     }
 private:
+    friend class ABBBMeleeEquipment;
     friend class FBBBMeleeParseProcessor;
     /** Input状态 */
     FBBBMeleeInputState InputState;

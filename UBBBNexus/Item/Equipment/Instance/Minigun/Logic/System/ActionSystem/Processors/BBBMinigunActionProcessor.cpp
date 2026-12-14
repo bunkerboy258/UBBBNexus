@@ -1,5 +1,5 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Logic/System/ActionSystem/Processors/BBBMinigunActionProcessor.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Input/LocalControl/Equipment/FBBBMinigunSecondaryLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentSecondaryLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Logic/System/ActionSystem/DomainData/Context/BBBMinigunActionUpdateContext.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Logic/RuntimeData/BBBMinigunRuntimeData.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/BBBMinigunEquipment.h"
@@ -74,9 +74,6 @@ void FBBBMinigunActionProcessor::Update(FBBBMinigunActionUpdateContext &Context)
         return;
     }
 
-
-
-
     // 同帧收到区间结束与就绪通知时允许开火优先 不提前阻塞装备请求帧
     if (Input.bBlockFireRequested)
     {
@@ -106,7 +103,7 @@ void FBBBMinigunActionProcessor::Update(FBBBMinigunActionUpdateContext &Context)
     if (Input.bPrimaryRequested && State.LoadedAmmo == 0 && !State.bIsReloading
         && !State.bHide && !State.bFireBlocked && !State.bEquippedThisFrame && !Input.bReloadRequested)
     {
-        Context.Equipment.SubmitInput(FBBBMinigunSecondaryLocalControlPacket{});
+        Context.Equipment.SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     }
 
     if (Input.bReloadRequested && !State.bIsReloading && State.LoadedAmmo < State.AmmoCapacity)
@@ -177,7 +174,6 @@ void FBBBMinigunActionProcessor::Update(FBBBMinigunActionUpdateContext &Context)
 
     Clear(Input);
 }
-
 
 void FBBBMinigunActionProcessor::SpawnProjectile(FBBBMinigunActionUpdateContext& Context)
 {

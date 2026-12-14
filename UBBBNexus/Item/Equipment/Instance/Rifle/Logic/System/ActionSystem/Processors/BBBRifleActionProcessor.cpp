@@ -1,5 +1,5 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionProcessor.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleSecondaryLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentSecondaryLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/Context/BBBRifleActionUpdateContext.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/RuntimeData/BBBRifleRuntimeData.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/BBBRifleEquipment.h"
@@ -104,7 +104,7 @@ void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
     if (Input.bPrimaryRequested && State.LoadedAmmo == 0 && !State.bIsReloading
         && !State.bHide && !State.bFireBlocked && !State.bEquippedThisFrame && !Input.bReloadRequested)
     {
-        Context.Equipment.SubmitInput(FBBBRifleSecondaryLocalControlPacket{});
+        Context.Equipment.SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     }
 
     // 这里登记新动作的开始. 动画和网络在各自更新阶段读取同一序号.

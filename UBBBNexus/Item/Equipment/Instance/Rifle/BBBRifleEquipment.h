@@ -2,36 +2,10 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/BBBEquipment.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/RuntimeData/BBBRifleRuntimeData.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleBeginActionLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleBeginContactLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleEndActionLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleEndContactLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleHideLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleShowLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/RemoteMessage/Equipment/FBBBRifleVisibilityRemoteMessagePacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/AuthorityFact/Equipment/FBBBRifleVisibilityAuthorityFactPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleBeginActionLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleBeginContactLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleEndActionLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleEndContactLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/BBBEquipmentInputState.h"
 #include "BBBRifleEquipment.generated.h"
 
-struct FBBBRifleEquipLocalControlPacket;
-struct FBBBRifleEquipAuthorityFactPacket;
-struct FBBBRiflePrimaryLocalControlPacket;
-struct FBBBRifleSecondaryLocalControlPacket;
-struct FBBBRifleBlockFireLocalControlPacket;
-struct FBBBRifleAllowFireLocalControlPacket;
-struct FBBBRifleLoadAmmoLocalControlPacket;
-struct FBBBRifleInterruptReloadLocalControlPacket;
-struct FBBBRifleFireRemoteMessagePacket;
-struct FBBBRifleReloadStartRemoteMessagePacket;
-struct FBBBRifleReloadEndRemoteMessagePacket;
-struct FBBBRifleFireAuthorityFactPacket;
-struct FBBBRifleReloadStartAuthorityFactPacket;
-struct FBBBRifleReloadEndAuthorityFactPacket;
-
-/** 步枪实例是角色与装备系统之间的入口. 公共请求经 QueueInput 转成实例包. 每帧由更新管线处理 RuntimeData. */
+/** 步枪实例是角色与装备系统之间的入口. 公共请求在解析时转成实例包. 每帧由更新管线处理 RuntimeData. */
 UCLASS(Blueprintable)
 class ABBB_EVAC_API ABBBRifleEquipment final : public ABBBEquipment
 {
@@ -67,15 +41,11 @@ public:
     /** 每个实例独占的黑板. 读状态从这里进入. 看本帧执行顺序请从 UpdateInstance 进入. */
     FBBBRifleRuntimeData RuntimeData;
 
-    /**
-     * 按包类型选择 QueueInput 重载. 本次调用只入槽 后续由 ParseSystem 消费.
-     * @param Packet	待提交的输入包
-     * @return 无 先记录输入 等解析时处理
-     */
+    /** 提交只合并到固定槽位. 具体输入效果由本实例的 ParseProcessor 解析. */
     template<typename TPacket>
     void SubmitInput(TPacket &&Packet)
     {
-        QueueInput(Forward<TPacket>(Packet));
+        AccumulateEquipmentInput(RuntimeData.Parse.InputState, Packet);
     }
 
     /** @return 当前弹匣内弹量 */
@@ -109,36 +79,6 @@ protected:
 
 private:
 
-    //// 显隐输入. 公共包由虚函数接收 具体包由解析器入槽
-
-    virtual void QueueInput(FBBBEquipmentVisibilityAuthorityFactPacket<> Packet) override;
-    void QueueInput(FBBBRifleVisibilityAuthorityFactPacket Packet);
-    virtual void QueueInput(FBBBEquipmentVisibilityRemoteMessagePacket<> Packet) override;
-    void QueueInput(FBBBRifleVisibilityRemoteMessagePacket Packet);
-    virtual void QueueInput(FBBBEquipmentShowLocalControlPacket<> Packet) override;
-    void QueueInput(FBBBRifleShowLocalControlPacket Packet);
-    virtual void QueueInput(FBBBEquipmentHideLocalControlPacket<> Packet) override;
-    void QueueInput(FBBBRifleHideLocalControlPacket Packet);
-
-    //// 公共动作区间. 传递通知编号 实例包的 CanApply 拒绝不支持的区间
-
-    virtual void QueueInput(FBBBEquipmentBeginActionLocalControlPacket<> Packet) override;
-    void QueueInput(FBBBRifleBeginActionLocalControlPacket Packet);
-    virtual void QueueInput(FBBBEquipmentBeginContactLocalControlPacket<> Packet) override;
-    void QueueInput(FBBBRifleBeginContactLocalControlPacket Packet);
-    virtual void QueueInput(FBBBEquipmentEndActionLocalControlPacket<> Packet) override;
-    void QueueInput(FBBBRifleEndActionLocalControlPacket Packet);
-    virtual void QueueInput(FBBBEquipmentEndContactLocalControlPacket<> Packet) override;
-    void QueueInput(FBBBRifleEndContactLocalControlPacket Packet);
-
-    //// 保留基类重载 并接收装备动画通知
-
-    using ABBBEquipment::QueueInput;
-    virtual void QueueInput(FBBBEquipmentBlockFireLocalControlPacket<> Packet) override;
-    virtual void QueueInput(FBBBEquipmentAllowFireLocalControlPacket<> Packet) override;
-    virtual void QueueInput(FBBBEquipmentLoadAmmoLocalControlPacket<> Packet) override;
-    virtual void QueueInput(FBBBEquipmentInterruptReloadLocalControlPacket<> Packet) override;
-
     /** 允许动作处理器调用实例表现事件 */
     friend class FBBBRifleActionProcessor;
 
@@ -152,35 +92,5 @@ private:
     virtual bool InitializeRuntimeData() override;
     /** 结束实例运行并清理待处理输入 */
     virtual void ShutdownRuntimeData() override;
-    //~ End ABBBEquipment Interface
 
-    //// 从基类操作转入实例请求
-
-    virtual void QueueInput(FBBBEquipmentEquipLocalControlPacket<> Packet) override;
-    virtual void QueueInput(FBBBEquipmentEquipAuthorityFactPacket<> Packet) override;
-    virtual void QueueInput(FBBBEquipmentPrimaryLocalControlPacket<> Packet) override;
-    virtual void QueueInput(FBBBEquipmentSecondaryLocalControlPacket<> Packet) override;
-
-    //// 本机请求与挂接结果
-
-    void QueueInput(FBBBRifleEquipLocalControlPacket Packet);
-    void QueueInput(FBBBRifleEquipAuthorityFactPacket Packet);
-    void QueueInput(FBBBRiflePrimaryLocalControlPacket Packet);
-    void QueueInput(FBBBRifleSecondaryLocalControlPacket Packet);
-    void QueueInput(FBBBRifleBlockFireLocalControlPacket Packet);
-    void QueueInput(FBBBRifleAllowFireLocalControlPacket Packet);
-    void QueueInput(FBBBRifleLoadAmmoLocalControlPacket Packet);
-    void QueueInput(FBBBRifleInterruptReloadLocalControlPacket Packet);
-
-    //// 控制端上报的动作消息
-
-    void QueueInput(FBBBRifleFireRemoteMessagePacket Packet);
-    void QueueInput(FBBBRifleReloadStartRemoteMessagePacket Packet);
-    void QueueInput(FBBBRifleReloadEndRemoteMessagePacket Packet);
-
-    //// 权威端下发的动作结果
-
-    void QueueInput(FBBBRifleFireAuthorityFactPacket Packet);
-    void QueueInput(FBBBRifleReloadStartAuthorityFactPacket Packet);
-    void QueueInput(FBBBRifleReloadEndAuthorityFactPacket Packet);
 };

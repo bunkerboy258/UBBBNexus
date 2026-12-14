@@ -1,5 +1,5 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Logic/System/ActionSystem/Processors/BBBShotgunActionProcessor.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Input/LocalControl/Equipment/FBBBShotgunSecondaryLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentSecondaryLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Logic/System/ActionSystem/DomainData/Context/BBBShotgunActionUpdateContext.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Logic/RuntimeData/BBBShotgunRuntimeData.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/BBBShotgunEquipment.h"
@@ -80,9 +80,6 @@ void FBBBShotgunActionProcessor::Update(FBBBShotgunActionUpdateContext &Context)
         return;
     }
 
-
-
-
     // 同帧收到区间结束与就绪通知时允许开火优先 不提前阻塞装备请求帧
     if (Input.bBlockFireRequested)
     {
@@ -146,7 +143,7 @@ void FBBBShotgunActionProcessor::Update(FBBBShotgunActionUpdateContext &Context)
     if (Input.bPrimaryRequested && State.LoadedAmmo == 0 && !State.bIsReloading && !State.bReloadFinishing
         && !State.bHide && !State.bFireBlocked && !State.bEquippedThisFrame && !Input.bReloadRequested)
     {
-        Context.Equipment.SubmitInput(FBBBShotgunSecondaryLocalControlPacket{});
+        Context.Equipment.SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     }
 
     if (Input.bReloadRequested && !State.bIsReloading && !State.bReloadFinishing && State.LoadedAmmo < State.AmmoCapacity)
@@ -233,7 +230,6 @@ void FBBBShotgunActionProcessor::Update(FBBBShotgunActionUpdateContext &Context)
 
     Clear(Input);
 }
-
 
 void FBBBShotgunActionProcessor::SpawnProjectile(FBBBShotgunActionUpdateContext& Context)
 {

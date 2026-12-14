@@ -31,4 +31,9 @@ struct FBBBShotgunReloadCycleEndLocalControlPacket final
         State.bReloadCycleEnded = !bFinishing;
         State.bReloadFinishEnded = bFinishing;
     }
+
+    void Accumulate(const FBBBShotgunReloadCycleEndLocalControlPacket &Packet)
+    {
+        bFinishing = Packet.bFinishing;
+    }
 };

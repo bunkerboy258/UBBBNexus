@@ -31,7 +31,7 @@ BBBActor实例目录/
 - BBBActor 对外必须提供 
 - `template<typename TPacket>`
 - `void SubmitInput(TPacket &&Packet)`
-- 装备等有多态需求的BBBActor 可以在模板入口后按输入包类型 使用虚函数分发给具体实例 但禁止增加其它对外输入入口
+- 装备的公共输入与实例专属输入均按包类型在编译期选择固定槽位. 禁止通过虚函数或运行时类型判断分发输入.
 - 换而言之 `SubmitInput` 是外部影响该 Actor 的唯一入口 
 - BBBActor 必须拥有 ParseSystem NetworkSystem 和至少一种业务 System 需要自身动画实例的 Actor 同时拥有 AnimationSystem
 - 消耗品不属于 BBBActor 不拥有自身动画实例 不创建 Animation/ 与 AnimationSystem 角色使用表现由角色承载
@@ -66,7 +66,7 @@ BBBActor实例目录/
 
 
 - 输入包在 Input/ 下静态定义如何影响BBBActor状态 以及在什么条件下允许应用
-- 多态BBBActor的基类可以用无字段请求包声明固定输入 具体实例的 ParseSystem 决定请求如何写入自身黑板 基类请求包不得依赖具体实例的状态字段
+- 装备基类可以用公共输入包声明固定输入 具体实例的 ParseSystem 决定请求如何写入自身黑板 基类请求包不得依赖具体实例的状态字段
 - 这样 外部系统通过组装'输入包' 并通过SubmitInput(...)方法推送它
 - ParseSystem 处理后 合法输入包的效果写入对应的状态数据
 
@@ -128,8 +128,8 @@ BBBActor实例目录/
 - ParseSystem的解析逻辑应该保持一致:持有一个"每种输入包一个槽位的队列" 槽位成员只包含bActive标记和输入包
 - ParseSystem每帧按队列顺序依次解析包 
 - 同帧的同种输入包 如果此输入包是不包含数据的 后来者会且必须覆盖先来者
-- 有数据的输入包必须叠加. 角色输入按以下规则合并:
-  - 角色 `SubmitInput` 只按包类型在编译期选择固定槽位 每次提交都调用 `Slot.Data.Accumulate(Packet)` 再激活槽位. 禁止运行时多态分发 禁止判断包是否有字段或参与合并规则
+- 有数据的输入包必须叠加. 角色和装备输入按以下规则合并:
+  - 角色和装备 `SubmitInput` 只按包类型在编译期选择固定槽位 每次提交都调用 `Slot.Data.Accumulate(Packet)` 再激活槽位. 禁止运行时多态分发 禁止判断包是否有字段或参与合并规则
   - `Accumulate` 定义同一轮解析前的输入合并规则. 只允许修改包自身的数据 禁止访问黑板或执行外部操作
   - 无字段请求包的 `Accumulate` 必须为空实现. 重复提交只激活同一个槽位
   - 有数据的包以默认构造值为起点进行合并

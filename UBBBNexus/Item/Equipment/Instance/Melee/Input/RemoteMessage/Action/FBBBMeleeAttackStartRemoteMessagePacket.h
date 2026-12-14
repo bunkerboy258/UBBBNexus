@@ -48,4 +48,10 @@ struct FBBBMeleeAttackStartRemoteMessagePacket final
             State.bContactOpen = false;
         }
     }
+
+    void Accumulate(const FBBBMeleeAttackStartRemoteMessagePacket &Packet)
+    {
+        Sequences.Append(Packet.Sequences);
+        Revisions.Append(Packet.Revisions);
+    }
 };

@@ -48,4 +48,10 @@ struct FBBBShotgunReloadStartRemoteMessagePacket final
             State.bReloadCompletedThisFrame = false;
         }
     }
+
+    void Accumulate(const FBBBShotgunReloadStartRemoteMessagePacket &Packet)
+    {
+        Sequences.Append(Packet.Sequences);
+        Revisions.Append(Packet.Revisions);
+    }
 };

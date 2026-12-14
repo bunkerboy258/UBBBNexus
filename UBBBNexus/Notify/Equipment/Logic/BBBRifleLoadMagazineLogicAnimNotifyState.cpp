@@ -1,7 +1,7 @@
 #include "BBBWork/UBBBNexus/Notify/Equipment/Logic/BBBRifleLoadMagazineLogicAnimNotifyState.h"
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/BBBRifleEquipment.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Reload/FBBBRifleLoadAmmoLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Reload/FBBBEquipmentLoadAmmoLocalControlPacket.h"
 #include "Components/SkeletalMeshComponent.h"
 
 void UBBBRifleLoadMagazineLogicAnimNotifyState::NotifyBegin(
@@ -17,7 +17,7 @@ void UBBBRifleLoadMagazineLogicAnimNotifyState::NotifyBegin(
     }
 
     // 网络镜像不得由本机动画生成装填事实 输入只进入步枪自身的解析管线
-    Rifle->SubmitInput(FBBBRifleLoadAmmoLocalControlPacket{});
+    Rifle->SubmitInput(FBBBEquipmentLoadAmmoLocalControlPacket<>{});
 
     UE_LOG(LogTemp, Log, TEXT("[BBBRifleMagazine] Load input submitted Equipment=%s"), *Rifle->GetName());
 }

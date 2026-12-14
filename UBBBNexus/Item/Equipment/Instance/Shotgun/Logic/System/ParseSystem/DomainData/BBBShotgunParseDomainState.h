@@ -12,6 +12,7 @@ struct FBBBShotgunParseDomainState final
     }
 
 private:
+    friend class ABBBShotgunEquipment;
     friend class FBBBShotgunParseProcessor;
     /** 等待本次解析的输入槽 */
     FBBBShotgunInputState InputState;

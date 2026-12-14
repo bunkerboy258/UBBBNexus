@@ -44,4 +44,10 @@ struct FBBBMinigunSpinRemoteMessagePacket final
             State.bIsSpinning = Spinning[Index] != 0;
         }
     }
+
+    void Accumulate(const FBBBMinigunSpinRemoteMessagePacket &Packet)
+    {
+        Spinning.Append(Packet.Spinning);
+        Revisions.Append(Packet.Revisions);
+    }
 };

@@ -51,4 +51,11 @@ struct FBBBMinigunReloadEndRemoteMessagePacket final
             State.bReloadCompletedThisFrame = Completed[Index];
         }
     }
+
+    void Accumulate(const FBBBMinigunReloadEndRemoteMessagePacket &Packet)
+    {
+        Sequences.Append(Packet.Sequences);
+        Revisions.Append(Packet.Revisions);
+        Completed.Append(Packet.Completed);
+    }
 };

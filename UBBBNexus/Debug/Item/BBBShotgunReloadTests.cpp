@@ -81,34 +81,34 @@ bool FBBBShotgunReloadTest::RunTest(const FString &Parameters)
     };
     const auto &State = Data.Action.ReadShotgunActionState();
 
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunPrimaryLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{});
     Update();
     TestEqual(TEXT("第一枪消耗唯一弹药"), State.LoadedAmmo, 0);
     Update();
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunSecondaryLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     Update();
     TestTrue(TEXT("空枪开始装填"), State.bIsReloading);
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunPrimaryLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{});
     Update();
     TestTrue(TEXT("空枪记住射击请求"), State.bFireAfterReload);
     TestFalse(TEXT("没有装入前不能提前收手"), State.bReloadFinishing);
     const int32 BeforeInsert = State.FireSequence;
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunLoadAmmoLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentLoadAmmoLocalControlPacket<>{});
     Update();
     TestEqual(TEXT("插入只增加一发"), State.LoadedAmmo, 1);
     TestFalse(TEXT("装满结束装填"), State.bIsReloading);
     TestTrue(TEXT("插入后进入收手"), State.bReloadFinishing);
     TestEqual(TEXT("收手前不能射击"), State.FireSequence, BeforeInsert);
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunInterruptReloadLocalControlPacket{});
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunLoadAmmoLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentInterruptReloadLocalControlPacket<>{});
+    Equipment->SubmitInput(FBBBEquipmentLoadAmmoLocalControlPacket<>{});
     Update();
     TestTrue(TEXT("被覆盖动作的取消通知不抹掉排队射击"), State.bFireAfterReload);
     TestTrue(TEXT("旧通知不提前结束收手"), State.bReloadFinishing);
     TestEqual(TEXT("收手阶段忽略旧装弹通知"), State.LoadedAmmo, 1);
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunReloadCycleEndLocalControlPacket{});
+    Equipment->SubmitInput(FBBBShotgunReloadCycleEndLocalControlPacket{});
     Update();
     TestTrue(TEXT("旧装填周期自然结束不能解除收手限制"), State.bReloadFinishing);
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunReloadCycleEndLocalControlPacket{true});
+    Equipment->SubmitInput(FBBBShotgunReloadCycleEndLocalControlPacket{true});
     Update();
     TestFalse(TEXT("收手自然结束解除阶段限制"), State.bReloadFinishing);
 
@@ -126,7 +126,7 @@ bool FBBBShotgunReloadTest::RunTest(const FString &Parameters)
     Equipment->GetEquipmentSkeletalMesh()->SetComponentTickEnabled(false);
     FBBBShotgunActionProcessor::Initialize(Data, *Definition);
     Update();
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunSecondaryLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     Update();
     TestFalse(TEXT("一次性装填满弹时拒绝换弹"), State.bIsReloading);
 
@@ -134,7 +134,7 @@ bool FBBBShotgunReloadTest::RunTest(const FString &Parameters)
     {
         World->Tick(LEVELTICK_All, 0.5f);
         Update();
-        FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunPrimaryLocalControlPacket{});
+        Equipment->SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{});
         Update();
         Update();
     };
@@ -142,27 +142,27 @@ bool FBBBShotgunReloadTest::RunTest(const FString &Parameters)
     FireOnce();
     FireOnce();
     TestEqual(TEXT("一次性装填前留下两发"), State.LoadedAmmo, 2);
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunSecondaryLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     Update();
     TestTrue(TEXT("一次性装填开始换弹"), State.bIsReloading);
     TestFalse(TEXT("一次性装填不进入逐发收手"), State.bReloadFinishing);
     const int32 ReloadSequence = State.ReloadSequence;
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunReloadCycleEndLocalControlPacket{});
+    Equipment->SubmitInput(FBBBShotgunReloadCycleEndLocalControlPacket{});
     Update();
     TestEqual(TEXT("一次性装填忽略逐发循环通知"), State.ReloadSequence, ReloadSequence);
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunInterruptReloadLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentInterruptReloadLocalControlPacket<>{});
     Update();
     TestFalse(TEXT("装弹前中断退出换弹"), State.bIsReloading);
     TestEqual(TEXT("装弹前中断保留原有弹药"), State.LoadedAmmo, 2);
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunLoadAmmoLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentLoadAmmoLocalControlPacket<>{});
     Update();
     TestEqual(TEXT("中断后迟到的装弹通知无效"), State.LoadedAmmo, 2);
 
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunSecondaryLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     Update();
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunBlockFireLocalControlPacket{});
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunLoadAmmoLocalControlPacket{});
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunInterruptReloadLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentBlockFireLocalControlPacket<>{});
+    Equipment->SubmitInput(FBBBEquipmentLoadAmmoLocalControlPacket<>{});
+    Equipment->SubmitInput(FBBBEquipmentInterruptReloadLocalControlPacket<>{});
     Update();
     TestEqual(TEXT("一次装弹通知直接补满"), State.LoadedAmmo, 5);
     TestTrue(TEXT("装弹与结束同帧保留成功事实"), State.bReloadCompletedThisFrame);
@@ -170,8 +170,8 @@ bool FBBBShotgunReloadTest::RunTest(const FString &Parameters)
     TestFalse(TEXT("补满后不进入逐发收手"), State.bReloadFinishing);
     TestTrue(TEXT("装入时仍保留动作开火限制"), State.bFireBlocked);
     Update();
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunLoadAmmoLocalControlPacket{});
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunInterruptReloadLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentLoadAmmoLocalControlPacket<>{});
+    Equipment->SubmitInput(FBBBEquipmentInterruptReloadLocalControlPacket<>{});
     Update();
     TestEqual(TEXT("补满后重复通知不增加弹药"), State.LoadedAmmo, 5);
     TestFalse(TEXT("补满后生命周期结束清理动作开火限制"), State.bFireBlocked);
@@ -181,9 +181,9 @@ bool FBBBShotgunReloadTest::RunTest(const FString &Parameters)
         FireOnce();
     }
     TestEqual(TEXT("一次性装填空枪前提"), State.LoadedAmmo, 0);
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunSecondaryLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     Update();
-    FBBBShotgunParseProcessor::Submit(Data, FBBBShotgunLoadAmmoLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentLoadAmmoLocalControlPacket<>{});
     Update();
     TestEqual(TEXT("空枪也只需一次装弹通知补满"), State.LoadedAmmo, 5);
     TestFalse(TEXT("空枪补满后结束换弹"), State.bIsReloading);

@@ -68,7 +68,7 @@ bool FBBBWeaponClickTest::RunTest(const FString &Parameters)
     const auto Step = [&](const float Seconds, const int32 PressCount)
     {
         World->Tick(LEVELTICK_All, Seconds);
-        FBBBRifleParseProcessor::Submit(Data, FBBBRiflePrimaryLocalControlPacket{{PressCount}});
+        Equipment->SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{PressCount});
         Update();
     };
     const auto &State = Data.Action.ReadRifleActionState();
@@ -93,8 +93,10 @@ bool FBBBWeaponClickTest::RunTest(const FString &Parameters)
     Step(0.1f, 0);
     TestEqual(TEXT("生命周期清理不遗留延后射击"), State.FireSequence, 4);
 
-    FBBBRifleParseProcessor::Submit(Data, FBBBRiflePrimaryLocalControlPacket{{2}});
-    FBBBRifleParseProcessor::Submit(Data, FBBBRiflePrimaryLocalControlPacket{{3}});
+    // 两个静态类型的入口必须写到同一件装备的同一槽位.
+    ABBBEquipment &BaseEquipment = *Equipment;
+    BaseEquipment.SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{2});
+    Equipment->SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{3});
     FBBBRifleParseUpdateContext Parse{Data, true};
     FBBBRifleParseProcessor::Update(Parse);
     TestEqual(TEXT("同帧有数据输入累加点击事实"), Data.Action.ReadRifleActionInputState().PrimaryPressCount, 5);
