@@ -2,9 +2,9 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "BBBWork/UBBBNexus/Player/Input/BBBPlayerInputConfig.h"
-#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Aim/FBBBCharacterAimLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBCharacterMovementLocalControlPacket.h"
 #include "BBBPlayerInputSystem.generated.h"
+struct FInputActionValue;
+class APlayerController;
 class ABBBCharacter;
 class ABBBPlayerCameraSystem;
 class UEnhancedInputComponent;
@@ -64,21 +64,58 @@ public:
     float AimTargetDistance = 10000.0f;
 
 private:
-    /** @param Slot	前序快捷槽位索引 @return 无 */
+    /** 解绑角色或关闭输入时通知角色停止持续动作 */
+    void ReleaseHeldInputs();
+    /** 清空本地采样和未提交的按键事件 */
+    void ResetInput();
+    /** 创建当前受控角色的相机 */
+    void CreatePlayerCamera(APlayerController &Controller, ABBBCharacter &Target);
+    /** 归还视角并释放旧相机 */
+    void DestroyPlayerCamera(APlayerController *Controller);
+
+    /** 保存最近一次移动轴采样 */
+    void OnMove(const FInputActionValue &Value);
+    /** 移动结束或取消时清空轴值 */
+    void StopMoving();
+    /** 累加本帧视角增量 */
+    void OnLook(const FInputActionValue &Value);
+    /** @return 是否允许开始主行为或精确瞄准 */
+    bool CanStartInteraction() const;
+    /** 记录持续状态和独立按下次数 */
+    void OnFire(bool bHeld);
+    /** 记录精确瞄准状态 */
+    void OnAim(bool bHeld);
+    /** 跳跃留到本帧提交 以便切换角色或关闭输入时清除 */
+    void QueueJump();
+
+    /** 请求选择快捷槽位 */
     void SubmitItemSlot(int32 Slot);
+    /** 提交次要交互 */
     void SubmitReload();
-    /** @param bRun 是否请求跑步 @return 无 */
-    void SubmitRun(bool bRun);
-    /** @param bCrouch 是否请求蹲伏 @return 无 */
+    /** 提交救援开始或取消 */
+    void SubmitRescue(bool bHeld);
+    /** 提交蹲伏状态 */
     void SubmitCrouch(bool bCrouch);
+
+    /** 更新视角并返回本帧控制朝向 */
+    FRotator UpdateView(APlayerController &Controller);
+    /** 将移动轴转换为世界方向 */
+    void SubmitMovement(const FRotator &Facing);
+    /** 提交奔跑状态 */
+    void SubmitRun(bool bRun);
+    /** 根据本帧视线提交瞄准目标 */
+    void SubmitAim(APlayerController &Controller, const FVector &ViewDirection);
+    /** 提交主行为与跳跃并清空本帧事件 */
+    void SubmitActions();
+
     TWeakObjectPtr<ABBBCharacter> Character;
     UPROPERTY()
     TObjectPtr<ABBBPlayerCameraSystem> Camera;
-    FBBBCharacterMovementLocalControlPacket MovementState;
-    FBBBCharacterAimLocalControlPacket AimState;
+
+    bool bInputEnabled = true;
     FVector2D MoveAxis = FVector2D::ZeroVector;
     FVector2D LookAxis = FVector2D::ZeroVector;
-    bool bInputEnabled = true;
+    bool bAim = false;
     bool bFire = false;
     /** 尚未交给角色的主行为按下次数 */
     int32 FirePressCount = 0;
