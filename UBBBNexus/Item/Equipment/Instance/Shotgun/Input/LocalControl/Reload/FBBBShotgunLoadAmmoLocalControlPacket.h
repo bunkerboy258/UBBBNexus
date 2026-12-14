@@ -7,6 +7,11 @@
 /** 霰弹枪装入弹药输入 */
 struct FBBBShotgunLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoLocalControlPacket<FBBBShotgunLoadAmmoLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBShotgunLoadAmmoLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据是否有效 */
     bool IsValid() const
     {

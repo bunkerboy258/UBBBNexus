@@ -7,6 +7,11 @@
 /** 记录这次换弹请求 等动作处理器检查当前状态 */
 struct FBBBMinigunSecondaryLocalControlPacket final : public FBBBEquipmentSecondaryLocalControlPacket<FBBBMinigunSecondaryLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBMinigunSecondaryLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据有效 */
     bool IsValid() const
     {

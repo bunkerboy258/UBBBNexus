@@ -7,6 +7,11 @@
 /** 将公共次要操作映射为本轮换弹请求. 后续由动作系统判断状态变化 */
 struct FBBBRifleSecondaryLocalControlPacket final : public FBBBEquipmentSecondaryLocalControlPacket<FBBBRifleSecondaryLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleSecondaryLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据有效 */
     bool IsValid() const
     {

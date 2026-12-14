@@ -7,6 +7,11 @@
 /** 登记动画生命周期结束通知. 是否中断由动作处理器结合本帧完成标记判断 */
 struct FBBBRifleInterruptReloadLocalControlPacket final : public FBBBEquipmentInterruptReloadLocalControlPacket<FBBBRifleInterruptReloadLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleInterruptReloadLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据是否有效 */
     bool IsValid() const
     {

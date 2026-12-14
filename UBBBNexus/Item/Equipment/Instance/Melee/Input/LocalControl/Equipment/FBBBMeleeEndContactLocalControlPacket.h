@@ -7,6 +7,12 @@
 /** 近战EndContact通知输入 */
 struct FBBBMeleeEndContactLocalControlPacket final : public FBBBEquipmentEndContactLocalControlPacket<FBBBMeleeEndContactLocalControlPacket>
 {
+    /** 与公共包共用同一合并规则. 解析时已合并的输入直接赋值. */
+    void Accumulate(const FBBBMeleeEndContactLocalControlPacket &Other)
+    {
+        FBBBEquipmentEndContactLocalControlPacket<FBBBMeleeEndContactLocalControlPacket>::Accumulate(Other);
+    }
+
     /** @return 通知实例标识有效 */
     bool IsValid() const
     {

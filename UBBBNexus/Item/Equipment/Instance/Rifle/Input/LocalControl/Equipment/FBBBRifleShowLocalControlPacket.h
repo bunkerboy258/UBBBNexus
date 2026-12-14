@@ -5,6 +5,11 @@
 /** 将网格隐藏标记清零. 本轮若同时收到隐藏请求 后解析的隐藏请求生效 */
 struct FBBBRifleShowLocalControlPacket final : public FBBBEquipmentShowLocalControlPacket<FBBBRifleShowLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleShowLocalControlPacket &)
+    {
+    }
+
     /** @return 请求格式有效 */
     bool IsValid() const
     {

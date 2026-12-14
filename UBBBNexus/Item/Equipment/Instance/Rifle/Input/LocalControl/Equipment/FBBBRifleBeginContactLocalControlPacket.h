@@ -5,6 +5,12 @@
 /** 接触开始通知来自公共接口. 本实例不消费该事件 因此 CanApply 始终拒绝. */
 struct FBBBRifleBeginContactLocalControlPacket final : public FBBBEquipmentBeginContactLocalControlPacket<FBBBRifleBeginContactLocalControlPacket>
 {
+    /** 与公共包共用同一合并规则. 解析时已合并的输入直接赋值. */
+    void Accumulate(const FBBBRifleBeginContactLocalControlPacket &Other)
+    {
+        FBBBEquipmentBeginContactLocalControlPacket<FBBBRifleBeginContactLocalControlPacket>::Accumulate(Other);
+    }
+
     /** @return 请求格式有效 */
     bool IsValid() const
     {

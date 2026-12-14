@@ -7,6 +7,11 @@
 /** 将动画通知转为一次本地请求. 解析阶段不直接修改动作结果 */
 struct FBBBRifleLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoLocalControlPacket<FBBBRifleLoadAmmoLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBRifleLoadAmmoLocalControlPacket &)
+    {
+    }
+
     /** @return 输入数据是否有效 */
     bool IsValid() const
     {

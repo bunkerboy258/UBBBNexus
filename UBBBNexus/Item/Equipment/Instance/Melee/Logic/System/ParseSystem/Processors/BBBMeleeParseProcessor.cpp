@@ -20,7 +20,7 @@
 
 namespace
 {
-    /** 公共输入在调用处构造成具体包. 专属输入直接读取槽内的包. */
+    /** 统一检查包内容和动作许可. State 是写入目标 Permission 是检查依据. */
     template<typename TPacket, typename TState>
     void ApplyInput(const TPacket &Packet, TState &State, const FBBBMeleeActionState &Permission)
     {
@@ -33,6 +33,8 @@ namespace
 
 void FBBBMeleeParseProcessor::Update(FBBBMeleeParseUpdateContext &Context)
 {
+    // 基类只把公共输入存到这份黑板. 这里读取公共槽位 构造具体包 再调用 ApplyInput.
+    // 无字段请求只读取 bActive. 专属槽位已经保存具体包 可以直接解析.
     auto &Queue = Context.RuntimeData.Parse.InputState;
     auto &Input = Context.RuntimeData.Action.InputState;
     auto &Action = Context.RuntimeData.Action.ActionState;
@@ -43,92 +45,141 @@ void FBBBMeleeParseProcessor::Update(FBBBMeleeParseUpdateContext &Context)
     Input.BeginContacts.Reset();
     Input.EndContacts.Reset();
 
-    // 控制端按原有优先顺序消费本机请求. 显隐变化会影响后续包的许可判断.
+    // 本机输入按顺序处理. 显隐请求直接修改 Action 后续请求会读到新状态.
     if (Context.bCausal)
     {
         if (Queue.LoadAmmoLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeLoadAmmoLocalControlPacket{}, Input, Action);
+            const FBBBMeleeLoadAmmoLocalControlPacket MeleePacket{};
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.InterruptReloadLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeInterruptReloadLocalControlPacket{}, Input, Action);
+            const FBBBMeleeInterruptReloadLocalControlPacket MeleePacket{};
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.BlockFireLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeBlockFireLocalControlPacket{}, Input, Action);
+            const FBBBMeleeBlockFireLocalControlPacket MeleePacket{};
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.AllowFireLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeAllowFireLocalControlPacket{}, Input, Action);
+            const FBBBMeleeAllowFireLocalControlPacket MeleePacket{};
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.SecondaryLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeSecondaryLocalControlPacket{}, Input, Action);
+            const FBBBMeleeSecondaryLocalControlPacket MeleePacket{};
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.ShowLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeShowLocalControlPacket{}, Action, Action);
+            const FBBBMeleeShowLocalControlPacket MeleePacket{};
+            ApplyInput(MeleePacket, Action, Action);
         }
 
         if (Queue.HideLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeHideLocalControlPacket{}, Action, Action);
+            const FBBBMeleeHideLocalControlPacket MeleePacket{};
+            ApplyInput(MeleePacket, Action, Action);
         }
 
         if (Queue.EquipLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeEquipLocalControlPacket{}, Input, Action);
+            const FBBBMeleeEquipLocalControlPacket MeleePacket{};
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.PrimaryLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleePrimaryLocalControlPacket{{Queue.PrimaryLocalControl.Data.PressCount}}, Input, Action);
+            // 读取公共包中本轮累计的按下次数.
+            const auto &CommonPacket = Queue.PrimaryLocalControl.Data;
+
+            // 具体包只在本次解析中使用 无需再次入槽.
+            FBBBMeleePrimaryLocalControlPacket MeleePacket{};
+            MeleePacket.PressCount = CommonPacket.PressCount;
+
+            // 用当前动作状态检查许可 通过后写入本帧请求.
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.BeginActionLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeBeginActionLocalControlPacket{{MoveTemp(Queue.BeginActionLocalControl.Data.Tokens)}}, Input, Action);
+            auto &CommonPacket = Queue.BeginActionLocalControl.Data;
+
+            FBBBMeleeBeginActionLocalControlPacket MeleePacket{};
+            MeleePacket.Tokens = MoveTemp(CommonPacket.Tokens);
+
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.BeginContactLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeBeginContactLocalControlPacket{{MoveTemp(Queue.BeginContactLocalControl.Data.Tokens)}}, Input, Action);
+            auto &CommonPacket = Queue.BeginContactLocalControl.Data;
+
+            FBBBMeleeBeginContactLocalControlPacket MeleePacket{};
+            MeleePacket.Tokens = MoveTemp(CommonPacket.Tokens);
+
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.EndContactLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeEndContactLocalControlPacket{{MoveTemp(Queue.EndContactLocalControl.Data.Tokens)}}, Input, Action);
+            auto &CommonPacket = Queue.EndContactLocalControl.Data;
+
+            FBBBMeleeEndContactLocalControlPacket MeleePacket{};
+            MeleePacket.Tokens = MoveTemp(CommonPacket.Tokens);
+
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         if (Queue.EndActionLocalControl.bActive)
         {
-            ApplyInput(FBBBMeleeEndActionLocalControlPacket{{MoveTemp(Queue.EndActionLocalControl.Data.Tokens)}}, Input, Action);
+            auto &CommonPacket = Queue.EndActionLocalControl.Data;
+
+            FBBBMeleeEndActionLocalControlPacket MeleePacket{};
+            MeleePacket.Tokens = MoveTemp(CommonPacket.Tokens);
+
+            ApplyInput(MeleePacket, Input, Action);
         }
 
         Clear(Context.RuntimeData);
         return;
     }
 
-    // 本机操作在上面已经处理并返回 剩下的是镜像要还原的结果
+    // 镜像只还原接收的结果. 显隐记录和版本号按相同下标配对 一起转交具体包.
     if (Queue.VisibilityRemoteMessage.bActive)
     {
-        ApplyInput(FBBBMeleeVisibilityRemoteMessagePacket{{MoveTemp(Queue.VisibilityRemoteMessage.Data.Hidden), MoveTemp(Queue.VisibilityRemoteMessage.Data.Revisions)}}, Action, Action);
+        auto &CommonPacket = Queue.VisibilityRemoteMessage.Data;
+
+        FBBBMeleeVisibilityRemoteMessagePacket MeleePacket{};
+        MeleePacket.Hidden = MoveTemp(CommonPacket.Hidden);
+        MeleePacket.Revisions = MoveTemp(CommonPacket.Revisions);
+
+        ApplyInput(MeleePacket, Action, Action);
     }
 
     if (Queue.VisibilityAuthorityFact.bActive)
     {
-        ApplyInput(FBBBMeleeVisibilityAuthorityFactPacket{{MoveTemp(Queue.VisibilityAuthorityFact.Data.Hidden), MoveTemp(Queue.VisibilityAuthorityFact.Data.Revisions)}}, Action, Action);
+        auto &CommonPacket = Queue.VisibilityAuthorityFact.Data;
+
+        FBBBMeleeVisibilityAuthorityFactPacket MeleePacket{};
+        MeleePacket.Hidden = MoveTemp(CommonPacket.Hidden);
+        MeleePacket.Revisions = MoveTemp(CommonPacket.Revisions);
+
+        ApplyInput(MeleePacket, Action, Action);
     }
 
     if (Queue.EquipAuthorityFact.bActive)
     {
-        ApplyInput(FBBBMeleeEquipAuthorityFactPacket{}, Input, Action);
+        const FBBBMeleeEquipAuthorityFactPacket MeleePacket{};
+        ApplyInput(MeleePacket, Input, Action);
     }
 
     if (Queue.RemoteAttackStart.bActive)

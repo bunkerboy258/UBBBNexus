@@ -5,6 +5,11 @@
 /** 装入属于公共接口 这类装备忽略该通知 */
 struct FBBBMeleeLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoLocalControlPacket<FBBBMeleeLoadAmmoLocalControlPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBMeleeLoadAmmoLocalControlPacket &)
+    {
+    }
+
     /** @return 请求格式有效 */
     bool IsValid() const
     {

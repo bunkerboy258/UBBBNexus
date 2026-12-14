@@ -7,6 +7,11 @@
 /** 让镜像准备本次装备的动画表现 */
 struct FBBBMinigunEquipAuthorityFactPacket final : public FBBBEquipmentEquipAuthorityFactPacket<FBBBMinigunEquipAuthorityFactPacket>
 {
+    /** 无字段请求由槽位的激活标记表示. */
+    void Accumulate(const FBBBMinigunEquipAuthorityFactPacket &)
+    {
+    }
+
     /** @return 输入数据有效 */
     bool IsValid() const
     {
