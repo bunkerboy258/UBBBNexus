@@ -3,12 +3,8 @@
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
 #include "BBBWork/UBBBNexus/Character/Logic/Core/Update/BBBCharacterUpdatePipeline.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/BBBEquipment.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Base/Config/BBBEquipmentDefinition.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentEquipLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/AuthorityFact/Equipment/FBBBEquipmentEquipAuthorityFactPacket.h"
-#include "BBBWork/UBBBNexus/Item/Consumable/Base/BBBConsumable.h"
-#include "BBBWork/UBBBNexus/Item/Consumable/Base/Config/BBBConsumableDefinition.h"
-#include "BBBWork/UBBBNexus/Item/Consumable/Base/Input/LocalControl/Use/FBBBConsumableFinishLocalControlPacket.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -19,75 +15,119 @@ void FBBBCharacterInteractionLifecycleProcessor::Update(FBBBCharacterInteraction
     {
         return;
     }
+
+    if (Context.bIsMirror)
+    {
+        UpdateMirror(Context);
+        return;
+    }
+
+    UpdateLocal(Context);
+}
+
+void FBBBCharacterInteractionLifecycleProcessor::UpdateLocal(FBBBCharacterInteractionUpdateContext &Context)
+{
     auto &Selection = Context.RuntimeData.Interaction.InteractionSelectionState;
-    // 1. 有需要就先造一个装备 Actor
-    // NOTE: 仅镜像路径会由 PendingItemClass 在此调用 Create 临时生成 非镜像真实装备由 ItemSystem 入包或恢复背包时提前生成
-    if (Context.PendingItemClass)
-    {
-        Context.DesiredItem = Create(Context.Character, Context.PendingItemClass);
-        if (!Context.DesiredItem)
-        {
-            return;
-        }
-    }
-    if (!IsValid(Context.DesiredItem))
-    {
-        Context.DesiredItem = nullptr;
-    }
-    // 2. 没换装备就跳过
-    if (Selection.ActiveMainHandInstance == Context.DesiredItem
-        && (!Context.bIsMirror || Context.DesiredGeneration == 0 || Selection.ActiveGeneration == Context.DesiredGeneration))
+    AActor *Desired = IsValid(Context.DesiredItem) ? Context.DesiredItem : nullptr;
+
+    // 手里拿的装备没变就跳过
+    if (Selection.ActiveMainHandInstance == Desired)
     {
         return;
     }
-    // 3. 把旧装备从手里摘下来
+
+    // 卸下旧装备但不销毁 它仍留在背包里保留弹匣等状态
     if (AActor *Previous = Selection.ActiveMainHandInstance)
     {
-        // 本机卸下的物品可能还放在背包里 这里只解除挂接
-        // 镜像的临时实例没有背包接管 换掉以后要在这里销毁
         Detach(Context.CharacterMesh, *Previous);
-        if (Context.bIsMirror)
-        {
-            Previous->Destroy();
-        }
     }
-    const bool bHadBinding = Selection.ActiveGeneration > 0;
+
     Selection.ActiveMainHandInstance = nullptr;
     Selection.ActiveItemId = NAME_None;
-    if (Context.bIsMirror)
-    {
-        Selection.ActiveGeneration = Context.DesiredGeneration;
-    }
-    if (!Context.bIsMirror)
-    {
-        ++Selection.ActiveGeneration;
-    }
-    // 4. 把新装备挂到右手上
-    AActor *Desired = Context.DesiredItem;
+    ++Selection.ActiveGeneration;
+
+    // 切到空手时卸完旧装备即可结束
     if (!Desired)
     {
         return;
     }
+
+    // 把背包里现成的装备挂到右手
     if (!ensureMsgf(Attach(Context.CharacterMesh, Context.RightHandSocketName, *Desired), TEXT("主手挂接失败 %s"), *GetNameSafe(Desired)))
     {
-        if (Context.bIsMirror)
-        {
-            Desired->Destroy();
-        }
         return;
     }
-    // 挂接成功才把目标记作当前实际拿着的物品
+
     Selection.ActiveMainHandInstance = Desired;
-    // 5. 通知装备已切到主手
+
+    // 挂接成功后通知装备播放掏枪动作
     if (auto *Equipment = Cast<ABBBEquipment>(Desired))
     {
         Selection.ActiveItemId = Equipment->GetEquipmentId();
-        // 装备动作只来自真正的主手关系变更 初始镜像快照不补播
-        if (!Context.bIsMirror)
+        Equipment->SubmitInput(FBBBEquipmentEquipLocalControlPacket<>{});
+    }
+}
+
+void FBBBCharacterInteractionLifecycleProcessor::UpdateMirror(FBBBCharacterInteractionUpdateContext &Context)
+{
+    auto &Selection = Context.RuntimeData.Interaction.InteractionSelectionState;
+    AActor *Desired = Context.DesiredItem;
+
+    // 镜像没有本地背包 收到新武器类型时在这里临时生成显示实例
+    if (Context.PendingItemClass)
+    {
+        Desired = CreateMirrorItem(Context.Character, Context.PendingItemClass);
+        if (!Desired)
         {
-            Equipment->SubmitInput(FBBBEquipmentEquipLocalControlPacket<>{});
+            return;
         }
-        if (Context.bIsMirror && bHadBinding)
+    }
+
+    if (!IsValid(Desired))
+    {
+        Desired = nullptr;
+    }
+
+    // 装备和换枪版本号都没变就跳过
+    const bool bSameItem = Selection.ActiveMainHandInstance == Desired;
+    const bool bSameGeneration = Context.DesiredGeneration == 0 || Selection.ActiveGeneration == Context.DesiredGeneration;
+    if (bSameItem && bSameGeneration)
+    {
+        return;
+    }
+
+    // 镜像临时装备没有背包接管 换掉时直接销毁
+    if (AActor *Previous = Selection.ActiveMainHandInstance)
+    {
+        Detach(Context.CharacterMesh, *Previous);
+        Previous->Destroy();
+    }
+
+    const bool bHadBinding = Selection.ActiveGeneration > 0;
+    Selection.ActiveMainHandInstance = nullptr;
+    Selection.ActiveItemId = NAME_None;
+    Selection.ActiveGeneration = Context.DesiredGeneration;
+
+    // 对端切到空手时销毁旧实例即可结束
+    if (!Desired)
+    {
+        return;
+    }
+
+    // 把临时装备挂到右手 挂接失败立刻销毁防止泄漏
+    if (!ensureMsgf(Attach(Context.CharacterMesh, Context.RightHandSocketName, *Desired), TEXT("主手挂接失败 %s"), *GetNameSafe(Desired)))
+    {
+        Desired->Destroy();
+        return;
+    }
+
+    Selection.ActiveMainHandInstance = Desired;
+
+    // 只有中途换枪才通知播放掏枪动作 刚进入视野的初始快照不补播
+    if (auto *Equipment = Cast<ABBBEquipment>(Desired))
+    {
+        Selection.ActiveItemId = Equipment->GetEquipmentId();
+        if (bHadBinding)
         {
             Equipment->SubmitInput(FBBBEquipmentEquipAuthorityFactPacket<>{});
         }
@@ -97,6 +137,8 @@ void FBBBCharacterInteractionLifecycleProcessor::Update(FBBBCharacterInteraction
 void FBBBCharacterInteractionLifecycleProcessor::Shutdown(FBBBCharacterInteractionUpdateContext &Context)
 {
     auto &Selection = Context.RuntimeData.Interaction.InteractionSelectionState;
+
+    // 角色关闭时卸下手上装备 镜像临时实例一并销毁
     if (AActor *Item = Selection.ActiveMainHandInstance)
     {
         Detach(Context.CharacterMesh, *Item);
@@ -105,13 +147,14 @@ void FBBBCharacterInteractionLifecycleProcessor::Shutdown(FBBBCharacterInteracti
             Item->Destroy();
         }
     }
+
     Selection.ActiveMainHandInstance = nullptr;
     Selection.ActiveItemId = NAME_None;
     Selection.PendingItemId = NAME_None;
     Selection.bHasInteractionRequest = false;
 }
 
-AActor *FBBBCharacterInteractionLifecycleProcessor::Create(ABBBCharacter &Character, TSubclassOf<AActor> ItemClass)
+AActor *FBBBCharacterInteractionLifecycleProcessor::CreateMirrorItem(ABBBCharacter &Character, TSubclassOf<AActor> ItemClass)
 {
     UWorld *World = Character.GetWorld();
     AActor *Item = World && ItemClass ? World->SpawnActorDeferred<AActor>(ItemClass, FTransform::Identity,
@@ -122,6 +165,7 @@ AActor *FBBBCharacterInteractionLifecycleProcessor::Create(ABBBCharacter &Charac
         UGameplayStatics::FinishSpawningActor(Item, FTransform::Identity);
         Item->SetActorTickEnabled(false);
     }
+
     const auto *Equipment = Cast<ABBBEquipment>(Item);
     if (!IsValid(Item) || !Equipment || !Equipment->IsInitialized())
     {
@@ -131,6 +175,7 @@ AActor *FBBBCharacterInteractionLifecycleProcessor::Create(ABBBCharacter &Charac
         }
         return nullptr;
     }
+
     return Item;
 }
 
@@ -145,6 +190,7 @@ bool FBBBCharacterInteractionLifecycleProcessor::Attach(USkeletalMeshComponent &
     {
         return false;
     }
+
     Item.SetActorRelativeTransform(Offset);
     Item.SetActorHiddenInGame(false);
     FBBBCharacterUpdatePipeline::RegisterItemTicks(Mesh, Item);

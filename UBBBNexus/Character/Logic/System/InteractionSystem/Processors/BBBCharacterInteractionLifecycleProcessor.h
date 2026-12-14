@@ -5,7 +5,7 @@ class ABBBCharacter;
 class USkeletalMeshComponent;
 struct FBBBCharacterInteractionUpdateContext;
 
-/** 实际主手物品的创建 挂接与卸下 */
+/** 主手装备的挂接 卸下以及镜像临时装备的创建与销毁 */
 class FBBBCharacterInteractionLifecycleProcessor final
 {
 public:
@@ -13,8 +13,11 @@ public:
     void Update(FBBBCharacterInteractionUpdateContext &Context) const;
     /** @param Context	关闭上下文 @return 无 */
     void Shutdown(FBBBCharacterInteractionUpdateContext &Context);
+
 private:
-    static AActor *Create(ABBBCharacter &Character, TSubclassOf<AActor> ItemClass);
+    static void UpdateLocal(FBBBCharacterInteractionUpdateContext &Context);
+    static void UpdateMirror(FBBBCharacterInteractionUpdateContext &Context);
+    static AActor *CreateMirrorItem(ABBBCharacter &Character, TSubclassOf<AActor> ItemClass);
     static bool Attach(USkeletalMeshComponent &Mesh, FName Socket, AActor &Item);
     static void Detach(USkeletalMeshComponent &Mesh, AActor &Item);
 };
