@@ -20,6 +20,8 @@ void FBBBCharacterInteractionLifecycleProcessor::Update(FBBBCharacterInteraction
         return;
     }
     auto &Selection = Context.RuntimeData.Interaction.InteractionSelectionState;
+    // 1. 有需要就先造一个装备 Actor
+    // NOTE: 仅镜像路径会由 PendingItemClass 在此调用 Create 临时生成 非镜像真实装备由 ItemSystem 入包或恢复背包时提前生成
     if (Context.PendingItemClass)
     {
         Context.DesiredItem = Create(Context.Character, Context.PendingItemClass);
@@ -32,11 +34,13 @@ void FBBBCharacterInteractionLifecycleProcessor::Update(FBBBCharacterInteraction
     {
         Context.DesiredItem = nullptr;
     }
+    // 2. 没换装备就跳过
     if (Selection.ActiveMainHandInstance == Context.DesiredItem
         && (!Context.bIsMirror || Context.DesiredGeneration == 0 || Selection.ActiveGeneration == Context.DesiredGeneration))
     {
         return;
     }
+    // 3. 把旧装备从手里摘下来
     if (AActor *Previous = Selection.ActiveMainHandInstance)
     {
         // 本机卸下的物品可能还放在背包里 这里只解除挂接
@@ -58,6 +62,7 @@ void FBBBCharacterInteractionLifecycleProcessor::Update(FBBBCharacterInteraction
     {
         ++Selection.ActiveGeneration;
     }
+    // 4. 把新装备挂到右手上
     AActor *Desired = Context.DesiredItem;
     if (!Desired)
     {
@@ -73,6 +78,7 @@ void FBBBCharacterInteractionLifecycleProcessor::Update(FBBBCharacterInteraction
     }
     // 挂接成功才把目标记作当前实际拿着的物品
     Selection.ActiveMainHandInstance = Desired;
+    // 5. 通知装备已切到主手
     if (auto *Equipment = Cast<ABBBEquipment>(Desired))
     {
         Selection.ActiveItemId = Equipment->GetEquipmentId();
