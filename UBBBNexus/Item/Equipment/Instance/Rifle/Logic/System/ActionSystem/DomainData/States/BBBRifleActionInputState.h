@@ -17,6 +17,9 @@ struct FBBBRifleActionInputState final
     /** 本帧是否收到开火请求 */
     bool bPrimaryRequested = false;
 
+    /** 本帧新按下的主动作次数 用于半自动单发判定 */
+    int32 PrimaryPressCount = 0;
+
     /** 本帧是否收到换弹请求 */
     bool bReloadRequested = false;
 

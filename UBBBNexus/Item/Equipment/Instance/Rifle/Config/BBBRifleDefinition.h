@@ -27,6 +27,10 @@ public:
         EquipmentType = EBBBEquipmentType::Rifle;
     }
 
+    /** 固定开火方式 为真时持续请求可连续射击 为假时每次按下只射击一次 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "开火与装填", meta = (DisplayPriority = "1", DisplayName = "按住连续射击", ToolTip = "开启后按住扳机连续请求射击 关闭后每次按下只请求一枪 射速仍由开火间隔限制"))
+    bool bAutomaticFire = true;
+
     //// 角色姿势目标
 
     /** 左手握持目标所使用的装备插槽 */
