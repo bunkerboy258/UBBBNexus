@@ -6,6 +6,15 @@
 /** 当前主手物品的通用Secondary请求 */
 struct FBBBCharacterInteractionSecondaryLocalControlPacket final
 {
+    /**
+     * 无字段请求重复提交只需激活同一槽位
+     * @param Other	本次提交的请求
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterInteractionSecondaryLocalControlPacket &Other)
+    {
+    }
+
     /** @return 无数据请求始终有效 */
     bool IsValid() const
     {

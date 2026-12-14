@@ -5,6 +5,14 @@
 /** 玩家开始救援 先记下请求 目标由救援处理器检查 */
 struct FBBBCharacterRescueBeginLocalControlPacket final
 {
+    /**
+     * 无字段请求重复提交只需激活同一槽位
+     * @param Other	本次提交的请求
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRescueBeginLocalControlPacket &Other)
+    {
+    }
 
     /** @return 数据是否完整 */
     bool IsValid() const

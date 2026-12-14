@@ -5,6 +5,15 @@
 /** 请求活着的角色进入并保持全身物理 不改变生命阶段 */
 struct FBBBCharacterEnterRagdollLocalControlPacket final
 {
+    /**
+     * 无字段请求重复提交只需激活同一槽位
+     * @param Other	本次提交的请求
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterEnterRagdollLocalControlPacket &Other)
+    {
+    }
+
     /** @return 无载荷请求始终格式有效 */
     bool IsValid() const
     {

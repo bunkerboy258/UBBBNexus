@@ -7,6 +7,15 @@
 /** 请求立即使用当前投掷物 */
 struct FBBBCharacterItemQuickUseLocalControlPacket final
 {
+    /**
+     * 无字段请求重复提交只需激活同一槽位
+     * @param Other	本次提交的请求
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterItemQuickUseLocalControlPacket &Other)
+    {
+    }
+
     /** @return 无数据输入始终有效 */
     bool IsValid() const
     {

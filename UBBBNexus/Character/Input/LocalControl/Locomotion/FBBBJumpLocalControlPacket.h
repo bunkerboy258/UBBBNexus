@@ -8,6 +8,14 @@
  */
 struct FBBBJumpLocalControlPacket final
 {
+    /**
+     * 无字段请求重复提交只需激活同一槽位
+     * @param Other	本次提交的请求
+     * @return 无
+     */
+    void Accumulate(const FBBBJumpLocalControlPacket &Other)
+    {
+    }
 
     /** @return 包内容是否合法 */
     bool IsValid() const
