@@ -30,6 +30,7 @@ ABBBEquipment::ABBBEquipment()
     EquipmentSkeletalMesh->SetupAttachment(EquipmentRoot);
     EquipmentSkeletalMesh->PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
     EquipmentSkeletalMesh->PrimaryComponentTick.EndTickGroup = TG_PostUpdateWork;
+    EquipmentSkeletalMesh->SetCanEverAffectNavigation(false);
     EquipmentSkeletalMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     EquipmentSkeletalMesh->SetGenerateOverlapEvents(false);
 }
@@ -100,12 +101,14 @@ bool ABBBEquipment::TryGetMuzzleTransform(FTransform &OutTransform) const
 bool ABBBEquipment::IsMirror() const
 {
     const ABBBCharacter *Character = Cast<ABBBCharacter>(GetOwner());
+    // 装备跟随持有角色的控制权 没有角色时按镜像处理
     return !Character || Character->IsNetworkMirror();
 }
 
 bool ABBBEquipment::IsEquipped() const
 {
     const ABBBCharacter *Character = Cast<ABBBCharacter>(GetOwner());
+    // 放进背包时也可能已经有了 Owner 还要看角色现在手上拿的是不是它
     return Character && Character->GetHeldEquipment() == this;
 }
 

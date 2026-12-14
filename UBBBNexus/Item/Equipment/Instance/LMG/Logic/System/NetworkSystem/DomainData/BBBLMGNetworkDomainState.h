@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/LMG/Logic/System/NetworkSystem/DomainData/States/BBBLMGNetworkObservationState.h"
 
-/** 轻机枪网络领域状态的唯一持有者 */
+/** 记录这一次持有期间各类消息发到了哪个版本 */
 struct FBBBLMGNetworkDomainState final
 {
     /** @return 当前事实发送基准 */

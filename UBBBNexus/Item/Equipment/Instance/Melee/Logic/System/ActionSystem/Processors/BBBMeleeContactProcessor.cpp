@@ -16,6 +16,7 @@
 void FBBBMeleeContactProcessor::Update(FBBBMeleeActionUpdateContext &Context)
 {
     auto &State = Context.RuntimeData.Action.ActionState;
+    // 动画窗口关闭或动作已经结束时 不继续使用上一帧的姿势
     if (!State.bContactOpen || !State.bAttacking || !Context.bCausal)
     {
         return;

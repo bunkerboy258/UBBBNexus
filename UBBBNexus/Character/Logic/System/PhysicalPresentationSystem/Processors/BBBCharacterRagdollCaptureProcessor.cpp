@@ -30,6 +30,7 @@ void FBBBCharacterRagdollCaptureProcessor::Update(FBBBCharacterPhysicalPresentat
     {
         return;
     }
+    // 骨盆已经随物理模拟移动 这里用刚体的世界坐标更新角色跟随点
     State.PelvisLocation = Pelvis->GetUnrealWorldTransform().GetLocation();
     if (!Context.Data.External.ReadNetworkIdentityState().bIsMirror)
     {

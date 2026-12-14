@@ -32,6 +32,16 @@ private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<class UBBBMonsterNavigationRequest>> PendingQueries;
 
+    /** 在途寻路实体的 O(1) 去重索引 */
+    TSet<FMassEntityHandle> PendingEntitySet;
+
+    /** 可复用的请求对象池 避免频繁 NewObject 与 GC 压力 */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<class UBBBMonsterNavigationRequest>> RequestPool;
+
+    /** 递增的池对象令牌 防止迟到回调写入已复用请求 */
+    uint64 NextRequestToken = 1;
+
     /** 世界共享查询器 不缓存实体位置 */
     TSharedPtr<class dtNavMeshQuery> NavQuery;
 };

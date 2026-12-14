@@ -52,6 +52,7 @@ void FBBBMonsterSteering::UpdateFacingMode(FBBBMonsterMovementFragment& Movement
     {
         Movement.CrowdStationarySince = -1.0f;
     }
+    // 拥挤时可能短暂停住 先观察停了多久 再决定身体往哪边转
     if (bCrowdStationary && Movement.CrowdStationarySince < 0.0f)
     {
         Movement.CrowdStationarySince = Now;

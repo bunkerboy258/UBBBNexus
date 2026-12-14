@@ -66,6 +66,7 @@ void FBBBCharacterRescueTargetProcessor::Update(FBBBCharacterLifeUpdateContext &
             Stop(TEXT("Blocked"));
         }
     }
+    // 两个人同时请求救援时 由被救的一方确认谁已经占用这次操作
     for (int32 Index = 0; Index < Input.RequestSources.Num(); ++Index)
     {
         const auto Source = Input.RequestSources[Index];
@@ -115,6 +116,7 @@ void FBBBCharacterRescueTargetProcessor::Update(FBBBCharacterLifeUpdateContext &
         State.Progress = FMath::Clamp(float((Now - State.StartTime) / State.Duration), 0.0f, 1.0f);
         for (int32 Index = 0; Index < Input.CompletionOperations.Num(); ++Index)
         {
+            // 上一次倒地的动画也可能刚播完 不能用它的结束通知完成这次救援
             if (Input.CompletionOperations[Index] == State.OperationId
                 && Input.CompletionRounds.IsValidIndex(Index)
                 && Input.CompletionRounds[Index] == State.DownedRevision)

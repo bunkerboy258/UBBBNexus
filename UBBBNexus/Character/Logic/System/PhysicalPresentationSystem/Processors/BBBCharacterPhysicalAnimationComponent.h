@@ -12,9 +12,9 @@ class ABBB_EVAC_API UBBBCharacterPhysicalAnimationComponent final : public UPhys
 public:
     /**
      * 先完成骨骼任务 再更新物理驱动
-     * @param DeltaTime\t本帧间隔
-     * @param TickType\t更新类型
-     * @param ThisTickFunction\t当前更新函数
+     * @param DeltaTime			本帧间隔
+     * @param TickType			更新类型
+     * @param ThisTickFunction	当前更新函数
      * @return 无返回值
      */
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;

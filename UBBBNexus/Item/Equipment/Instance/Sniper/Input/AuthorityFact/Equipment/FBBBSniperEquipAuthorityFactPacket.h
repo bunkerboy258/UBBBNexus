@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Sniper/Logic/System/ActionSystem/DomainData/States/BBBSniperActionInputState.h"
 
-/** 狙击枪Equip输入效果 */
+/** 让镜像准备本次装备的动画表现 */
 struct FBBBSniperEquipAuthorityFactPacket final : public FBBBEquipmentEquipAuthorityFactPacket<FBBBSniperEquipAuthorityFactPacket>
 {
     /** @return 输入数据有效 */

@@ -28,7 +28,7 @@ class USkeletalMeshComponent;
 class FBBBEquipmentInitializer;
 class FBBBEquipmentUpdatePipeline;
 class UBBBEquipmentNetworkComponent;
-/** 单件装备的共享演员 配置和固定行为入口 */
+/** 装备的公共 Actor 角色通过它查询持有状态和提交输入 具体动作留给各个实例 */
 UCLASS(Abstract, BlueprintType)
 class ABBB_EVAC_API ABBBEquipment : public AActor
 {
@@ -111,9 +111,9 @@ public:
     UBBBEquipmentAnimInstance *GetEquipmentAnimationInstance() const;
 
     /**
-     * 提交装备输入或网络传输结果
+     * 角色只需要知道公共包的类型 具体装备在 QueueInput 中转成自己的输入
      * @param Packet	待提交的数据
-     * @return 无 仅贡献输入
+     * @return 无 交给当前装备处理
      */
     template<typename TPacket>
     void SubmitInput(TPacket &&Packet)
@@ -136,16 +136,16 @@ protected:
     virtual void QueueInput(FBBBEquipmentVisibilityRemoteMessagePacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
     virtual void QueueInput(FBBBEquipmentShowLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
     virtual void QueueInput(FBBBEquipmentHideLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
-    /** @param Packet 由具体装备解释的阻止开火请求 @return 无 仅贡献输入 */
+    /** @param Packet	阻止开火请求 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentBlockFireLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet 由具体装备解释的允许开火请求 @return 无 仅贡献输入 */
+    /** @param Packet	允许开火请求 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentAllowFireLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet 由具体装备解释的装入弹药请求 @return 无 仅贡献输入 */
+    /** @param Packet	装入弹药请求 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentLoadAmmoLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet 由具体装备解释的中断换弹请求 @return 无 仅贡献输入 */
+    /** @param Packet	中断换弹请求 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentInterruptReloadLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
     /** 初始化具体装备状态 @return 是否初始化成功 */
@@ -154,34 +154,34 @@ protected:
     /** @return 无 通过具体关闭类收束自身 */
     virtual void ShutdownRuntimeData() PURE_VIRTUAL(ABBBEquipment::ShutdownRuntimeData, );
 
-    /** @param Packet 通用次行为请求 @return 无 仅贡献输入 */
+    /** @param Packet	通用次行为请求 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentSecondaryLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
     /** 由具体装备根创建自己的协议组件 */
     UPROPERTY(VisibleAnywhere, Category = "BBB|装备", meta = (DisplayName = "装备协议组件"))
     TObjectPtr<UBBBEquipmentNetworkComponent> NetworkComponent = nullptr;
 
-    /** @param Packet	装备表现请求 @return 无 仅贡献输入 */
+    /** @param Packet	装备表现请求 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentEquipLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet	权威装备表现请求 @return 无 仅贡献输入 */
+    /** @param Packet	权威装备表现请求 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentEquipAuthorityFactPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet	主行为请求 @return 无 仅贡献输入 */
+    /** @param Packet	主行为请求 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentPrimaryLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet\t持有者操作许可 @return 无 仅贡献输入 */
+    /** @param Packet	持有者操作许可 @return 无 交给当前装备处理 */
 
-    /** @param Packet BeginAction动画事实 @return 无 仅贡献输入 */
+    /** @param Packet	BeginAction动画事实 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentBeginActionLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet EndAction动画事实 @return 无 仅贡献输入 */
+    /** @param Packet	EndAction动画事实 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentEndActionLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet BeginContact动画事实 @return 无 仅贡献输入 */
+    /** @param Packet	BeginContact动画事实 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentBeginContactLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
-    /** @param Packet EndContact动画事实 @return 无 仅贡献输入 */
+    /** @param Packet	EndContact动画事实 @return 无 交给当前装备处理 */
     virtual void QueueInput(FBBBEquipmentEndContactLocalControlPacket<> Packet) PURE_VIRTUAL(ABBBEquipment::QueueInput, );
 
 private:

@@ -21,4 +21,7 @@ struct ABBB_EVAC_API FBBBMonsterPresentationSmoothingFragment final : public FMa
 
     /** 上一次显示变换由中远距离实例写入 */
     bool bFromCrowd = false;
+
+    /** 此代实体已取得第一份有效画面表现。 */
+    bool bPresented = false;
 };

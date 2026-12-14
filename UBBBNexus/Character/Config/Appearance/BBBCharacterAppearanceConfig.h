@@ -24,7 +24,7 @@ struct FBBBCharacterAppearanceConfig
     /** 部件对应的默认基础资源 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "默认基础部件"))
     TMap<FName, FName> DefaultBaseParts;
-    /** 显示部位与蓝图机械组件名称的对应关系 */
+    /** 按角色身上的部位找到蓝图里对应的组件 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "显示组件名称"))
     TMap<FName, FName> ComponentNames;
     /** 本地角色独占的模板缓冲标记 */

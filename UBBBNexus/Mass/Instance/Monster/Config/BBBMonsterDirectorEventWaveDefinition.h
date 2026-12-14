@@ -42,6 +42,10 @@ struct ABBB_EVAC_API FBBBMonsterDirectorEventWaveDefinition final
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时间", meta = (DisplayName = "波次间隔", ClampMin = "0.5", Units = "s"))
     float Interval = 8.0f;
 
+    /** 本事件波次生成的僵尸是否出生即自动索敌追击玩家 */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "预制波次", meta = (DisplayName = "出生自动索敌"))
+    bool bAlertOnSpawn = true;
+
     /** 模块尸潮的总轮数 零持续 INDEX_NONE 表示事件按总量配置 */
     int32 Rounds = INDEX_NONE;
 };

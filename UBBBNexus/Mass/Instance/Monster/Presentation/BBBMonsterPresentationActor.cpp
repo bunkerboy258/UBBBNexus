@@ -7,6 +7,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Presentation/BBBMonsterPresentationComponent.h"
 #include "BBBMonsterSoundPresentationComponent.h"
 #include "Components/AudioComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "BBBMonsterBloodPresentationSubsystem.h"
 #include "BBBMonsterGibPresentationSubsystem.h"
@@ -30,7 +31,7 @@ ABBBMonsterPresentationActor::ABBBMonsterPresentationActor(const FObjectInitiali
     MonsterMesh->SetCanEverAffectNavigation(false);
     MonsterMesh->SetGenerateOverlapEvents(false);
     MonsterMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
-    // 关闭动态光追 BLAS 重建与 MeshSDF 间接光照，避免几十只高模僵尸拖垮渲染线程与 GPU
+    // 高精度身体会不断改变姿势 这里关闭不需要的额外渲染开销
     MonsterMesh->SetVisibleInRayTracing(false);
     MonsterMesh->bAffectDistanceFieldLighting = false;
     MonsterMesh->bAffectDynamicIndirectLighting = false;
@@ -70,6 +71,7 @@ bool ABBBMonsterPresentationActor::ConfigurePresentation(const UBBBMonsterPresen
         return false;
     }
     HitReaction->Deactivate();
+    ApplyBuffGlowVisual(0);
     MonsterPresentation->ResetCorpsePresentation();
     Gore->ResetPresentation();
     MonsterMesh->EmptyOverrideMaterials();
@@ -121,6 +123,7 @@ UBBBMonsterGorePresentationComponent* ABBBMonsterPresentationActor::GetMonsterGo
 void ABBBMonsterPresentationActor::SetActorHiddenInGame(const bool bNewHidden)
 {
     Super::SetActorHiddenInGame(bNewHidden);
+    // 模型被隐藏后声音不会自动停止 把这具身体正在播放的声音也清掉
     if (bNewHidden && SoundPresentation)
     {
         SoundPresentation->ResetPresentation();
@@ -136,5 +139,100 @@ void ABBBMonsterPresentationActor::SetActorHiddenInGame(const bool bNewHidden)
     if (bNewHidden && Gore)
     {
         Gore->ResetPresentation();
+    }
+    if (bNewHidden)
+    {
+        ApplyBuffGlowVisual(0, 0.0f, true);
+    }
+}
+
+void ABBBMonsterPresentationActor::ApplyBuffGlowVisual(const uint8 GlowTier, const float DeltaTime, const bool bImmediate)
+{
+    static constexpr int32 BuffGlowCustomDataIndex = 10;
+    static constexpr float FadeInRate = 2.2f;   // 约 0.45s 平滑淡入
+    static constexpr float FadeOutRate = 1.55f; // 约 0.65s 平滑淡出
+
+    const uint8 DesiredTier = (!IsHidden() && MonsterMesh) ? GlowTier : 0;
+    if (!MonsterMesh)
+    {
+        ActiveBuffGlowTier = 0;
+        BuffGlowAlpha = 0.0f;
+        AppliedBuffGlowAlpha = -1.0f;
+        return;
+    }
+
+    if (DesiredTier == 0)
+    {
+        if (ActiveBuffGlowTier == 0 && BuffGlowAlpha <= 0.0f)
+        {
+            return;
+        }
+        if (bImmediate || IsHidden() || DeltaTime <= 0.0f)
+        {
+            BuffGlowAlpha = 0.0f;
+        }
+        else
+        {
+            BuffGlowAlpha = FMath::Max(0.0f, BuffGlowAlpha - DeltaTime * FadeOutRate);
+        }
+        if (BuffGlowAlpha <= 0.0f)
+        {
+            if (ActiveBuffGlowTier != 0)
+            {
+                MonsterMesh->SetOverlayMaterial(nullptr);
+                ActiveBuffGlowTier = 0;
+            }
+            if (AppliedBuffGlowAlpha != 0.0f)
+            {
+                MonsterMesh->SetCustomPrimitiveDataFloat(BuffGlowCustomDataIndex, 0.0f);
+                AppliedBuffGlowAlpha = 0.0f;
+            }
+            return;
+        }
+        const float SmoothedAlpha = FMath::SmoothStep(0.0f, 1.0f, BuffGlowAlpha);
+        if (!FMath::IsNearlyEqual(SmoothedAlpha, AppliedBuffGlowAlpha, 0.002f))
+        {
+            MonsterMesh->SetCustomPrimitiveDataFloat(BuffGlowCustomDataIndex, SmoothedAlpha);
+            AppliedBuffGlowAlpha = SmoothedAlpha;
+        }
+        return;
+    }
+
+    if (bImmediate && ActiveBuffGlowTier != DesiredTier)
+    {
+        BuffGlowAlpha = 0.0f;
+    }
+
+    if (ActiveBuffGlowTier != DesiredTier)
+    {
+        static TWeakObjectPtr<UMaterialInterface> CachedAllyGlow;
+        static TWeakObjectPtr<UMaterialInterface> CachedSelfGlow;
+        auto ResolveGlowMaterial = [](TWeakObjectPtr<UMaterialInterface>& Cache, const TCHAR* AssetPath) -> UMaterialInterface*
+        {
+            UMaterialInterface* Mat = Cache.Get();
+            if (!Mat)
+            {
+                Mat = LoadObject<UMaterialInterface>(nullptr, AssetPath);
+                Cache = Mat;
+            }
+            return Mat;
+        };
+        UMaterialInterface* OverlayMat = DesiredTier >= 2
+            ? ResolveGlowMaterial(CachedSelfGlow,
+                TEXT("/Game/_Project/Mass/Monster/SpecialInfected/Shared/Aura/MI_TankBuffGlow_Self.MI_TankBuffGlow_Self"))
+            : ResolveGlowMaterial(CachedAllyGlow,
+                TEXT("/Game/_Project/Mass/Monster/SpecialInfected/Shared/Aura/MI_TankBuffGlow_Ally.MI_TankBuffGlow_Ally"));
+        MonsterMesh->SetOverlayMaterial(OverlayMat);
+        ActiveBuffGlowTier = DesiredTier;
+    }
+
+    BuffGlowAlpha = (DeltaTime > 0.0f)
+        ? FMath::Min(1.0f, BuffGlowAlpha + DeltaTime * FadeInRate)
+        : 1.0f;
+    const float SmoothedAlpha = FMath::SmoothStep(0.0f, 1.0f, BuffGlowAlpha);
+    if (!FMath::IsNearlyEqual(SmoothedAlpha, AppliedBuffGlowAlpha, 0.002f))
+    {
+        MonsterMesh->SetCustomPrimitiveDataFloat(BuffGlowCustomDataIndex, SmoothedAlpha);
+        AppliedBuffGlowAlpha = SmoothedAlpha;
     }
 }

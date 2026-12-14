@@ -4,7 +4,7 @@
 
 class ABBBSMGEquipment;
 
-/** 配置并调度冲锋枪固定更新阶段 */
+/** 每轮先解析输入并处理动作 动画和网络读取本轮的结果 */
 class FBBBSMGUpdatePipeline final : public FBBBEquipmentUpdatePipeline
 {
 private:

@@ -28,6 +28,7 @@ void FBBBCharacterEnvironmentProcessor::Update(FBBBCharacterLifeUpdateContext &C
         return;
     }
     const double Now = World.WorldTimeSeconds;
+    // 环境接触按间隔采样 采样间的多帧不需要重复查一遍世界
     if (Now >= Environment.NextContactAt)
     {
         Environment.NextContactAt = Now + .1;

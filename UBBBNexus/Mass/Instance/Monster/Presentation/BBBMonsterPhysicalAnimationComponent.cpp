@@ -7,7 +7,7 @@ void UBBBMonsterPhysicalAnimationComponent::TickComponent(float DeltaTime, ELeve
 {
     if (USkeletalMeshComponent* SkeletalMesh = GetSkeletalMesh(); IsValid(SkeletalMesh))
     {
-        // 骨骼物理混合也需要场景锁 禁止持有场景写锁时等待该任务
+        // 骨骼混合任务也要用到场景锁 在物理动画拿写锁之前先等它做完
         SkeletalMesh->GetBoneSpaceTransformsView();
     }
 

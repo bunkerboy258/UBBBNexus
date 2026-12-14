@@ -47,15 +47,16 @@ enum class EBBBCharacterMontageSlot : uint8
     AdditiveHitReact
 };
 
+/** 每个角色自己保存运行数据 外部操作从 SubmitInput 进来 每帧由 UpdatePipeline 安排处理顺序 */
 UCLASS()
 class ABBB_EVAC_API ABBBCharacter : public ACharacter
 {
     GENERATED_BODY()
 
-    /** 允许初始化器装配私有运行时对象 */
+    /** 角色准备好时由初始化器把各系统和这名角色的运行数据连起来 */
     friend class FBBBCharacterInitializer;
     friend class FBBBCharacterShutdown;
-    /** 允许主管线调度角色持有的子管线 */
+    /** 每帧由主管线按顺序调用角色自己的系统 */
     friend class FBBBCharacterUpdatePipeline;
 
     friend class ABBBPlayerCameraSystem;
@@ -223,9 +224,9 @@ public:
     }
 
     /**
-     * 提交离散快照包到本帧输入队列
+     * 把输入存到当前角色对应的槽位 由 ParseSystem 在下一次解析时读取
      * @param Packet	输入包
-     * @return 无 仅贡献输入
+     * @return 无 提交时不执行动作
      */
     template<typename TPacket>
     void SubmitInput(TPacket &&Packet)

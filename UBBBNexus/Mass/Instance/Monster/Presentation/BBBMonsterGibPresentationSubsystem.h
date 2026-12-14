@@ -34,7 +34,7 @@ public:
         TConstArrayView<FTransform> ComponentPose, const FReferenceSkeleton& PartSkeleton,
         TArray<FTransform>& LocalPose);
 
-    /** @param WorldType\t实际世界类型 @return 正式世界和隔离的编辑预览均使用同一残肢池 */
+    /** @param WorldType	实际世界类型 @return 正式世界和隔离的编辑预览均使用同一残肢池 */
     virtual bool DoesSupportWorldType(EWorldType::Type WorldType) const override
     {
         return WorldType == EWorldType::EditorPreview || Super::DoesSupportWorldType(WorldType);
@@ -42,13 +42,13 @@ public:
 
     /**
      * @param Source	当前僵尸骨架 仅在生成时读取姿势
-     * @param Part	封闭静态部件与刚体形状
+     * @param Part		封闭静态部件与刚体形状
      * @param PosePart	对应外观的精简蒙皮部件
-     * @param Bone	断开骨骼
+     * @param Bone		断开骨骼
      * @param Direction	当前有效受击方向
      * @param Velocity	断开时的 Mass 移动速度
-     * @param Seed	本次断开表现的稳定种子
-     * @param Sounds	当前外观落地声配置 槽位释放后不保留
+     * @param Seed		本次断开表现的稳定种子
+     * @param Settings	本次使用的外观和表现配置
      * @return 是否分配到表现预算
      */
     bool Emit(USkeletalMeshComponent& Source, UStaticMesh& Part, USkeletalMesh& PosePart, FName Bone,

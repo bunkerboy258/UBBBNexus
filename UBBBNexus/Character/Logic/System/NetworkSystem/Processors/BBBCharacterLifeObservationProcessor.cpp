@@ -26,6 +26,7 @@ void FBBBCharacterLifeObservationProcessor::Update(FBBBCharacterNetworkUpdateCon
     // 纯护甲缓慢自然回复期间按 0.15s 或 6 点变化节流 避免每帧触发可靠 RPC
     const bool bArmorThrottleReady = (Now - Observation.LastSentTimeSeconds) >= 0.15
         || FMath::Abs(Life.Armor - Observation.LastSentArmor) >= 6.0f;
+    // 生命阶段等变化立即发出 只有护甲缓慢回复时才需要等待
     if (!bImmediateEvent && !bArmorThrottleReady)
     {
         return;

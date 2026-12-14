@@ -22,6 +22,7 @@ void FBBBCharacterPickupProcessor::Update(FBBBCharacterPickupUpdateContext &Cont
         }
     }
     const double Now = Context.Data.External.ReadWorldState().WorldTimeSeconds;
+    // 上一次提交的入包请求到这里才能查结果 按掉落物和操作编号配对
     const auto &Results = Context.Data.Item.ReadCharacterItemOperationState().AcquisitionResults;
     bool bAcquiredDrop = false;
     for (auto &Entry : State.Records)
@@ -56,6 +57,7 @@ void FBBBCharacterPickupProcessor::Update(FBBBCharacterPickupUpdateContext &Cont
             continue;
         }
         auto *Existing = State.Records.Find(Grant.Drop);
+        // 同一笔交付重发时沿用已有记录 避免背包里多出一件
         if (Existing && Existing->Receipt.Grant.DropId == Grant.DropId
             && Grant.Operation <= Existing->Receipt.Grant.Operation)
         {
@@ -79,6 +81,7 @@ void FBBBCharacterPickupProcessor::Update(FBBBCharacterPickupUpdateContext &Cont
         Packet.ItemIds.Add(Grant.ItemId);
         Packet.Quantities.Add(Grant.Quantity);
         Packet.Keys.Add(FBBBCharacterItemAcquisitionKey{Grant.DropId, Grant.Operation});
+        // 这一帧的 ParseSystem 已经过了 等下一次解析后再由 ItemSystem 处理
         Context.Character.SubmitInput(MoveTemp(Packet));
     }
     State.PendingGrants.Reset();

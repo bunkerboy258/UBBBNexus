@@ -4,7 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "BBBCharacterRescueInboxState.generated.h"
 
-/** 角色救援领域的独立状态 */
+/** 经玩家连接收到的救援消息 每条都带有目标角色 */
 USTRUCT()
 struct FBBBCharacterRescueInboxState final
 {

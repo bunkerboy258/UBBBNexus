@@ -10,6 +10,7 @@ void FBBBEquipmentUpdatePipeline::ConfigureTick(ABBBEquipment &Equipment)
     Equipment.PrimaryActorTick.TickGroup = TG_PostUpdateWork;
     Equipment.PrimaryActorTick.EndTickGroup = TG_PostUpdateWork;
 
+    // 装备上的挂点会跟着动画移动 网格更新完再让装备读取
     if (USkeletalMeshComponent *Mesh = Equipment.GetEquipmentSkeletalMesh())
     {
         Equipment.PrimaryActorTick.AddPrerequisite(Mesh, Mesh->PrimaryComponentTick);
@@ -23,7 +24,7 @@ void FBBBEquipmentUpdatePipeline::Update(ABBBEquipment &Equipment) const
         return;
     }
 
-    // 真正卸下后才关闭装备 隐藏网格不改变持有关系
+    // 动画可以临时把模型藏起来 只要角色还拿着这件装备 就继续保留运行状态
     if (!Equipment.IsEquipped())
     {
         Equipment.ShutdownRuntimeData();

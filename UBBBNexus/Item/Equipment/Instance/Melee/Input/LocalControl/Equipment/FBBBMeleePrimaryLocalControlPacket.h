@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ActionSystem/DomainData/States/BBBMeleeActionInputState.h"
 
-/** 近战Attack输入效果 */
+/** 记录主动作请求 具体能否执行留给动作处理器判断 */
 struct FBBBMeleePrimaryLocalControlPacket final : public FBBBEquipmentPrimaryLocalControlPacket<FBBBMeleePrimaryLocalControlPacket>
 {
     /** @return 输入数据有效 */

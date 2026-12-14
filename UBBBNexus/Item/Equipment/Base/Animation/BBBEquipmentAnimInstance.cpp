@@ -4,6 +4,7 @@
 
 bool UBBBEquipmentAnimInstance::PlayEquipmentMontage(UAnimMontage &Montage)
 {
+    // 开始播放蒙太奇要操作动画实例 只在游戏线程调用
     if (!ensureMsgf(IsInGameThread(), TEXT("装备蒙太奇只能在游戏线程开始播放")))
     {
         return false;

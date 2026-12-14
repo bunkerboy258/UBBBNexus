@@ -11,7 +11,7 @@ UBBBProjectileParseProcessor::UBBBProjectileParseProcessor()
 {
     bAutoRegisterWithProcessingPhases = true;
     bRequiresGameThreadExecution = true;
-    // 帧末解析武器在动画写回后提交的输入 避免出生事实滞后一帧
+    // 在 FrameEnd 读取已经提交的出生包 世界帧尾才入槽的包要等下一次解析
     ProcessingPhase = EMassProcessingPhase::FrameEnd;
     ExecutionFlags = static_cast<uint8>(EProcessorExecutionFlags::AllNetModes);
     ExecutionOrder.ExecuteInGroup = BBBMassProcessingGroups::Parse;
@@ -47,6 +47,7 @@ void UBBBProjectileParseProcessor::Execute(FMassEntityManager&, FMassExecutionCo
                 continue;
             }
 
+            // 先把这次请求标记成已读 即使参数无效也不在下轮重复尝试
             Slot.bActive = false;
             if (!ensureMsgf(Slot.Packet.IsValid(), TEXT("Mass 子弹出生输入无效")))
             {

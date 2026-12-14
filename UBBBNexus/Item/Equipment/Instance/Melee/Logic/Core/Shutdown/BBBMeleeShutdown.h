@@ -2,10 +2,10 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Logic/Core/Shutdown/BBBEquipmentShutdown.h"
 class ABBBMeleeEquipment;
-/** 近战Shutdown固定入口 */
+/** 卸下时停止动作和动画 再清理尚未解析的输入 */
 class FBBBMeleeShutdown final : public FBBBEquipmentShutdown
 {
 private:
-    /** @param Equipment 当前装备 @return 初始化返回有效性 其它入口无返回值 */
+    /** @param Equipment	正在卸下的装备 @return 无 */
     virtual void ShutdownInstance(ABBBEquipment &Equipment) const override;
 };

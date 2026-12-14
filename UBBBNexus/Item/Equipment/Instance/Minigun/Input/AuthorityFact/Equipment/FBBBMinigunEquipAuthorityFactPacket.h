@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Logic/System/ActionSystem/DomainData/States/BBBMinigunActionInputState.h"
 
-/** 转管机枪Equip输入效果 */
+/** 让镜像准备本次装备的动画表现 */
 struct FBBBMinigunEquipAuthorityFactPacket final : public FBBBEquipmentEquipAuthorityFactPacket<FBBBMinigunEquipAuthorityFactPacket>
 {
     /** @return 输入数据有效 */

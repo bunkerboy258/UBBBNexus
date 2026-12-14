@@ -3,7 +3,7 @@
 #include "BBBCharacterItemBarState.generated.h"
 class AActor;
 
-/** 两类快捷选择及唯一目标主手结果 */
+/** 快捷格指向背包已有的位置 分别记住要装备和要使用的物品 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterItemBarState final
 {

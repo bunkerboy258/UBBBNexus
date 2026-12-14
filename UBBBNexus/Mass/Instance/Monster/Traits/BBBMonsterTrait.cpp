@@ -17,6 +17,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterBehavior.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Tags/BBBMonsterTag.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Health/BBBMonsterHealthFragment.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterAuraFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterBehaviorFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterMovementFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterNavigationFragment.h"
@@ -54,20 +55,24 @@ void UBBBMonsterTrait::BuildTemplate(FMassEntityTemplateBuildContext& BuildConte
         return;
     }
 
+    // 普通和特殊小怪共用小怪标记 只有配置了特殊行为才额外分配对应的 Fragment
     BuildContext.AddTag<FBBBMonsterTag>();
     if (Settings->Special && Settings->Special->Kind != EBBBMonsterSpecialKind::None)
     {
         BuildContext.AddFragment<FBBBMonsterSpecialFragment>();
     }
+    // 新实体先带着这个标记 个体属性填好后由 InitializationProcessor 移除
     BuildContext.AddTag<FBBBMonsterInitializationPendingTag>();
     BuildContext.AddFragment<FBBBMonsterVariationFragment>();
     BuildContext.AddFragment<FBBBMonsterSpawnOwnershipFragment>();
     BuildContext.AddTag<FMassCustomMovementTag>();
+    // 位置和速度各是一列 处理器可以只取自己要读写的那几列
     BuildContext.AddFragment<FTransformFragment>();
     BuildContext.AddFragment<FMassVelocityFragment>();
     BuildContext.AddFragment<FBBBMonsterGroundFragment>();
     BuildContext.AddFragment<FBBBMonsterTraversalFragment>();
     BuildContext.AddFragment<FBBBMonsterMobilityFragment>();
+    BuildContext.AddFragment<FBBBMonsterAuraFragment>();
     BuildContext.AddFragment<FMassActorFragment>();
     BuildContext.AddFragment<FBBBMonsterHealthInputFragment>();
     BuildContext.AddFragment<FBBBMonsterNetworkInputFragment>();
@@ -88,6 +93,7 @@ void UBBBMonsterTrait::BuildTemplate(FMassEntityTemplateBuildContext& BuildConte
     BuildContext.AddFragment<FBBBMonsterPresentationSmoothingFragment>();
     BuildContext.AddFragment<FBBBMonsterGoreFragment>();
 
+    // 同类小怪引用同一份配置 当前生命和速度则由各自的 Fragment 保存
     auto& Network = BuildContext.AddFragment_GetRef<FBBBMonsterNetworkFragment>();
     Network.Definition = Definition;
     auto& Health = BuildContext.AddFragment_GetRef<FBBBMonsterHealthFragment>();

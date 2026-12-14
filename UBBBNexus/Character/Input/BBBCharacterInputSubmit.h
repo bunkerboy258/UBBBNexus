@@ -4,6 +4,11 @@
 #include <type_traits>
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/States/BBBCharacterInputState.h"
 
+// 本文件是整个角色输入系统的 **输入包分发器 + 同帧输入合并器**
+// 负责解决: 1. 外部提交了一个输入包，应该放到角色黑板的哪个槽位？
+// 2. 在 ParseSystem 解析之前，如果收到了多个相同类型的输入包，应该怎么合并？
+
+
 /** 角色输入包到固定槽位的编译期映射 */
 template<typename TPacket>
 struct TBBBCharacterInputSlotSelector;
@@ -108,21 +113,24 @@ BBB_CHARACTER_INPUT_SLOT(FBBBCharacterRagdollRemoteMessagePacket, RemoteRagdoll)
 BBB_CHARACTER_INPUT_SLOT(FBBBCharacterRagdollAuthorityFactPacket, AuthorityRagdoll)
 #undef BBB_CHARACTER_INPUT_SLOT
 
-/** 角色固定输入槽位的唯一提交闸口 */
+/** 角色输入按包的类型选择槽位 同一轮可以收到多次输入 */
 namespace BBBCharacterInput
 {
     /**
      * 根据包类型把它放进对应固定槽位
-     * @param State 角色固定输入状态
-     * @param Packet 输入包
-     * @return 是否接受输入
+     * @param State		这名角色尚未解析的输入
+     * @param Packet	本次收到的输入
+     * @return 无 能否应用到角色上由解析时的状态决定
      */
     template<typename TPacket>
     void Submit(FBBBCharacterInputState &State, TPacket &&Packet)
     {
 
         using FPacket = typename TDecay<TPacket>::Type;
+        // 每种包对应哪个槽位在上面已经指定 这里根据传入的类型直接取
         TBBBCharacterInputSlot<FPacket> &Slot = TBBBCharacterInputSlotSelector<FPacket>::Get(State);
+        // 一个槽不代表只能放一条记录
+        // 两件物品先后送到同一个角色时 要保留两次交付 等拾取系统逐笔核对
         if constexpr (std::is_same_v<FPacket, FBBBCharacterPickupGrantLocalControlPacket>)
         {
             Slot.Data.Grants.Append(Packet.Grants);
@@ -155,6 +163,7 @@ namespace BBBCharacterInput
         }
         if constexpr (std::is_same_v<FPacket, FBBBCharacterInteractionPrimaryLocalControlPacket>)
         {
+            // 按键可能在两次更新之间按了好几次 记次数才能和一直按住区分开
             if (!Slot.bActive)
             {
                 Slot.Data.PressCount = 0;
@@ -438,6 +447,7 @@ namespace BBBCharacterInput
                       !std::is_same_v<FPacket, FBBBCharacterAppearanceRemoteMessagePacket> &&
                       !std::is_same_v<FPacket, FBBBCharacterAppearanceAuthorityFactPacket>)
         {
+            // 其余输入只需要最近一次的值 例如这一帧最后收到的移动方向
             Slot.Data = Forward<TPacket>(Packet);
         }
         Slot.bActive = true;

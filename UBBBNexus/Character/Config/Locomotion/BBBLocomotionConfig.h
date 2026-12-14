@@ -31,7 +31,7 @@ struct FBBBCharacterLocomotionConfig
     /** 将移动方向绝对角映射为前进 侧移 后退插值区间的官方曲线 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (DisplayName = "侧移速度映射曲线"))
     TSoftObjectPtr<UCurveFloat> StrafeSpeedMapCurve = TSoftObjectPtr<UCurveFloat>(
-        FSoftObjectPath(TEXT("/Game/_ThirdParty/Environment/ElectricDreams/Blueprints/Data/Curve_StrafeSpeedMap.Curve_StrafeSpeedMap")));
+        FSoftObjectPath(TEXT("/Game/_Project/Characters/BBBC_UA/Config/Curve_StrafeSpeedMap.Curve_StrafeSpeedMap")));
 
     /** 摇杆输入进入跑步档位的强度阈值 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (ClampMin = "0.0", ClampMax = "1.0", DisplayName = "模拟输入奔跑阈值"))

@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/Definitions/BBBCharacterReadabilityPrimitive.h"
 #include "BBBCharacterReadabilityState.generated.h"
 
-/** 只在本机存在的角色可读性机械状态 */
+/** 记录本机为角色轮廓改过哪些组件和它们原来的设置 */
 USTRUCT()
 struct FBBBCharacterReadabilityState
 {

@@ -20,6 +20,7 @@ void FBBBCharacterPhysicalPresentationSystem::Update() const
         return;
     }
     FBBBCharacterPhysicalPresentationUpdateContext Context{*Character, *Data, *Mesh, *Reaction, *PhysicalAnimation};
+    // 先收集击倒和下落的影响 再检查身体周围有没有位置起身
     KnockdownProcessor.Update(Context);
     FallProcessor.Update(Context);
     CandidateProcessor.Update(Context);

@@ -2,10 +2,10 @@
 
 class ABBBShotgunEquipment;
 
-/** 霰弹枪网络身份的固定发送调度 */
+/** 根据持有者的控制权和房主身份决定是否需要发送结果 */
 class FBBBShotgunNetworkSystem final
 {
 public:
-    /** @param Context	本帧结果 @param bAuthority	主管线确认的主机身份 @return 无 */
+    /** @param Equipment	检查发送条件的装备 @return 无 */
     static void Update(ABBBShotgunEquipment &Equipment);
 };

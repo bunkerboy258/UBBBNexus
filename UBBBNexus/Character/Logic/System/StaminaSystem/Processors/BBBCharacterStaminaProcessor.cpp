@@ -41,6 +41,7 @@ void FBBBCharacterStaminaProcessor::Update(FBBBCharacterStaminaUpdateContext &Co
     const auto &Use = Context.Data.Interaction.ReadInteractionUseState();
 
     float Drain = 0.0f;
+    // 滑铲和冲刺按持续时间算消耗 动作则按次数算
     if (Locomotion.bSlide)
     {
         Drain += FMath::Max(Config.SlideDrainPerSecond, 0.0f) * DeltaSeconds;
@@ -59,6 +60,7 @@ void FBBBCharacterStaminaProcessor::Update(FBBBCharacterStaminaUpdateContext &Co
     if (const ABBBMeleeEquipment *Melee = Cast<ABBBMeleeEquipment>(Context.Character.GetHeldEquipment()))
     {
         const int32 AttackSequence = Melee->GetAttackSequence();
+        // 刚拿到装备时先记住当前编号 不能把之前的动作算成这帧的消耗
         if (State.LastEquippedAttackSequence < 0)
         {
             State.LastEquippedAttackSequence = AttackSequence;

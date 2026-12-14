@@ -22,6 +22,7 @@ void FBBBCharacterUseFinishProcessor::Update(FBBBCharacterInteractionUpdateConte
         ++Use.Fact.Revision;
         Use.Runtime.Reset();
     }
+    // 结束通知和使用对象成对保存 本轮处理完一起清空
     Inputs.FinishRecipients.Reset();
     Inputs.FinishGenerations.Reset();
     Inputs.FinishTokens.Reset();

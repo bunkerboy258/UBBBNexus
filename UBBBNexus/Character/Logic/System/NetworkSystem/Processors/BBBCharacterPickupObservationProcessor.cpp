@@ -46,6 +46,7 @@ void FBBBCharacterPickupObservationProcessor::Update(FBBBCharacterNetworkUpdateC
         return;
     }
     Inbox.SentSerial = Pickup.DeliverySerial;
+    // 领取请求和入包回执是两个步骤 发出请求时还不知道背包能不能放下
     for (const auto &Value : Pickup.Requests)
     {
         if (Context.NetworkIdentityState.bHasAuthority)

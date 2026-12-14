@@ -90,6 +90,7 @@ void UBBBMonsterBurningPresentationSubsystem::Prepare()
 void UBBBMonsterBurningPresentationSubsystem::QueueBurningBody(const USkeletalMeshComponent& BodyMesh,
     const FVector& Velocity, const uint32 VariationSeed, const float ViewerDistSq)
 {
+    // 先按观察距离筛选 只把需要显示的身体放进本轮队列
     if (ViewerDistSq > FMath::Square(3600.0f))
     {
         return;

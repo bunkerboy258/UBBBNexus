@@ -31,6 +31,7 @@ void FBBBPistolAnimationProcessor::Update(FBBBPistolAnimationUpdateContext &Cont
     }
 
     // 第一次镜像快照只建立当前状态 不补播进入视野以前的射击
+    // 同一动作可能持续很多帧 只有序号变化才触发一次新的动画表现
     if (State.FireSequence != Action.FireSequence && (State.bInitialized || Context.bCausal))
     {
         FBBBPistolPresentationProcessor::PlayFire(Context);

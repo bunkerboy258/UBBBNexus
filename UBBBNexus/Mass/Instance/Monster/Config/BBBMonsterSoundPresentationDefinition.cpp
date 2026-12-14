@@ -24,6 +24,7 @@ bool UBBBMonsterSoundPresentationDefinition::IsValid() const
     }
 
     TSet<FName> Names;
+    // 这些声音由动作逐次触发 单个片段要能自己播完
     for (const auto* Pool : {&Footsteps, &CrawlFriction, &Landings, &FleshImpacts, &HeadImpacts, &Severings})
     {
         if (Pool->IsEmpty())

@@ -27,6 +27,7 @@ void UBBBEquipmentNetworkComponent::StoreMessage(
     {
         return Value.Generation == Message.Generation && Value.Kind == Message.Kind;
     });
+    // 同一轮持有的同一种消息只保留较新的版本 不用把中间每次变化都存下来
     if (Existing)
     {
         if (Message.Revision > Existing->Revision) *Existing = MoveTemp(Message);
@@ -60,6 +61,7 @@ bool UBBBEquipmentNetworkComponent::PublishMessage(const uint8 Kind, TArray<uint
         return false;
     }
 
+    // 换了装备要重新记发送进度 即使两件物品的型号相同也不能沿用
     if (Carrier->PublishedGeneration != Generation)
     {
         Carrier->PublishedGeneration = Generation;
@@ -109,6 +111,7 @@ void UBBBEquipmentNetworkComponent::DeliverPending()
 {
     auto *Character = Cast<ABBBCharacter>(GetOwner());
     ABBBEquipment *Equipment = Character ? Character->GetHeldEquipment() : nullptr;
+    // 消息和装备的挂接不一定同时到 角色还没拿到对应实例时留待下次投递
     if (!Character || !Character->IsNetworkMirror()
         || !IsValid(Equipment) || !Equipment->IsInitialized())
     {
@@ -139,6 +142,7 @@ void UBBBEquipmentNetworkComponent::DeliverPending()
 
     for (const auto &Message : Pending)
     {
+        // 先核对装备和持有轮次 再按消息类型检查是否已经读过这一版
         if (Message.Generation != Generation
             || Message.EquipmentId != Equipment->GetEquipmentId()
             || Message.Revision <= DeliveredRevisions.FindRef(Message.Kind))
@@ -158,6 +162,7 @@ void UBBBEquipmentNetworkComponent::DeliverPending()
         }
         else bDelivered = Protocol->ReceiveMessage(Message.Kind, Message.Data, Message.Revision, bRemoteMessage);
         if (!bDelivered) continue;
+        // 具体装备接收成功以后才更新记录
         DeliveredRevisions.Add(Message.Kind, Message.Revision);
     }
 }

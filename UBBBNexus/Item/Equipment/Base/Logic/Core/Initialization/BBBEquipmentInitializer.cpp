@@ -36,6 +36,7 @@ bool FBBBEquipmentInitializer::Initialize(ABBBEquipment &Equipment) const
         Equipment.EquipmentAnimationInstance->MinTargetDistance = MinTargetDistance;
     }
 
+    // 公共网格和配置已经检查过 再由具体装备建立自己的运行状态
     if (!InitializeInstance(Equipment))
     {
         return false;

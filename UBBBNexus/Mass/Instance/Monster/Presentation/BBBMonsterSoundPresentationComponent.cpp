@@ -58,12 +58,14 @@ void UBBBMonsterSoundPresentationComponent::RequestVoice(const TArray<TObjectPtr
         : Event == TEXT("Hit") ? 4.0f
         : Event == TEXT("Attack") ? 3.0f
         : Event == TEXT("Alert") ? 2.0f : 1.0f;
+    // 同一个身体已经在播放优先级更高或相同的声音时 不用这次请求打断它
     if (IsPlaying() && Priority >= RequestedPriority)
     {
         return;
     }
 
     int32 Index = Random.RandRange(0, Pool.Num() - 1);
+    // 有多条声音可选时尽量避开刚播放过的那条
     if (Pool.Num() > 1 && Pool[Index] == PreviousSound)
     {
         Index = (Index + 1) % Pool.Num();
@@ -187,6 +189,11 @@ void UBBBMonsterSoundPresentationComponent::ApplyFacts(const FGuid& Instance, UB
         ObservedHitSerial = Hit.Serial;
         bObservedCrawling = bCrawling;
         bDeathConsumed = State == EBBBMonsterBehavior::Dead;
+        if (bDeathConsumed && ActionProgress >= 0.0f && ActionProgress < 1.0f
+            && Hit.Serial != 0 && Hit.Age >= 0.0f && Hit.Age <= Settings->HitMaxAge)
+        {
+            RequestVoice(Settings->Voices[VoiceIndex].Death, TEXT("Death"), true);
+        }
         const float InitialDelayMax = bCrawling ? Settings->CrawlIntervalMax
             : State == EBBBMonsterBehavior::Chase ? Settings->ChaseIntervalMax : Settings->IdleIntervalMax;
         NextAmbientAt = Now + Random.FRandRange(FMath::Min(0.5f, InitialDelayMax), InitialDelayMax);
@@ -233,7 +240,7 @@ void UBBBMonsterSoundPresentationComponent::ApplyFacts(const FGuid& Instance, UB
         return;
     }
 
-    if (bNewAction && State == EBBBMonsterBehavior::Attack && ActionProgress >= 0.0f && ActionProgress <= 0.4f)
+    if (bNewAction && State == EBBBMonsterBehavior::Attack && ActionProgress >= 0.0f && ActionProgress <= 0.70f)
     {
         NextAmbientAt = Now + Settings->ChaseIntervalMin;
         RequestVoice(Voice.Attack, TEXT("Attack"), true);

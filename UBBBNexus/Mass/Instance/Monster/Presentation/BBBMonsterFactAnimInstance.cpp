@@ -44,6 +44,7 @@ void UBBBMonsterFactAnimInstance::NativeUpdateAnimation(const float DeltaSeconds
     Super::NativeUpdateAnimation(DeltaSeconds);
 
     const UBBBMonsterPresentationComponent* const Source = Presentation.Get();
+    // 模型可能刚刚分配给这只小怪 先等它收到第一份动画数据
     if (!Source || !Source->bHasAppliedAnimation)
     {
         return;
@@ -58,7 +59,9 @@ void UBBBMonsterFactAnimInstance::NativeUpdateAnimation(const float DeltaSeconds
     const float SpecialElapsed = FMath::Max(0.0f, GetWorld()->GetTimeSeconds() - SpecialFact.StartedAt);
     const bool bChasing = Source->BBBMonsterBehavior == EBBBMonsterBehavior::Chase;
     const bool bEnteringFrenzy = SpecialFact.Phase == 6 && SpecialElapsed < SpecialAnimationFact.FrenzyEntrySeconds;
-    const bool bSpecialLocomotion = bChasing && ((SpecialFact.Phase == 5 && Source->MovementSpeed > 3.0f) || bEnteringFrenzy);
+    // 潜行时按实际速度选动作 速度上来后继续使用普通跑步动画
+    const bool bSlowStalk = SpecialFact.Phase == 5 && Source->MovementSpeed > 3.0f && Source->MovementSpeed <= 260.0f;
+    const bool bSpecialLocomotion = bChasing && (bSlowStalk || bEnteringFrenzy);
     const bool bCanPlaySpecial = Source->BBBMonsterBehavior != EBBBMonsterBehavior::Dead && !Source->bCrawling
         && !Source->bStaggering && Source->TraversalFact.Kind == 0;
     const int32 PreviousSpecialPhase = SpecialPhaseFact;
@@ -147,7 +150,16 @@ void UBBBMonsterFactAnimInstance::NativeUpdateAnimation(const float DeltaSeconds
     ActionProgressFact = Source->ActionProgress;
     ActionIdFact = Source->LastActionId;
     StateEnteredTimeFact = Source->StateEnteredTime;
-    ActionElapsedFact = FMath::Max(0.0f, GetWorld()->GetTimeSeconds() - StateEnteredTimeFact);
+    float Elapsed = FMath::Max(0.0f, GetWorld()->GetTimeSeconds() - StateEnteredTimeFact);
+    if (BehaviorFact == EBBBMonsterBehavior::Dead && ActionProgressFact > 0.0f)
+    {
+        // 死亡进度已由 Mass 权威计算；当客户端时钟偏差或非模拟尸体末帧冻结时，用进度兜底驱动显式时间，防止停留在第 0 帧站姿
+        const float DeathDuration = TraversalConfig
+            ? FMath::Max(TraversalConfig->Animation.DeathAnimationDuration, 0.1f)
+            : 5.0f;
+        Elapsed = FMath::Max(Elapsed, ActionProgressFact * DeathDuration);
+    }
+    ActionElapsedFact = Elapsed;
     HitRegionFact = static_cast<int32>(Source->HitReaction.Region);
     HitAgeFact = Source->HitReaction.Age;
     HitDirectionFact = GetSkelMeshComponent()->GetComponentTransform().InverseTransformVectorNoScale(Source->HitReaction.Direction);

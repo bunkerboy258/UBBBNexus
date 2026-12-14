@@ -18,10 +18,12 @@ ABBBThrowable::ABBBThrowable()
     PhysicsBody = CreateDefaultSubobject<USphereComponent>(TEXT("PhysicsBody"));
     SetRootComponent(PhysicsBody);
     PhysicsBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    PhysicsBody->SetCanEverAffectNavigation(false);
     PhysicsBody->SetIsReplicated(true);
     Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
     Mesh->SetupAttachment(PhysicsBody);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetCanEverAffectNavigation(false);
     Trail = CreateDefaultSubobject<UNiagaraComponent>(TEXT("Trail"));
     Trail->SetupAttachment(PhysicsBody);
     Trail->SetAutoActivate(false);

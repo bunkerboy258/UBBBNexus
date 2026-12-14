@@ -16,6 +16,7 @@ void FBBBPlayerCameraImpulseProcessor::Update(ABBBPlayerCameraSystem &CameraSyst
     }
 
     const auto &CameraInput = CameraSystem.Character->RuntimeData.Parse.ReadCameraState();
+    // 一个冲量可以持续影响多帧 只有收到新版本时才把它加进来一次
     if (CameraInput.Revision != CameraSystem.LastCameraRevision)
     {
         CameraSystem.LastCameraRevision = CameraInput.Revision;

@@ -793,11 +793,11 @@ UBBBDivisionBackpackHud::UBBBDivisionBackpackHud(const FObjectInitializer &Objec
     SilhouetteMaterial = MaterialFinder.Object;
 
     static ConstructorHelpers::FObjectFinder<UFontFace> BoldFinder(
-        TEXT("/Game/_ThirdParty/Fonts/Akrobat/Akrobat_Bold.Akrobat_Bold"));
+        TEXT("/Game/_ThirdParty/Font/Akrobat/Akrobat_Bold.Akrobat_Bold"));
     BoldNumberFont = BoldFinder.Object;
 
     static ConstructorHelpers::FObjectFinder<UFontFace> LightFinder(
-        TEXT("/Game/_ThirdParty/Fonts/Akrobat/Akrobat_Regular.Akrobat_Regular"));
+        TEXT("/Game/_ThirdParty/Font/Akrobat/Akrobat_Regular.Akrobat_Regular"));
     LightNumberFont = LightFinder.Object;
 }
 

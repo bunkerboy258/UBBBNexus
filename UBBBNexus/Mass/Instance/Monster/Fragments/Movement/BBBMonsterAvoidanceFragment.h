@@ -16,9 +16,9 @@ struct ABBB_EVAC_API FBBBMonsterAvoidanceFragment final : public FMassFragment
     float NeighborSearchRadius = 400;
     /** 分离偏好强度 */
     float AvoidanceWeight = 2;
-    /** 动作规则给出的期望速度 */
+    /** 希望小怪往哪里走 还没有考虑周围同伴 */
     FVector DesiredVelocity = FVector::ZeroVector;
-    /** Detour 计算出的可行速度 */
+    /** 避让处理器给出的建议速度 实际位移由 LocomotionProcessor 结合地面情况计算 */
     FVector RecommendedVelocity = FVector::ZeroVector;
     /** 近距离重叠的有界分离速度 */
     FVector SeparationVelocity = FVector::ZeroVector;
@@ -28,4 +28,10 @@ struct ABBB_EVAC_API FBBBMonsterAvoidanceFragment final : public FMassFragment
     int32 VelocitySamples = 0;
     /** 邻居导致推荐速度显著降低 */
     bool bCrowdConstrained = false;
+    /** 当前缓存的推荐速度是否可用于分帧复用 */
+    bool bHasCachedVelocity = false;
+    /** 围攻区侧翼切向绕行的滞回截止时刻 防止逐帧开关引起左右抖动 */
+    float FlankUntilTime = -1.0f;
+    /** 当前侧翼绕行符号 (+1 或 -1) */
+    float FlankSign = 1.0f;
 };

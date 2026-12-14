@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Logic/System/ActionSystem/DomainData/States/BBBMinigunActionInputState.h"
 
-/** 转管机枪装入弹匣输入 */
+/** 动画到达装入帧 先记下通知 等动作处理器统一更新 */
 struct FBBBMinigunLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoLocalControlPacket<FBBBMinigunLoadAmmoLocalControlPacket>
 {
     /** @return 输入数据是否有效 */

@@ -5,7 +5,7 @@
 
 #include "BBBProjectileMotionFragment.generated.h"
 
-/** 子弹运动数据 */
+/** 上一步的位置和上次检测的位置要分开记 远处的表现可能隔几帧才做一次检测 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBProjectileMotionFragment final : public FMassFragment
 {

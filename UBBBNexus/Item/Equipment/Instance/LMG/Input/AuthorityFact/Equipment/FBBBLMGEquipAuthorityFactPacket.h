@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/LMG/Logic/System/ActionSystem/DomainData/States/BBBLMGActionInputState.h"
 
-/** 轻机枪Equip输入效果 */
+/** 让镜像准备本次装备的动画表现 */
 struct FBBBLMGEquipAuthorityFactPacket final : public FBBBEquipmentEquipAuthorityFactPacket<FBBBLMGEquipAuthorityFactPacket>
 {
     /** @return 输入数据有效 */

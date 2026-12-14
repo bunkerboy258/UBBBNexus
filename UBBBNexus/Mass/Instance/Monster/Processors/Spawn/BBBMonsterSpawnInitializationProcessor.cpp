@@ -67,6 +67,7 @@ void UBBBMonsterSpawnInitializationProcessor::Execute(FMassEntityManager&, FMass
 {
     const auto& Data = Context.GetAuxData().Get<FBBBMonsterSpawnData>();
     UWorld* World = Context.GetWorld();
+    // 一批出生数据可能分到几个 Chunk Index 每块重新开始 Offset 要接着上一块
     int32 Offset = 0;
     SpawnQuery.ForEachEntityChunk(Context, [World, &Data, &Offset](FMassExecutionContext& Chunk)
     {
@@ -104,13 +105,19 @@ void UBBBMonsterSpawnInitializationProcessor::Execute(FMassEntityManager&, FMass
             Owners[Index].Generation = Data.Generation;
             Owners[Index].Source = Data.Source;
             Owners[Index].EventId = Data.EventId;
-            if (Data.InitialTargetPlayerId >= 0)
+            Owners[Index].StreamedPlacementId = Data.StreamedPlacementId;
+            const bool bOrdinaryPopulation = Data.Source == EBBBMonsterSpawnSource::Population
+                && Rules[Index].Definition.IsValid() && !Rules[Index].Definition->Special;
+            if (bOrdinaryPopulation)
             {
-                Perception[Index].InitialTargetPlayerId = Data.InitialTargetPlayerId;
+                Perception[Index].SightRange = FMath::Min(Perception[Index].SightRange, 2100.0f);
+                Perception[Index].PassiveInvestigationRange = 2400.0f;
             }
-            else if (Data.bAlertOnSpawn)
+            if (Data.bAlertOnSpawn && !bOrdinaryPopulation)
             {
-                Perception[Index].InitialTargetPlayerId = FindNearestAlivePlayerId(World, SpawnTransform.GetLocation());
+                Perception[Index].InitialTargetPlayerId = Data.InitialTargetPlayerId >= 0
+                    ? Data.InitialTargetPlayerId
+                    : FindNearestAlivePlayerId(World, SpawnTransform.GetLocation());
             }
             else
             {

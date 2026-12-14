@@ -17,6 +17,7 @@ TSubclassOf<ABBBEquipment> UBBBEquipmentCatalog::FindItem(const FName ItemId) co
         {
             continue;
         }
+        // 同一编号如果登记了两次就无法确定该创建哪一类装备
         if (Found || Definition->ItemType != EBBBItemType::Equipment
             || !Definition->WearSlot.IsNone() || Definition->MaxStack != 1)
         {

@@ -42,6 +42,7 @@ bool UBBBMeleeNetworkComponent::ReceiveMessage(
     int32 Sequence = 0;
     FMemoryReader Reader(Data);
     Reader << Sequence;
+    // 先确认这条消息读完整了 再按消息种类构造对应的输入包
     if (Reader.IsError() || Sequence < 0)
     {
         return false;

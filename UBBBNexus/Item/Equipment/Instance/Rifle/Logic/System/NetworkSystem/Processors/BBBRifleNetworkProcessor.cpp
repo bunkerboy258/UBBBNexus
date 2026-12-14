@@ -16,6 +16,7 @@ void FBBBRifleNetworkProcessor::Update(FBBBRifleNetworkUpdateContext &Context)
     auto &Sent = Context.RuntimeData.Network.ObservationState;
     const auto &Action = Context.RuntimeData.Action.ReadRifleActionState();
     const uint64 Generation = Context.Character.GetItemGeneration();
+    // 每次重新拿起物品都要发一份当前状态 即使数值和上次放下时相同
     if (Sent.Generation != Generation)
     {
         Sent.Generation = Generation;

@@ -20,6 +20,7 @@ void FBBBMonsterDismembermentSystem::Resolve(FBBBMonsterGoreFragment& Result,
         {
             continue;
         }
+        // 已经选好显示部件时先看有没有新的命中 不必每次都重新选
         const auto* Previous = Definition.Dismemberment->Find(Slot);
         if (Previous && (!Mesh || Hit.Serial == 0 || Hit.Age > 0.25f || static_cast<int32>(Hit.Region) != Region
             || Result.DismembermentHitSerials[Region - 1] == Hit.Serial))

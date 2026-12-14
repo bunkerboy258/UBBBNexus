@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Logic/System/ActionSystem/DomainData/States/BBBMinigunActionInputState.h"
 
-/** 转管机枪动画开火限制输入 */
+/** 动画允许恢复输入 只解除动画带来的限制 */
 struct FBBBMinigunAllowFireLocalControlPacket final : public FBBBEquipmentAllowFireLocalControlPacket<FBBBMinigunAllowFireLocalControlPacket>
 {
     /** @return 请求有效 */

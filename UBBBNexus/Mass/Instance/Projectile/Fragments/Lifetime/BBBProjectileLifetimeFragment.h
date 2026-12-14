@@ -5,7 +5,7 @@
 
 #include "BBBProjectileLifetimeFragment.generated.h"
 
-/** 子弹寿命数据 */
+/** 记录还剩多少时间 以及这颗弹丸是否已经可以回收 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBProjectileLifetimeFragment final : public FMassFragment
 {

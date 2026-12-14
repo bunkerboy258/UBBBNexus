@@ -36,6 +36,7 @@ void FBBBCharacterInteractionInputProcessor::Update(FBBBCharacterInteractionUpda
             Recipient->SubmitInput(FBBBEquipmentBeginActionLocalControlPacket<>{{State.BeginActionTokens[Index]}});
         }
     }
+    // 通知只发给当时记录的接收者 转交后一起清掉对象和对应的动作编号
     State.BeginActionRecipients.Reset();
     State.BeginActionTokens.Reset();
 

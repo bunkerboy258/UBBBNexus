@@ -54,6 +54,7 @@ void FBBBShotgunActionProcessor::Update(FBBBShotgunActionUpdateContext &Context)
 {
     auto &Input = Context.RuntimeData.Action.ActionInputState;
     auto &State = Context.RuntimeData.Action.ActionState;
+    // 按住期间也会收到输入 另看 PressCount 才知道本轮有没有新按下
     const bool bPrimaryPressed = Input.PrimaryPressCount > 0;
     State.bEquippedThisFrame = Input.bEquipRequested;
     if (Context.bCausal && Input.bEquipRequested)
@@ -65,6 +66,7 @@ void FBBBShotgunActionProcessor::Update(FBBBShotgunActionUpdateContext &Context)
         State.bReloadCompletedThisFrame = false;
     }
 
+    // 镜像使用收到的动作状态 不再按本机玩家的输入推进同一动作
     if (!Context.bCausal)
     {
         if (State.FireSequence != Context.RuntimeData.Animation.ReadShotgunAnimationState().FireSequence
@@ -134,6 +136,7 @@ void FBBBShotgunActionProcessor::Update(FBBBShotgunActionUpdateContext &Context)
         State.bReloadFinishing = true;
     }
 
+    // 一轮动画结束和整段动作结束分开处理 这里只消费当前轮次的通知
     if (Input.bReloadCycleEnded && Context.Definition.bReloadOneRoundAtATime && State.bIsReloading)
     {
         ++State.ReloadSequence;
@@ -215,7 +218,7 @@ void FBBBShotgunActionProcessor::Update(FBBBShotgunActionUpdateContext &Context)
                     *Context.Equipment.GetName(), *Context.Definition.GetPathName(), State.FireSequence,
                     Context.Definition.FireInterval, ActualFireInterval, CurrentTimeSeconds);
 
-                // 仅本机已成立的开火进入发射扩展 镜像分支在前面返回
+                // 本机先提交实体的出生输入 再通知装备做额外表现 镜像在前面已经返回
                 const FTransform MuzzleTransform = Context.WeaponMesh.GetSocketTransform(Context.Definition.MuzzleSocketName);
                 SpawnProjectile(Context);
 
@@ -278,9 +281,11 @@ void FBBBShotgunActionProcessor::SpawnProjectile(FBBBShotgunActionUpdateContext&
     Packet.TracerLengthCm = Definition->TracerLengthCm;
     Packet.TracerWidthCm = Definition->TracerWidthCm;
     Packet.TracerColor = Definition->TracerColor;
+    // 镜像也要创建实体来显示轨迹 所以在出生包里单独标明谁可以提交伤害
     Packet.bCanCauseDamage = Context.bCausal;
 
     TArray<FMassEntityHandle> Entities;
+    // 这里直接取一批实体 逐个交给 SubmitInput 不经过世界帧尾的批次队列
     if (!Mass->AcquireProjectiles(*Definition->EntityConfig, Definition->ProjectilesPerShot, Entities))
     {
         return;

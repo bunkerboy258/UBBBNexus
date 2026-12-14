@@ -8,16 +8,28 @@ class USkeletalMeshComponent;
 class FBBBCharacterInitializer;
 class FBBBCharacterShutdown;
 
-/** 角色根管线只选择更新路径并调度阶段 */
+/** 安排角色主更新和移动后的两次回调 统一管理它们与网格的执行顺序 */
 class FBBBCharacterUpdatePipeline final
 {
 public:
-    /** @param Character 相机跟随的角色 @param Camera 相机载体 @return 无 */
+    /**
+     * @param Character	相机跟随的角色
+     * @param Camera	读取角色物理更新结果的相机
+     * @return 无
+     */
     static void RegisterCameraTicks(ABBBCharacter &Character, AActor &Camera);
-    /** @param Mesh	持有角色网格 @param Equipment	装备实例 @return 无 */
+    /**
+     * @param Mesh	角色网格
+     * @param Item	需要跟随角色更新的物品
+     * @return 无
+     */
     static void RegisterItemTicks(USkeletalMeshComponent &Mesh, AActor &Item);
 
-    /** @param Mesh	持有角色网格 @param Equipment	装备实例 @return 无 */
+    /**
+     * @param Mesh	角色网格
+     * @param Item	不再跟随角色更新的物品
+     * @return 无
+     */
     static void UnregisterItemTicks(USkeletalMeshComponent &Mesh, AActor &Item);
 
 private:
@@ -27,39 +39,44 @@ private:
     friend class FBBBCharacterShutdown;
 
     /**
-     * 在角色全部领域系统完成装配后启用后更新
+     * 各系统初始化完再启用移动后和物理后的回调
      *
-     * LateUpdate 已在角色注册阶段挂入 Tick 图
-     * 此处只在依赖可用后允许它开始执行
+     * 注册时已经排好执行顺序
+     * 这里让两个回调开始工作
      *
-     * @param InCharacter 目标角色
+     * @param InCharacter	要启用回调的角色
+     * @return 无
      */
     void Initialize(ABBBCharacter &InCharacter);
 
     /**
-     * 注册或注销 CMC 后的角色更新 Tick
+     * 集中注册或注销角色一帧内所有 Tick 排队顺序与自定义回调
      *
-     * 注册后形成角色主 Tick 到 CMC 到 LateUpdate 到骨骼网格的依赖链
+     * 注册后固定整条顺序:
+     * 物理前: 角色主 Tick(Update) -> CMC -> LateUpdate -> 骨骼网格 -> 物理受击 -> 物理动画
+     * 物理后: PostPhysics(读取物理刚体结果并让角色跟上布偶)
      *
-     * @param InCharacter 目标角色
-     * @param bRegister    是否注册 Tick
+     * @param InCharacter	要绑定或解除更新顺序的角色
+     * @param bRegister		true 表示注册并排好顺序 false 表示按反顺序拆掉
+     * @return 无
      */
     void RegisterTickFunctions(ABBBCharacter &InCharacter, bool bRegister);
 
     /**
      * 执行 CMC 前的角色主更新
      *
-     * 时间与身份快照、输入解析完成后，明确分为 Mirror 与 Causal 路径。
-     * Mirror: 装备关系 外观 生命 物理接管 攀爬 装备使用 移动 网络观察
-     * Causal: 物品 装备关系 外观 生命 物理接管 瞄准 攀爬 装备使用 移动 网络观察
+     * 两边先处理输入 末尾都由 NetworkSystem 检查需要同步的变化
+     * 镜像从收到的结果恢复手持物品 外观与角色状态
+     * 本机控制的角色还要更新背包 瞄准和拾取
      *
-     * @param DeltaSeconds 当前帧间隔
+     * @param DeltaSeconds	本帧时长
+     * @return 无
      */
     void Update(float DeltaSeconds);
 
-    /** 调度移动完成后的动画事实更新 */
+    /** @return 无 移动组件更新完以后采集移动结果 再交给动画系统 */
     void LateUpdate() const;
-    /** 在 Chaos 完成后采集刚体结果并更新角色锚点 */
+    /** @return 无 等 Chaos 模拟结束后读取刚体位置 让角色跟上布偶 */
     void PostPhysicsUpdate() const;
 
     /** 管线所属角色 */

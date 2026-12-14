@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/ActionSystem/DomainData/States/BBBRevolverActionInputState.h"
 
-/** 左轮装入弹匣输入 */
+/** 动画到达装入帧 先记下通知 等动作处理器统一更新 */
 struct FBBBRevolverLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoLocalControlPacket<FBBBRevolverLoadAmmoLocalControlPacket>
 {
     /** @return 输入数据是否有效 */

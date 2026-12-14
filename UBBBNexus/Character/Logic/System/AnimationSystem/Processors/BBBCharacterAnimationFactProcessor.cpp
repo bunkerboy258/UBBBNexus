@@ -211,6 +211,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.ControlRotation = Character.GetControlRotation();
     const auto &LocomotionState = RuntimeData.Locomotion.ReadLocomotionState();
     const auto &ControlState = RuntimeData.Parse.ReadControlState();
+    // 想跑和正在跑要分开存 例如玩家还按着跑步键但角色已经停下
     FactState.bIsRunning = LocomotionState.bRun;
     FactState.bIsSprinting = LocomotionState.bSprint;
     FactState.bIsSliding = LocomotionState.bSlide;

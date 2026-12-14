@@ -147,6 +147,20 @@ bool FBBBMonsterSoundFactsTest::RunTest(const FString& Parameters)
     Sound->ApplyFacts(FGuid(8, 7, 6, 5), Settings, EBBBMonsterBehavior::Chase, 2, 0.0f, Hit, false, 500.0f, 23.21f, false);
     TestEqual(TEXT("追击不逐帧发声"), Sound->GetRequestedVoiceCount(), 2u);
     TestEqual(TEXT("无音频设备时未冒充实际播放"), Sound->GetStartedVoiceCount(), 0u);
+
+    Sound->ApplyFacts(Instance, Settings, EBBBMonsterBehavior::Idle, 0, 0.0f, Hit, false, 0.0f, 30.0f, true);
+    Sound->ApplyFacts(Instance, Settings, EBBBMonsterBehavior::Attack, 1, 0.60f, Hit, false, 0.0f, 30.1f, false);
+    TestEqual(TEXT("中段收到的当前攻击仍发声"), Sound->GetRequestedVoiceCount(), 1u);
+
+    Hit.Serial = 20;
+    Hit.Age = 0.30f;
+    Sound->ApplyFacts(Instance, Settings, EBBBMonsterBehavior::Dead, 2, 0.60f, Hit, false, 0.0f, 30.2f, true);
+    TestEqual(TEXT("新切至身体表现的致死命中发声"), Sound->GetRequestedVoiceCount(), 1u);
+    Sound->ApplyFacts(Instance, Settings, EBBBMonsterBehavior::Dead, 2, 0.80f, Hit, false, 0.0f, 30.3f, false);
+    TestEqual(TEXT("死亡声音只消费一次"), Sound->GetRequestedVoiceCount(), 1u);
+    Hit.Age = 1.0f;
+    Sound->ApplyFacts(Instance, Settings, EBBBMonsterBehavior::Dead, 2, 1.0f, Hit, false, 0.0f, 31.0f, true);
+    TestEqual(TEXT("历史尸体不重播死亡声"), Sound->GetRequestedVoiceCount(), 0u);
     return true;
 }
 

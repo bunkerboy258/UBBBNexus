@@ -16,7 +16,7 @@ class FBBBCharacterAnimationSystem;
 class FBBBCharacterParseSystem;
 class FBBBCharacterMuzzleProcessor;
 
-/** 角色动画领域全部状态的唯一直接持有者 */
+/** 记录角色当前的动画层 正在播放的动作和本帧采集的动画数据 */
 USTRUCT()
 struct FBBBCharacterAnimationDomainState final
 {

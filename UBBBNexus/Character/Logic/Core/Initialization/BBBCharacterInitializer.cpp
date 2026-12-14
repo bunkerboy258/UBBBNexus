@@ -11,8 +11,7 @@
 
 void FBBBCharacterInitializer::Initialize(ABBBCharacter &Character)
 {
-    // 初始化开始先确认网络组件和配置资源有效
-    //网络组件存在?
+    // 角色的组件和配置都准备好以后再初始化各个系统
     if (!Character.CharacterNetworkComponent)
     {
         return;
@@ -65,15 +64,12 @@ void FBBBCharacterInitializer::Initialize(ABBBCharacter &Character)
     
     UCharacterMovementComponent *Movement = Character.GetCharacterMovement();
 
-    //相机骨骼网格与移动组件存在?
     if (!Character.GetMesh() || !Movement)
     {
         return;
     }
 
-    //确保角色黑板更新完成后再启动骨骼动画更新
-    Character.GetMesh()->AddTickPrerequisiteComponent(Movement);
-
+    // 第一次收到玩家输入之前 先用角色出生时的朝向
     FBBBCharacterMovementLocalControlPacket InitialControl;
     InitialControl.FacingWorld = Character.GetActorRotation();
     Character.SubmitInput(InitialControl);

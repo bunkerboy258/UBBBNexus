@@ -19,6 +19,7 @@ void FBBBCharacterPhysicalPresentationProcessor::Update(FBBBCharacterPhysicalPre
     {
         return;
     }
+    // 身体已经交给物理模拟时 先处理全身状态 避免局部受力重复接管
     if (State.bRagdoll)
     {
         const auto &Snapshot = State.RagdollSnapshot;
@@ -53,8 +54,14 @@ void FBBBCharacterPhysicalPresentationProcessor::Update(FBBBCharacterPhysicalPre
         // 本阶段在 CMC 停止之前执行 先继承已经成立的运动速度
         const bool bRestored = Context.Data.External.ReadNetworkIdentityState().bIsMirror
             && State.RagdollSnapshot.Revision > 0;
-        const FVector Velocity = bRestored ? State.RagdollSnapshot.Velocity
+        FVector RawVelocity = bRestored ? State.RagdollSnapshot.Velocity
             : Context.Character.GetVelocity() + State.PendingImpactVelocity;
+        if (!bRestored)
+        {
+            const FVector ClampedH = FVector(RawVelocity.X, RawVelocity.Y, 0.0).GetClampedToMaxSize(820.0);
+            RawVelocity = FVector(ClampedH.X, ClampedH.Y, FMath::Clamp(RawVelocity.Z, -600.0, 300.0));
+        }
+        const FVector Velocity = RawVelocity;
         State.PendingImpactVelocity = FVector::ZeroVector;
         Context.HitReaction.ClearSimulation();
         Context.PhysicalAnimation.SetComponentTickEnabled(false);

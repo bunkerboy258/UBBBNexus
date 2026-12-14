@@ -1,13 +1,10 @@
 #include "BBBMonsterDirectorPresentationActor.h"
 #include "GameFramework/PlayerState.h"
-#include "BBBMonsterSpawnRegionPresentationActor.h"
 #include "BBBMonsterDirectorModulePresentationActor.h"
 #include "BBBMonsterSpawnPreparationSubsystem.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
-#include "Engine/Level.h"
 #include "MassEntityConfigAsset.h"
-#include "UObject/ObjectSaveContext.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterSpawnDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterSpawnPoolDefinition.h"
@@ -25,11 +22,6 @@ ABBBMonsterDirectorPresentationActor::ABBBMonsterDirectorPresentationActor()
 
 bool ABBBMonsterDirectorPresentationActor::ValidateConfiguration(FString& Error) const
 {
-    if (!Modules.IsEmpty() && !RuntimeDefinition)
-    {
-        TArray<TObjectPtr<UBBBMonsterDefinition>> Types;
-        return Definition && EntityConfig && ReadModuleTypes(Types, Error);
-    }
     if (!Definition || !EntityConfig || !Definition->Validate(Error))
     {
         Error = TEXT("导演定义或实体模板无效 ") + Error;
@@ -41,56 +33,28 @@ bool ABBBMonsterDirectorPresentationActor::ValidateConfiguration(FString& Error)
         Error = TEXT("导演实体模板必须仅装配导演 Trait");
         return false;
     }
-    TSet<FName> Seen;
-    for (const ABBBMonsterSpawnRegionPresentationActor* Region : Regions)
+    if (Modules.IsEmpty())
     {
-        if (!IsValid(Region) || Region->GetWorld() != GetWorld())
-        {
-            Error = TEXT("生成区域为空或不属于当前地图");
-            return false;
-        }
-        const auto Config = Region->ReadDefinition();
-        if (!Config.IsValid() || Seen.Contains(Config.Id))
-        {
-            Error = TEXT("生成区域标识重复或尺寸无效");
-            return false;
-        }
-        if (Config.Role == EBBBMonsterSpawnRegionRole::Population
-            && !Config.SpawnDefinitionOverride.IsValid() && !Definition->PopulationSpawnDefinition)
-        {
-            Error = FString::Printf(TEXT("固有区域 %s 缺少出生配置且导演未设置默认固有出生配置"), *Config.Id.ToString());
-            return false;
-        }
-        Seen.Add(Config.Id);
+        Error = TEXT("地图导演未登记任何预制模块");
+        return false;
     }
-    for (const auto& Wave : Definition->EventWaves)
+    if (BakedMonsterTypes.IsEmpty())
     {
-        for (const FName Id : Wave.RegionIds)
-        {
-            if (!Seen.Contains(Id))
-            {
-                Error = FString::Printf(TEXT("预制波次 %s 缺少地图区域 %s"), *Wave.EventId.ToString(), *Id.ToString());
-                return false;
-            }
-        }
+        Error = TEXT("地图导演缺少已烘焙的僵尸池初始化清单（请保存地图或执行编辑器烘焙）");
+        return false;
     }
-    Error.Reset();
-    return true;
-}
-
-bool ABBBMonsterDirectorPresentationActor::ReadModuleTypes(TArray<TObjectPtr<UBBBMonsterDefinition>>& OutTypes, FString& Error) const
-{
-    OutTypes.Reset();
-    TSet<FName> SeenNames;
+    TSet<FName> SeenIds;
+    TSet<FName> SeenEvents;
     TSet<const ABBBMonsterDirectorModulePresentationActor*> BoundAreas;
+    TArray<TObjectPtr<UBBBMonsterDefinition>> ExpectedTypes;
     for (const ABBBMonsterDirectorModulePresentationActor* Module : Modules)
     {
-        if (!IsValid(Module) || Module->GetWorld() != GetWorld() || SeenNames.Contains(Module->GetModuleId()))
+        if (!IsValid(Module) || Module->GetWorld() != GetWorld() || SeenIds.Contains(Module->GetModuleId()))
         {
             Error = TEXT("导演模块缺失或在当前关卡内标识重复");
             return false;
         }
-        SeenNames.Add(Module->GetModuleId());
+        SeenIds.Add(Module->GetModuleId());
         if (Module->Kind == EBBBMonsterDirectorModuleKind::PlacedMonster)
         {
             if (!Module->Monster || !Module->Monster->IsValid())
@@ -98,9 +62,9 @@ bool ABBBMonsterDirectorPresentationActor::ReadModuleTypes(TArray<TObjectPtr<UBB
                 Error = FString::Printf(TEXT("预摆僵尸缺少有效种类 %s"), *Module->GetName());
                 return false;
             }
-            OutTypes.AddUnique(Module->Monster);
+            ExpectedTypes.AddUnique(Module->Monster);
         }
-        if (Module->Kind == EBBBMonsterDirectorModuleKind::Region)
+        else if (Module->Kind == EBBBMonsterDirectorModuleKind::Region)
         {
             TSet<const UBBBMonsterDefinition*> SeenTypes;
             bool bHasWeight = false;
@@ -115,7 +79,7 @@ bool ABBBMonsterDirectorPresentationActor::ReadModuleTypes(TArray<TObjectPtr<UBB
                 SeenTypes.Add(Entry.Definition.Get());
                 if (Entry.Weight > 0.0f)
                 {
-                    OutTypes.AddUnique(Entry.Definition);
+                    ExpectedTypes.AddUnique(Entry.Definition);
                     bHasWeight = true;
                 }
             }
@@ -125,8 +89,15 @@ bool ABBBMonsterDirectorPresentationActor::ReadModuleTypes(TArray<TObjectPtr<UBB
                 return false;
             }
         }
-        if (Module->Kind == EBBBMonsterDirectorModuleKind::Trigger)
+        else if (Module->Kind == EBBBMonsterDirectorModuleKind::Trigger)
         {
+            const FName TriggerEventId = Module->GetEventId();
+            if (TriggerEventId.IsNone() || SeenEvents.Contains(TriggerEventId))
+            {
+                Error = FString::Printf(TEXT("触发器事件标识为空或重复 %s"), *Module->GetName());
+                return false;
+            }
+            SeenEvents.Add(TriggerEventId);
             if (Module->Areas.IsEmpty() || Module->CountPerRound < 1 || Module->CountPerRound > 512
                 || Module->RoundCount < 0 || Module->RoundCount > 1000
                 || !FMath::IsFinite(Module->RoundInterval) || Module->RoundInterval < 0.5f)
@@ -136,7 +107,7 @@ bool ABBBMonsterDirectorPresentationActor::ReadModuleTypes(TArray<TObjectPtr<UBB
             }
             for (const ABBBMonsterDirectorModulePresentationActor* Area : Module->Areas)
             {
-                if (!Area || !Modules.ContainsByPredicate([Area](const ABBBMonsterDirectorModulePresentationActor* Item) { return Item == Area; })
+                if (!IsValid(Area) || !Modules.Contains(Area)
                     || Area->Kind != EBBBMonsterDirectorModuleKind::Region
                     || BoundAreas.Contains(Area))
                 {
@@ -147,50 +118,68 @@ bool ABBBMonsterDirectorPresentationActor::ReadModuleTypes(TArray<TObjectPtr<UBB
             }
         }
     }
-    Error.Reset();
-    return !OutTypes.IsEmpty();
-}
-
-#if WITH_EDITOR
-bool ABBBMonsterDirectorPresentationActor::BakeMonsterTypes(FString& Error)
-{
-    TArray<TObjectPtr<UBBBMonsterDefinition>> Types;
-    if (!ReadModuleTypes(Types, Error))
+    if (ExpectedTypes.IsEmpty() || ExpectedTypes != BakedMonsterTypes)
     {
+        Error = TEXT("烘焙僵尸类型清单与当前地图模块不一致，需要重新保存地图烘焙");
         return false;
     }
-    BakedMonsterTypes = MoveTemp(Types);
+    Error.Reset();
     return true;
 }
 
-void ABBBMonsterDirectorPresentationActor::PreSave(FObjectPreSaveContext Context)
+bool ABBBMonsterDirectorPresentationActor::HasEventWave(const FName EventId) const
 {
-    Super::PreSave(Context);
-    if (Modules.IsEmpty())
+    if (EventId.IsNone())
     {
-        return;
+        return false;
     }
-
-    FString Error;
-    TArray<TObjectPtr<UBBBMonsterDefinition>> Types;
-    if (!ReadModuleTypes(Types, Error) || (Context.IsCooking() && Types != BakedMonsterTypes))
+    if (RuntimeDefinition && RuntimeDefinition->FindEventWave(EventId))
     {
-        UE_LOG(LogTemp, Error, TEXT("[BBBMonsterDirector] 无法保存烘焙结果 %s %s"), *GetPathName(), *Error);
-        return;
+        return true;
     }
-    if (!Context.IsCooking())
+    if (BakedEventWaves.ContainsByPredicate([EventId](const FBBBMonsterDirectorEventWaveDefinition& Wave)
     {
-        BakedMonsterTypes = MoveTemp(Types);
+        return Wave.EventId == EventId;
+    }))
+    {
+        return true;
     }
+    return Modules.ContainsByPredicate([EventId](const ABBBMonsterDirectorModulePresentationActor* Module)
+    {
+        return IsValid(Module) && Module->Kind == EBBBMonsterDirectorModuleKind::Trigger && Module->GetEventId() == EventId;
+    });
 }
-#endif
 
 bool ABBBMonsterDirectorPresentationActor::BuildModuleLayout(TArray<FBBBMonsterSpawnRegionDefinition>& OutRegions, FString& Error)
 {
+    if (!ValidateConfiguration(Error))
+    {
+        return false;
+    }
     RuntimeDefinition = DuplicateObject(Definition.Get(), this);
-    RuntimeDefinition->bModuleLayout = true;
     RuntimeDefinition->EventWaves.Reset();
     RuntimeSpawnDefinitions.Reset();
+    OutRegions.Reset();
+
+    const FBox& CoveredRoadBounds = RuntimeDefinition->CoveredRoadPopulationBounds;
+    if (CoveredRoadBounds.IsValid && RuntimeDefinition->DynamicHordeSpawnDefinition)
+    {
+        auto* Rules = DuplicateObject(RuntimeDefinition->DynamicHordeSpawnDefinition.Get(), this);
+        Rules->CoveredSpawnBounds = CoveredRoadBounds;
+        RuntimeDefinition->DynamicHordeSpawnDefinition = Rules;
+    }
+
+    const bool bHasSanctuary = Definition->SpawnExclusionExtent.GetMin() > 0.0;
+    const FBox SanctuaryBounds = FBox::BuildAABB(Definition->SpawnExclusionCenter, Definition->SpawnExclusionExtent);
+    if (bHasSanctuary)
+    {
+        auto& Sanctuary = OutRegions.AddDefaulted_GetRef();
+        Sanctuary.Id = TEXT("DirectorSpawnExclusion");
+        Sanctuary.Role = EBBBMonsterSpawnRegionRole::BlockSpawn;
+        Sanctuary.Transform = FTransform(Definition->SpawnExclusionCenter);
+        Sanctuary.Extent = Definition->SpawnExclusionExtent;
+    }
+
     TSet<FName> EventAreas;
     for (const ABBBMonsterDirectorModulePresentationActor* Module : Modules)
     {
@@ -199,17 +188,19 @@ bool ABBBMonsterDirectorPresentationActor::BuildModuleLayout(TArray<FBBBMonsterS
             continue;
         }
         auto& Wave = RuntimeDefinition->EventWaves.AddDefaulted_GetRef();
-        Wave.EventId = Module->GetModuleId();
+        Wave.EventId = Module->GetEventId();
         Wave.BatchCount = Module->CountPerRound;
         Wave.MaxAlive = RuntimeDefinition->WorldMaxAlive;
         Wave.Interval = Module->RoundInterval;
         Wave.Rounds = Module->RoundCount;
+        Wave.bAlertOnSpawn = Module->bHordeAutoTarget;
         for (const ABBBMonsterDirectorModulePresentationActor* Area : Module->Areas)
         {
             Wave.RegionIds.Add(Area->GetModuleId());
             EventAreas.Add(Area->GetModuleId());
         }
     }
+
     for (ABBBMonsterDirectorModulePresentationActor* Module : Modules)
     {
         if (Module->Kind == EBBBMonsterDirectorModuleKind::Trigger)
@@ -217,16 +208,20 @@ bool ABBBMonsterDirectorPresentationActor::BuildModuleLayout(TArray<FBBBMonsterS
             continue;
         }
         auto* Rules = Definition->DynamicHordeSpawnDefinition
-            ? DuplicateObject(Definition->DynamicHordeSpawnDefinition.Get(), this) : NewObject<UBBBMonsterSpawnDefinition>(this);
+            ? DuplicateObject(Definition->DynamicHordeSpawnDefinition.Get(), this)
+            : NewObject<UBBBMonsterSpawnDefinition>(this);
         RuntimeSpawnDefinitions.Add(Rules);
+        Rules->CoveredSpawnBounds = CoveredRoadBounds;
         auto* Pool = NewObject<UBBBMonsterSpawnPoolDefinition>(Rules);
         Rules->Pool = Pool;
         Rules->WorldMaxAlive = RuntimeDefinition->WorldMaxAlive;
+
         auto& Region = OutRegions.AddDefaulted_GetRef();
         Region.Id = Module->GetModuleId();
         Region.Module = Module;
         Region.Transform = Module->GetActorTransform();
         Region.Extent = Module->Bounds->GetUnscaledBoxExtent();
+        Region.bAlertOnSpawn = Module->bAlertOnSpawn;
         Region.SpawnDefinitionOverride = Rules;
         if (Module->Kind == EBBBMonsterDirectorModuleKind::PlacedMonster)
         {
@@ -237,18 +232,74 @@ bool ABBBMonsterDirectorPresentationActor::BuildModuleLayout(TArray<FBBBMonsterS
             Region.Transform = FTransform(FRotator(0.0, Module->GetActorRotation().Yaw, 0.0), Module->GetActorLocation());
             Region.PopulationCount = 1;
             Rules->CandidateCount = 1;
-            Rules->MinPlayerDistance = 0.0f;
+            const FBox& OpeningBounds = RuntimeDefinition->OpeningPlacementBounds;
+            const bool bOpeningPlacement = OpeningBounds.IsValid && OpeningBounds.IsInsideOrOn(Module->GetActorLocation());
+            const bool bHiddenPlacement = RuntimeDefinition->bStreamHiddenPlacements && !bOpeningPlacement;
+            Rules->bAvoidVisible = bHiddenPlacement;
+            if (!bHiddenPlacement)
+            {
+                Rules->MinPlayerDistance = 0.0f;
+            }
             Rules->MaxPlayerDistance = 0.0f;
-            Rules->bAllowWithoutObservers = true;
-            Rules->bRequirePath = false;
-            Rules->bAvoidVisible = false;
+            Rules->bAllowWithoutObservers = !bHiddenPlacement;
+            Rules->bRequirePath = bHiddenPlacement;
             Rules->bRandomYaw = false;
             Rules->FixedYaw = Module->GetActorRotation().Yaw;
         }
         else
         {
             Pool->Entries = Module->Entries;
-            Region.Role = EventAreas.Contains(Region.Id) ? EBBBMonsterSpawnRegionRole::Event : EBBBMonsterSpawnRegionRole::Ambient;
+            if (Definition->MixedPoolSpecialWeightScale != 1.0f &&
+                Pool->Entries.ContainsByPredicate([](const auto& Entry)
+                {
+                    return Entry.Definition && !Entry.Definition->Special && Entry.Weight > 0.0f;
+                }))
+            {
+                for (auto& Entry : Pool->Entries)
+                {
+                    if (Entry.Definition && Entry.Definition->Special)
+                    {
+                        Entry.Weight *= Definition->MixedPoolSpecialWeightScale;
+                    }
+                }
+            }
+            if (EventAreas.Contains(Region.Id))
+            {
+                Region.Role = EBBBMonsterSpawnRegionRole::Event;
+            }
+            else if (Module->PopulationCount > 0)
+            {
+                Region.Role = EBBBMonsterSpawnRegionRole::Population;
+                Region.PopulationCount = FMath::Clamp(FMath::RoundToInt(Module->PopulationCount * Definition->ScenePopulationScale), 1, 512);
+            }
+            else
+            {
+                Region.Role = EBBBMonsterSpawnRegionRole::Ambient;
+            }
+        }
+        if ((Region.Role == EBBBMonsterSpawnRegionRole::Population || Region.Role == EBBBMonsterSpawnRegionRole::Placed)
+            && RuntimeDefinition->CoveredRoadActivationDistance > 0.0f && CoveredRoadBounds.IsValid
+            && CoveredRoadBounds.IsInsideOrOn(Region.Transform.GetLocation()))
+        {
+            Region.ActivationRadius = RuntimeDefinition->CoveredRoadActivationDistance;
+            Region.bUseLocalNavigationAnchor = true;
+            Region.bAlertOnSpawn = false;
+            Rules->bAvoidVisible = true;
+            Rules->bRequirePath = true;
+            Rules->MinPlayerDistance = FMath::Max(Rules->MinPlayerDistance, 4000.0f);
+            Rules->MaxPlayerDistance = Region.ActivationRadius + 2500.0f;
+            Rules->MinSpacing = FMath::Max(Rules->MinSpacing, 200.0f);
+            Rules->CandidateCount = FMath::Min(Rules->CandidateCount, 64);
+        }
+        // 完全落在禁止区域内的点不参加排队 避免反复在同一个位置尝试
+        if (bHasSanctuary && (Region.Role == EBBBMonsterSpawnRegionRole::Population || Region.Role == EBBBMonsterSpawnRegionRole::Placed))
+        {
+            const FBox Bounds = FBox(-Region.Extent, Region.Extent).TransformBy(Region.Transform);
+            if (SanctuaryBounds.IsInsideOrOn(Bounds.Min) && SanctuaryBounds.IsInsideOrOn(Bounds.Max))
+            {
+                OutRegions.Pop();
+                continue;
+            }
         }
         if (!Region.IsValid() || !Rules->Validate(Error))
         {
@@ -259,6 +310,30 @@ bool ABBBMonsterDirectorPresentationActor::BuildModuleLayout(TArray<FBBBMonsterS
     return RuntimeDefinition->Validate(Error);
 }
 
+void ABBBMonsterDirectorPresentationActor::PostInitializeComponents()
+{
+    Super::PostInitializeComponents();
+    UWorld* World = GetWorld();
+    if (!World || !World->IsGameWorld())
+    {
+        return;
+    }
+    auto* Preparation = World->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
+    if (!Preparation)
+    {
+        return;
+    }
+    FString Error;
+    if (!ValidateConfiguration(Error))
+    {
+        UE_LOG(LogTemp, Error, TEXT("[BBBMonsterDirector] 地图预加载校验失败，拒绝初始化僵尸池 %s: %s"), *GetName(), *Error);
+        Preparation->InitializePool({});
+        return;
+    }
+    // 在 BeginPlay 之前把地图需要的小怪类型交给当前世界准备
+    Preparation->InitializePool(BakedMonsterTypes);
+}
+
 bool ABBBMonsterDirectorPresentationActor::EnsureEntity()
 {
     if (!HasAuthority() || !GetWorld() || GetWorld()->GetNetMode() == NM_Client || !GetWorld()->IsGameWorld() || !EntityConfig)
@@ -266,9 +341,15 @@ bool ABBBMonsterDirectorPresentationActor::EnsureEntity()
         return false;
     }
     UMassEntitySubsystem* Entities = GetWorld()->GetSubsystem<UMassEntitySubsystem>();
+    // 导演 Actor 是地图入口 调度状态存在实体上 已有有效实体就复用
     if (Entities && Entities->GetEntityManager().IsEntityValid(Entity))
     {
         return true;
+    }
+    auto* Preparation = GetWorld()->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
+    if (!Preparation || Preparation->IsBlocking())
+    {
+        return false;
     }
     auto* Mass = GetWorld()->GetSubsystem<UBBBMassSubsystem>();
     if (!Mass)
@@ -277,19 +358,7 @@ bool ABBBMonsterDirectorPresentationActor::EnsureEntity()
     }
     FString Error;
     TArray<FBBBMonsterSpawnRegionDefinition> AuthoredRegions;
-    if (!Modules.IsEmpty())
-    {
-        if (GetWorld()->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>()->IsBlocking())
-        {
-            return false;
-        }
-        if (!Definition || !BuildModuleLayout(AuthoredRegions, Error))
-        {
-            UE_LOG(LogTemp, Error, TEXT("[BBBMonsterDirector] %s %s"), *GetName(), *Error);
-            return false;
-        }
-    }
-    else if (!ValidateConfiguration(Error))
+    if (!BuildModuleLayout(AuthoredRegions, Error))
     {
         UE_LOG(LogTemp, Error, TEXT("[BBBMonsterDirector] %s %s"), *GetName(), *Error);
         return false;
@@ -302,19 +371,9 @@ bool ABBBMonsterDirectorPresentationActor::EnsureEntity()
     FBBBMonsterDirectorInitializeLocalControlPacket Packet;
     Packet.InstanceId = FGuid::NewGuid();
     Packet.Seed = static_cast<uint32>(FMath::Rand()) | 1u;
-    Packet.Definition = RuntimeDefinition ? RuntimeDefinition.Get() : Definition.Get();
+    Packet.Definition = RuntimeDefinition.Get();
     Packet.Presentation = this;
-    if (RuntimeDefinition)
-    {
-        Packet.Regions = MoveTemp(AuthoredRegions);
-    }
-    else
-    {
-        for (const ABBBMonsterSpawnRegionPresentationActor* Region : Regions)
-        {
-            Packet.Regions.Add(Region->ReadDefinition());
-        }
-    }
+    Packet.Regions = MoveTemp(AuthoredRegions);
     Mass->SubmitInput(Entity, MoveTemp(Packet));
     return true;
 }
@@ -322,24 +381,22 @@ bool ABBBMonsterDirectorPresentationActor::EnsureEntity()
 void ABBBMonsterDirectorPresentationActor::BeginPlay()
 {
     Super::BeginPlay();
-    if (!Modules.IsEmpty())
+    if (!HasAuthority() || !bAutoStart)
     {
-        auto* Preparation = GetWorld()->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
-        TArray<TObjectPtr<UBBBMonsterDefinition>> Types;
-        FString Error;
-        if (!ReadModuleTypes(Types, Error) || Types != BakedMonsterTypes)
-        {
-            UE_LOG(LogTemp, Error, TEXT("[BBBMonsterDirector] 地图用怪清单未烘焙或已失效 %s %s"), *GetName(), *Error);
-            Preparation->BeginPreparation({});
-            return;
-        }
-        Preparation->OnReady.AddUObject(this, &ThisClass::StartPreparedLayout);
-        Preparation->BeginPreparation(BakedMonsterTypes);
         return;
     }
-    if (EnsureEntity() && bAutoStart)
+    auto* Preparation = GetWorld()->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
+    if (!Preparation)
     {
-        StartDirector();
+        return;
+    }
+    if (Preparation->IsInitialized())
+    {
+        StartPreparedLayout();
+    }
+    else if (Preparation->GetFailure().IsEmpty())
+    {
+        Preparation->OnReady.AddUObject(this, &ThisClass::StartPreparedLayout);
     }
 }
 
@@ -387,7 +444,10 @@ bool ABBBMonsterDirectorPresentationActor::StartDirector()
     }
     for (ABBBMonsterDirectorModulePresentationActor* Module : Modules)
     {
-        Module->Arm(*this);
+        if (IsValid(Module))
+        {
+            Module->Arm(*this);
+        }
     }
     return true;
 }
@@ -406,8 +466,7 @@ bool ABBBMonsterDirectorPresentationActor::SetDynamicHordePaused(const bool bPau
 
 bool ABBBMonsterDirectorPresentationActor::TriggerEventWave(const FName EventId, APlayerState* InitialTarget)
 {
-    const auto* Rules = RuntimeDefinition ? RuntimeDefinition.Get() : Definition.Get();
-    if (!HasAuthority() || !Rules || !Rules->FindEventWave(EventId) || !EnsureEntity())
+    if (!HasAuthority() || !HasEventWave(EventId) || !EnsureEntity())
     {
         return false;
     }
@@ -428,40 +487,17 @@ bool ABBBMonsterDirectorPresentationActor::TriggerEventWave(const FName EventId,
 
 bool ABBBMonsterDirectorPresentationActor::StopEventWave(const FName EventId)
 {
+    if (!HasAuthority() || !EnsureEntity())
+    {
+        return false;
+    }
     FBBBMonsterDirectorStopEventWaveLocalControlPacket Packet;
-    Packet.EventId = EventId;
-    return HasAuthority() && SubmitInput(MoveTemp(Packet));
-}
-
-void ABBBMonsterDirectorPresentationActor::ReadExcludeRegions(TArray<FBBBMonsterSpawnRegionDefinition>& Result) const
-{
-    Result.Reset();
-    for (const ABBBMonsterSpawnRegionPresentationActor* Region : Regions)
+    const auto& Manager = GetWorld()->GetSubsystem<UMassEntitySubsystem>()->GetEntityManager();
+    const auto* Input = Manager.GetFragmentDataPtr<FBBBMonsterDirectorInputFragment>(Entity);
+    if (Input && Input->StopEventWave.bActive)
     {
-        if (IsValid(Region))
-        {
-            const auto Def = Region->ReadDefinition();
-            if (Def.IsValid() && Def.Role == EBBBMonsterSpawnRegionRole::BlockSpawn)
-            {
-                Result.Add(Def);
-            }
-        }
+        Packet = Input->StopEventWave.Packet;
     }
-}
-
-bool ABBBMonsterDirectorPresentationActor::ReadRegionsByIds(const TArray<FName>& RegionIds, TArray<FBBBMonsterSpawnRegionDefinition>& Result) const
-{
-    Result.Reset();
-    for (const ABBBMonsterSpawnRegionPresentationActor* Region : Regions)
-    {
-        if (IsValid(Region))
-        {
-            const auto Def = Region->ReadDefinition();
-            if (Def.IsValid() && Def.Role != EBBBMonsterSpawnRegionRole::BlockSpawn && RegionIds.Contains(Def.Id))
-            {
-                Result.Add(Def);
-            }
-        }
-    }
-    return !Result.IsEmpty();
+    Packet.EventIds.Add(EventId);
+    return SubmitInput(MoveTemp(Packet));
 }

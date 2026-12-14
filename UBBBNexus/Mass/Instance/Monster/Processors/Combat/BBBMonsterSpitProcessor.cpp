@@ -2,6 +2,8 @@
 
 #include "MassCommonFragments.h"
 #include "Engine/World.h"
+#include "Components/PrimitiveComponent.h"
+#include "GameFramework/Pawn.h"
 #include "MassMovementFragments.h"
 #include "MassExecutionContext.h"
 #include "MassCommands.h"
@@ -71,6 +73,33 @@ void UBBBMonsterSpitProcessor::Execute(FMassEntityManager&, FMassExecutionContex
         const auto Ground = Chunk.GetFragmentView<FBBBMonsterGroundFragment>();
         const auto Traversal = Chunk.GetFragmentView<FBBBMonsterTraversalFragment>();
         const auto Actors = Chunk.GetFragmentView<FMassActorFragment>();
+        const auto ReleaseSlime = [&Chunk, World](FBBBSlimeSpawnLocalControlPacket Packet)
+        {
+            const TWeakObjectPtr<UWorld> WeakWorld = World;
+            // 正在遍历小怪 先保存要交给黏液的数据 等这次查询结束后再创建实体
+            Chunk.Defer().PushCommand<FMassDeferredCreateCommand>([WeakWorld, Packet](FMassEntityManager&)
+            {
+                auto* CurrentWorld = WeakWorld.Get();
+                auto* Config = Packet.Fact.Definition.Get();
+                if (!CurrentWorld || !Config || !Config->IsValid())
+                {
+                    return;
+                }
+                int32 SourceCount = 0;
+                const int32 Total = UBBBSlimeProcessor::Count(*CurrentWorld, Packet.Fact.SourceId, SourceCount);
+                if (Total >= Config->WorldLimit || SourceCount >= Config->SourceLimit)
+                {
+                    UE_LOG(LogTemp, Verbose, TEXT("[BBBSlime] 已达到存活额度 World=%d Source=%d"), Total, SourceCount);
+                    return;
+                }
+                auto* Mass = CurrentWorld->GetSubsystem<UBBBMassSubsystem>();
+                const auto Entity = Mass->CreateEntity(*Config->EntityConfig);
+                if (Entity.IsSet())
+                {
+                    Mass->SubmitInput(Entity, Packet);
+                }
+            });
+        };
         for (int32 I = 0; I < Specials.Num(); ++I)
         {
             const auto* Definition = Rules[I].Definition.Get();
@@ -81,7 +110,41 @@ void UBBBMonsterSpitProcessor::Execute(FMassEntityManager&, FMassExecutionContex
             }
             auto& State = Specials[I];
             auto& Fact = State.Fact;
-            if (Health[I].CurrentHealth <= 0 || Injury[I].bCrawling || Injury[I].IsStaggering(Now) || Injury[I].IsShocked(Now)
+            if (Health[I].CurrentHealth <= 0)
+            {
+                if (!State.bDeathSlimeReleased)
+                {
+                    State.bDeathSlimeReleased = true;
+                    const FVector BodyLocation = Positions[I].GetTransform().GetLocation();
+                    FVector GroundLocation = BodyLocation - FVector::UpVector * Definition->CapsuleHalfHeight;
+                    FCollisionQueryParams FloorParams(SCENE_QUERY_STAT(BBBSpitDeath), false);
+                    if (!Actors.IsEmpty())
+                    {
+                        FloorParams.AddIgnoredActor(Actors[I].Get());
+                    }
+                    FHitResult Floor;
+                    if (World->LineTraceSingleByChannel(Floor, BodyLocation, BodyLocation - FVector::UpVector * 400.0f, ECC_WorldStatic, FloorParams)
+                        && Floor.ImpactNormal.Z >= 0.6f)
+                    {
+                        GroundLocation = Floor.ImpactPoint;
+                    }
+                    FBBBSlimeSpawnLocalControlPacket DeathPacket;
+                    DeathPacket.Fact.InstanceId = FGuid::NewGuid();
+                    DeathPacket.Fact.SourceId = Rules[I].InstanceId;
+                    DeathPacket.Fact.Revision = 1;
+                    DeathPacket.Fact.Definition = Rule->Slime;
+                    DeathPacket.Fact.Phase = 1;
+                    DeathPacket.Fact.Location = GroundLocation;
+                    DeathPacket.Fact.Velocity = FVector::ZeroVector;
+                    DeathPacket.Fact.Normal = FVector::UpVector;
+                    DeathPacket.Fact.EndsAt = Now + Rule->Slime->Lifetime;
+                    DeathPacket.SourceActor = !Actors.IsEmpty() ? const_cast<AActor*>(Actors[I].Get()) : nullptr;
+                    ReleaseSlime(DeathPacket);
+                }
+                Fact.Phase = 0;
+                continue;
+            }
+            if (Injury[I].bCrawling || Injury[I].IsStaggering(Now) || Injury[I].IsShocked(Now)
                 || Traversal[I].Fact.Kind != 0 || !Ground[I].bGrounded)
             {
                 Fact.Phase = 0;
@@ -110,7 +173,7 @@ void UBBBMonsterSpitProcessor::Execute(FMassEntityManager&, FMassExecutionContex
                 Fact.Phase = 4;
                 Fact.StartedAt = Now;
                 Fact.Duration = Rule->Windup;
-                Fact.Goal = Targets[I].TargetLocation - FVector::UpVector * 60;
+                Fact.Goal = Targets[I].TargetLocation;
                 Combats[I].AttackTarget.Reset();
                 Combats[I].bHitAttempted = true;
                 Combats[I].bAttackFinished = true;
@@ -121,40 +184,50 @@ void UBBBMonsterSpitProcessor::Execute(FMassEntityManager&, FMassExecutionContex
             {
                 continue;
             }
-            FBBBSlimeSpawnLocalControlPacket Packet;
-            Packet.Fact.InstanceId = FGuid::NewGuid();
-            Packet.Fact.SourceId = Rules[I].InstanceId;
-            Packet.Fact.Revision = 1;
-            Packet.Fact.Definition = Rule->Slime;
-            Packet.Fact.Location = Positions[I].GetTransform().TransformPosition(Rule->SpitOriginOffset);
-            const FVector Offset = Fact.Goal - Packet.Fact.Location;
-            const float Time = FMath::Clamp(Offset.Size2D() / Rule->Slime->Speed, 0.1f, Rule->Slime->FlightLifetime);
-            Packet.Fact.Velocity = Offset / Time - FVector::UpVector * (World->GetGravityZ() * Rule->Slime->GravityScale * Time * 0.5f);
-            Packet.Fact.EndsAt = Now + Rule->Slime->FlightLifetime;
-            Packet.SourceActor = !Actors.IsEmpty() ? const_cast<AActor*>(Actors[I].Get()) : nullptr;
-            const TWeakObjectPtr<UWorld> WeakWorld = World;
-            Chunk.Defer().PushCommand<FMassDeferredCreateCommand>([WeakWorld, Packet](FMassEntityManager&)
+            const FVector Origin = Positions[I].GetTransform().TransformPosition(Rule->SpitOriginOffset);
+            const AActor* TargetActor = Targets[I].TargetActor.Get();
+            if (!IsValid(TargetActor) || !TargetActor->CanBeDamaged())
             {
-                auto* CurrentWorld = WeakWorld.Get();
-                auto* Config = Packet.Fact.Definition.Get();
-                if (!CurrentWorld || !Config || !Config->IsValid())
-                {
-                    return;
-                }
-                int32 SourceCount = 0;
-                const int32 Total = UBBBSlimeProcessor::Count(*CurrentWorld, Packet.Fact.SourceId, SourceCount);
-                if (Total >= Config->WorldLimit || SourceCount >= Config->SourceLimit)
-                {
-                    UE_LOG(LogTemp, Verbose, TEXT("[BBBSlime] 已达到存活额度 World=%d Source=%d"), Total, SourceCount);
-                    return;
-                }
-                auto* Mass = CurrentWorld->GetSubsystem<UBBBMassSubsystem>();
-                const auto Entity = Mass->CreateEntity(*Config->EntityConfig);
-                if (Entity.IsSet())
-                {
-                    Mass->SubmitInput(Entity, Packet);
-                }
-            });
+                Fact.Phase = 0;
+                State.ReadyAt = Now + Rule->Recovery;
+                continue;
+            }
+            const auto* TargetPawn = Cast<APawn>(TargetActor);
+            const auto* Base = TargetPawn ? TargetPawn->GetMovementBase() : nullptr;
+            const bool bOnMovingPlatform = Base && Base->Mobility == EComponentMobility::Movable;
+            FVector TargetVelocity = TargetActor->GetVelocity();
+            if (bOnMovingPlatform)
+            {
+                TargetVelocity += Base->GetComponentVelocity();
+            }
+            TargetVelocity.Z = 0.0f;
+            const FVector AimPoint = TargetActor->GetActorLocation() - FVector::UpVector * (bOnMovingPlatform ? 12.0f : 42.0f);
+            const float MinimumFlightTime = FMath::Min(0.65f, Rule->Slime->FlightLifetime);
+            const float TravelTime = FMath::Clamp(FVector::Dist2D(Origin, AimPoint) / (Rule->Slime->Speed * 0.8f),
+                MinimumFlightTime, Rule->Slime->FlightLifetime);
+            const FVector Aim = AimPoint + TargetVelocity * TravelTime;
+            FVector AimOffset = Aim - Origin;
+            if (AimOffset.SizeSquared2D() < 1.0f)
+            {
+                AimOffset = Positions[I].GetTransform().GetRotation().GetForwardVector() * Rule->Slime->Speed;
+            }
+            const float YawOffsets[3] = {-14.0f, 0.0f, 14.0f};
+            for (const float Yaw : YawOffsets)
+            {
+                const FVector Horizontal = AimOffset.GetSafeNormal2D().RotateAngleAxis(Yaw, FVector::UpVector) * AimOffset.Size2D();
+                const FVector Offset(Horizontal.X, Horizontal.Y, AimOffset.Z);
+                FBBBSlimeSpawnLocalControlPacket Packet;
+                Packet.Fact.InstanceId = FGuid::NewGuid();
+                Packet.Fact.SourceId = Rules[I].InstanceId;
+                Packet.Fact.Revision = 1;
+                Packet.Fact.Definition = Rule->Slime;
+                Packet.Fact.Location = Origin;
+                Packet.Fact.Velocity = Offset / TravelTime
+                    - FVector::UpVector * (World->GetGravityZ() * Rule->Slime->GravityScale * TravelTime * 0.5f);
+                Packet.Fact.EndsAt = Now + Rule->Slime->FlightLifetime;
+                Packet.SourceActor = !Actors.IsEmpty() ? const_cast<AActor*>(Actors[I].Get()) : nullptr;
+                ReleaseSlime(Packet);
+            }
             Fact.Phase = 3;
             Fact.StartedAt = Now;
             Fact.Duration = Rule->Recovery;

@@ -34,6 +34,7 @@ void FBBBMeleeAnimationProcessor::Update(FBBBMeleeAnimationUpdateContext &Contex
         }
     }
 
+    // 第一次看到镜像时先记下它当前的动作编号
     if (!State.bInitialized && !Context.bCausal)
     {
         State.AttackSequence = Action.AttackSequence;

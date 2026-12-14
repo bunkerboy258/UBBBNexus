@@ -10,6 +10,7 @@ void FBBBCharacterMuzzleProcessor::Update(FBBBCharacterAnimationUpdateContext &C
 {
     FBBBCharacterAnimationFactState &State = Context.RuntimeData.Animation.AnimationFactState;
     State.MuzzleTransformHandRSpace = FTransform::Identity;
+    // 这一帧可能刚换了装备 先让上一把的挂点失效
     State.bHasMuzzle = false;
 
     const ABBBEquipment *Equipment =

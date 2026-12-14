@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 struct FBBBCharacterAppearanceUpdateContext;
-/** 角色外观的Display职责 */
+/** 把选好的身体部件和附件显示出来 成功后再记录版本 */
 class FBBBCharacterAppearanceDisplayProcessor final
 {
 public:

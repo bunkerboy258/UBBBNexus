@@ -51,6 +51,7 @@ void FBBBCharacterRescueCandidateProcessor::Update(FBBBCharacterLifeUpdateContex
         return;
     }
     const UCapsuleComponent *Capsule = Context.Character.GetCapsuleComponent();
+    // 自己倒地时还要检查周围能不能放得下恢复后的胶囊体
     if (Phase == EBBBCharacterLifePhase::Downed)
     {
         FCollisionQueryParams Query(SCENE_QUERY_STAT(BBBRescueRecovery), false);

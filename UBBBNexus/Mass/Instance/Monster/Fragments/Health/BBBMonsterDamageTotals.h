@@ -92,12 +92,14 @@ struct FBBBMonsterDamageTotals final
     }
 
     /**
-     * @param Other	同一玩家的当前结果
+     * @param Other	同一来源对当前小怪的另一份累计记录
      * @return 无
      */
     void Merge(const FBBBMonsterDamageTotals& Other)
     {
         const auto SavedHit = LastHitResult.Sequence >= Other.LastHitResult.Sequence ? LastHitResult : Other.LastHitResult;
+        // 比如本地记到 30 对方随后发来 40 表示这一部位累计到了 40
+        // 同一来源逐项取较大值 重复收到也不会再加一次
         FBBBMonsterPartDamage Combined = Parts;
         Combined.MergeMax(Other.Parts);
         FBBBMonsterStaggerContribution CombinedStagger = Stagger;

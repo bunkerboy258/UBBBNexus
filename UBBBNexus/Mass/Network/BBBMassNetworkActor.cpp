@@ -9,14 +9,34 @@
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Network/BBBMonsterStreamChannel.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/RemoteMessage/Health/FBBBMonsterDamageTotalsRemoteMessagePacket.h"
+#include "Async/ParallelFor.h"
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
 #include "EngineUtils.h"
 #include "ProfilingDebugging/CountersTrace.h"
+#include "HAL/IConsoleManager.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterDefinition.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Presentation/BBBMonsterSpawnPreparationSubsystem.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/AuthorityFact/Network/FBBBMonsterStateAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Slime/Input/AuthorityFact/Network/FBBBSlimeStateAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Slime/Presentation/BBBSlimePresentationActor.h"
+
+namespace
+{
+    TAutoConsoleVariable<int32> MonsterNetPressureCount(TEXT("bbb.Monster.Network.PressureCount"), 320,
+        TEXT("达到此同步数量才按距离移除玩家身后的远端镜像"), ECVF_Default);
+
+    bool OutsidePeerView(const FVector& View, const FVector& Forward, const FVector& Position, double RadiusSq)
+    {
+        const FVector Offset = Position - View;
+        return RadiusSq > 0.0 && Offset.SizeSquared() > RadiusSq && FVector::DotProduct(Offset, Forward) < -150.0;
+    }
+
+    TAutoConsoleVariable<float> MonsterNetRelevancyEnterDistance(TEXT("bbb.Monster.Network.RelevancyEnterDistance"), 12000.0f,
+        TEXT("单客机进入网络同步相关性距离(cm)，<=0 表示关闭按距离裁剪"), ECVF_Default);
+    TAutoConsoleVariable<float> MonsterNetRelevancyExitDistance(TEXT("bbb.Monster.Network.RelevancyExitDistance"), 14000.0f,
+        TEXT("单客机退出网络同步相关性距离(cm)，带迟滞防边界反复 Birth/Forget 抖动"), ECVF_Default);
+}
 
 TRACE_DECLARE_INT_COUNTER(BBBMonsterReliablePayloadBytes, TEXT("BBBMonster/MaxReliablePayloadBytes"));
 TRACE_DECLARE_INT_COUNTER(BBBMonsterMotionPayloadBytes, TEXT("BBBMonster/MaxMotionPayloadBytes"));
@@ -45,7 +65,7 @@ void ABBBMassNetworkActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 void ABBBMassNetworkActor::EndPlay(const EEndPlayReason::Type Reason)
 {
     FWorldDelegates::OnWorldPreActorTick.Remove(ReceiveTickHandle);
-    // 回放跳转会销毁并重建动态复制载体 镜像实体必须跟随其唯一持有者一起回收
+    // 回放跳转时网络对象会重新创建 先回收它在本机创建的镜像以免留下两份
     if (!HasAuthority() && GetWorld() && !GetWorld()->bIsTearingDown)
     {
         UBBBMassSubsystem* Mass = GetWorld()->GetSubsystem<UBBBMassSubsystem>();
@@ -73,6 +93,10 @@ void ABBBMassNetworkActor::EndPlay(const EEndPlayReason::Type Reason)
     }
     LocalEntities.Reset();
     LocalSlimes.Reset();
+    NetIdToGuid.Reset();
+    GuidToNetId.Reset();
+    MotionWireSlots.Reset();
+    ObservedGenerations.Reset();
     Super::EndPlay(Reason);
 }
 
@@ -136,24 +160,110 @@ void ABBBMassNetworkActor::OnRep_Slimes()
 
 void ABBBMassNetworkActor::BeginPublish()
 {
-    Observed.Reset();
+    ++PublishGeneration;
+    if (PublishGeneration == 0)
+    {
+        PublishGeneration = 1;
+        for (uint32& Gen : ObservedGenerations)
+        {
+            Gen = 0;
+        }
+    }
+}
+
+void ABBBMassNetworkActor::MarkObservedBySlot(const FGuid& InstanceId, FMassEntityHandle Entity, int32& InOutSlot)
+{
+    if (Monsters.IsValidIndex(InOutSlot) && Monsters[InOutSlot].InstanceId == InstanceId)
+    {
+        ObservedGenerations[InOutSlot] = PublishGeneration;
+        return;
+    }
+    if (const int32* Index = ReplicationIndices.Find(InstanceId); Index && Monsters.IsValidIndex(*Index))
+    {
+        InOutSlot = *Index;
+        ObservedGenerations[*Index] = PublishGeneration;
+        LocalEntities.Add(InstanceId, Entity);
+    }
+}
+
+const FBBBMonsterReplicationItem* ABBBMassNetworkActor::FindPublishedMonsterBySlot(const FGuid& InstanceId, int32& InOutSlot) const
+{
+    if (Monsters.IsValidIndex(InOutSlot) && Monsters[InOutSlot].InstanceId == InstanceId)
+    {
+        return &Monsters[InOutSlot];
+    }
+    if (const int32* Index = ReplicationIndices.Find(InstanceId); Index && Monsters.IsValidIndex(*Index))
+    {
+        InOutSlot = *Index;
+        return &Monsters[*Index];
+    }
+    InOutSlot = INDEX_NONE;
+    return nullptr;
+}
+
+FGuid ABBBMassNetworkActor::FindInstanceId(uint16 NetId) const
+{
+    return NetId != 0 ? NetIdToGuid.FindRef(NetId) : FGuid();
+}
+
+uint16 ABBBMassNetworkActor::AllocateNetId(const FGuid& InstanceId)
+{
+    if (const uint16* Existing = GuidToNetId.Find(InstanceId))
+    {
+        return *Existing;
+    }
+    for (int32 Attempt = 0; Attempt < 65535; ++Attempt)
+    {
+        const uint16 Candidate = NextNetId == 0 ? 1 : NextNetId;
+        NextNetId = Candidate == MAX_uint16 ? 1 : static_cast<uint16>(Candidate + 1);
+        if (!NetIdToGuid.Contains(Candidate))
+        {
+            NetIdToGuid.Add(Candidate, InstanceId);
+            GuidToNetId.Add(InstanceId, Candidate);
+            return Candidate;
+        }
+    }
+    return 0;
 }
 
 void ABBBMassNetworkActor::Publish(FBBBMonsterReplicationItem&& State, FMassEntityHandle Entity,
-    const TMap<int64, FBBBMonsterDamageTotals>& Damage, bool bUpdateAction)
+    const TMap<int64, FBBBMonsterDamageTotals>& Damage, bool bUpdateAction, int32* InOutSlot)
 {
     const FGuid Id = State.InstanceId;
-    Observed.Add(Id);
-    LocalEntities.Add(Id, Entity);
-    const int32* ExistingIndex = ReplicationIndices.Find(Id);
-    if (!ExistingIndex)
+    int32 SlotIndex = INDEX_NONE;
+    // 先试上次记住的位置 数组整理后可能换了对象 所以还得核对实例编号
+    if (InOutSlot && Monsters.IsValidIndex(*InOutSlot) && Monsters[*InOutSlot].InstanceId == Id)
     {
-        ReplicationIndices.Add(Id, Monsters.AddDefaulted());
-        ExistingIndex = ReplicationIndices.Find(Id);
-        bUpdateAction = true;
+        SlotIndex = *InOutSlot;
+    }
+    else if (const int32* Found = ReplicationIndices.Find(Id); Found && Monsters.IsValidIndex(*Found))
+    {
+        SlotIndex = *Found;
     }
 
-    auto& Existing = Monsters[*ExistingIndex];
+    if (SlotIndex == INDEX_NONE)
+    {
+        SlotIndex = Monsters.AddDefaulted();
+        ObservedGenerations.Add(PublishGeneration);
+        MotionWireSlots.AddDefaulted();
+        ReplicationIndices.Add(Id, SlotIndex);
+        LocalEntities.Add(Id, Entity);
+        Monsters[SlotIndex].NetId = AllocateNetId(Id);
+        bUpdateAction = true;
+    }
+    else
+    {
+        ObservedGenerations[SlotIndex] = PublishGeneration;
+    }
+    if (InOutSlot)
+    {
+        *InOutSlot = SlotIndex;
+    }
+
+    auto& Existing = Monsters[SlotIndex];
+    const uint16 AssignedNetId = Existing.NetId != 0 ? Existing.NetId : AllocateNetId(Id);
+    Existing.NetId = AssignedNetId;
+    State.NetId = AssignedNetId;
     const bool bActionChanged = Existing.InstanceId != Id || Existing.Behavior != State.Behavior
         || Existing.Traversal.Serial != State.Traversal.Serial || Existing.Traversal.Kind != State.Traversal.Kind
         || Existing.Special.Serial != State.Special.Serial || Existing.Special.Phase != State.Special.Phase
@@ -208,11 +318,13 @@ namespace
 {
     using ERecord = FBBBMonsterStreamRecord::EKind;
 
-    FBBBMonsterStreamRecord MakeActionRecord(const FBBBMonsterReplicationItem& State, ERecord Kind)
+    FBBBMonsterStreamRecord MakeActionRecord(const FBBBMonsterReplicationItem& State, ERecord Kind,
+        const UBBBMonsterSpawnPreparationSubsystem* Preparation = nullptr)
     {
         FBBBMonsterStreamRecord Record;
         Record.Kind = Kind;
         Record.Action.InstanceId = State.InstanceId;
+        Record.Action.NetId = State.NetId;
         Record.Action.BirthSeed = State.BirthSeed;
         Record.Action.Revision = State.Revision;
         Record.Action.Traversal = State.Traversal;
@@ -225,18 +337,22 @@ namespace
         Record.Action.ActionId = State.ActionId;
         Record.Action.StateEnteredTime = State.StateEnteredTime;
         Record.Action.CrawlStartedAt = State.CrawlStartedAt;
-        if (Kind == ERecord::Birth && State.Definition)
+        if (Kind == ERecord::Birth)
         {
-            Record.DefinitionPath = State.Definition->GetPathName();
+            const int32 TypeIndex = (Preparation && State.Definition)
+                ? Preparation->FindTypeIndex(*State.Definition) : INDEX_NONE;
+            Record.MonsterTypeIndex = (TypeIndex >= 0 && TypeIndex < MAX_uint8)
+                ? static_cast<uint8>(TypeIndex) : MAX_uint8;
         }
         return Record;
     }
 
-    FBBBMonsterStreamRecord MakeDamageRecord(const FGuid& Id, const FBBBMonsterDamageTotals& Damage, bool bInitial)
+    FBBBMonsterStreamRecord MakeDamageRecord(const FGuid& Id, uint16 NetId, const FBBBMonsterDamageTotals& Damage, bool bInitial)
     {
         FBBBMonsterStreamRecord Record;
         Record.Kind = bInitial ? ERecord::InitialDamage : ERecord::Damage;
         Record.Action.InstanceId = Id;
+        Record.Action.NetId = NetId;
         Record.Damage = Damage;
         return Record;
     }
@@ -267,13 +383,20 @@ void ABBBMassNetworkActor::EndPublish()
 {
     for (int32 Index = Monsters.Num() - 1; Index >= 0; --Index)
     {
-        const FGuid Id = Monsters[Index].InstanceId;
-        if (!Observed.Contains(Id))
+        if (ObservedGenerations[Index] != PublishGeneration)
         {
+            const FGuid Id = Monsters[Index].InstanceId;
             LocalEntities.Remove(Id);
             ReplicationIndices.Remove(Id);
             DamageRevisions.Remove(Id);
+            uint16 RemovedNetId = 0;
+            if (GuidToNetId.RemoveAndCopyValue(Id, RemovedNetId))
+            {
+                NetIdToGuid.Remove(RemovedNetId);
+            }
             Monsters.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+            ObservedGenerations.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+            MotionWireSlots.RemoveAtSwap(Index, 1, EAllowShrinking::No);
             if (Monsters.IsValidIndex(Index))
             {
                 ReplicationIndices.Add(Monsters[Index].InstanceId, Index);
@@ -299,6 +422,16 @@ void ABBBMassNetworkActor::EndPublish()
             It.RemoveCurrent();
         }
     }
+
+    struct FPeerJob
+    {
+        ABBBMonsterStreamChannel* Channel = nullptr;
+        FVector View = FVector::ZeroVector;
+        FVector Forward = FVector::ForwardVector;
+        int32 MotionBudgetBytes = 0;
+        FPeerFrameOutput Output;
+    };
+    TArray<FPeerJob, TInlineAllocator<8>> ReadyPeers;
     for (auto It = World.GetPlayerControllerIterator(); It; ++It)
     {
         auto* Controller = It->Get();
@@ -315,18 +448,118 @@ void ABBBMassNetworkActor::EndPublish()
             {
                 Channel->SetControl();
                 Channel->MotionChannel = SpawnStream(World, Controller, false);
+                // 给新通道错开发送起点 避免所有玩家都挤在同一帧打包
+                Channel->NextSendTime = Now + static_cast<float>(PeerChannels.Num() % 4) * 0.016f;
             }
         }
         if (auto* Channel = Peer.Get(); Channel && Now >= Channel->NextSendTime && Connection->IsNetReady())
         {
-            Channel->NextSendTime = Now + 0.066f;
-            const APawn* Pawn = Controller->GetPawn();
-            const FVector View = Pawn ? Pawn->GetActorLocation() : Controller->GetFocalLocation();
-            // 连接预算已预留引擎分片包头 继续为远程调用字段头保留空间
+            Channel->NextSendTime = Now + (PeerChannels.Num() >= 5 ? 0.080f : 0.066f);
+            FVector View;
+            FRotator Rotation;
+            Controller->GetPlayerViewPoint(View, Rotation);
             constexpr int32 MotionRpcEnvelopeBytes = 16;
             const int32 MotionBudgetBytes = FMath::Min(FBBBMonsterStreamBatch::MotionBytes,
                 Connection->GetMaxSingleBunchSizeBits() / 8 - MotionRpcEnvelopeBytes);
-            SendPeerFrame(*Channel, View, Now, MotionBudgetBytes);
+            FPeerJob& Job = ReadyPeers.AddDefaulted_GetRef();
+            Job.Channel = Channel;
+            Job.View = View;
+            Job.Forward = Rotation.Vector();
+            Job.MotionBudgetBytes = MotionBudgetBytes;
+        }
+    }
+
+    if (!ReadyPeers.IsEmpty())
+    {
+        const float EnterDistance = Monsters.Num() >= FMath::Max(1, MonsterNetPressureCount.GetValueOnGameThread())
+            ? MonsterNetRelevancyEnterDistance.GetValueOnGameThread() : 0.0f;
+        const double RelevancyEnterDistSq = EnterDistance > 0.0f
+            ? FMath::Square(static_cast<double>(EnterDistance)) : 0.0;
+        const double RelevancyExitDistSq = EnterDistance > 0.0f
+            ? FMath::Square(static_cast<double>(FMath::Max(MonsterNetRelevancyExitDistance.GetValueOnGameThread(), EnterDistance + 1000.0f)))
+            : 0.0;
+
+        // 多个玩家可能同时看见同一只小怪 变化的记录尽量只编码一次
+        TArray<int32, TInlineAllocator<256>> DirtyMotionIndices;
+        for (int32 Index = 0; Index < Monsters.Num(); ++Index)
+        {
+            const auto& State = Monsters[Index];
+            const auto& Cached = MotionWireSlots[Index];
+            if (Cached.Key == State.Revision && Cached.Value.IsValid())
+            {
+                continue;
+            }
+            if (RelevancyExitDistSq > 0.0)
+            {
+                bool bRelevantToAnyPeer = false;
+                for (const auto& Job : ReadyPeers)
+                {
+                    if (!OutsidePeerView(Job.View, Job.Forward, State.Location, RelevancyExitDistSq))
+                    {
+                        bRelevantToAnyPeer = true;
+                        break;
+                    }
+                }
+                if (!bRelevantToAnyPeer)
+                {
+                    continue;
+                }
+            }
+            DirtyMotionIndices.Add(Index);
+        }
+        if (!DirtyMotionIndices.IsEmpty())
+        {
+            ParallelFor(DirtyMotionIndices.Num(), [&](int32 Slot)
+            {
+                const int32 MonsterIdx = DirtyMotionIndices[Slot];
+                const auto& State = Monsters[MonsterIdx];
+                FBBBMonsterStreamRecord Record = MakeActionRecord(State, ERecord::Motion);
+                FBBBMonsterStreamBatch::EncodeRecord(Record, MotionWireSlots[MonsterIdx].Value);
+                MotionWireSlots[MonsterIdx].Key = State.Revision;
+            });
+        }
+
+        // 各个连接按自己的视角挑选要发的记录 并行整理完再回到游戏线程发送
+        ParallelFor(ReadyPeers.Num(), [&](int32 PeerIndex)
+        {
+            auto& Job = ReadyPeers[PeerIndex];
+            BuildPeerFrame(*Job.Channel, Job.View, Job.Forward, Now, Job.MotionBudgetBytes,
+                RelevancyEnterDistSq, RelevancyExitDistSq, Job.Output);
+        });
+
+        for (auto& Job : ReadyPeers)
+        {
+            auto& Channel = *Job.Channel;
+            auto& Out = Job.Output;
+            if (!Out.ReliableBatch.IsEmpty())
+            {
+                MaxReliablePayloadBytes = FMath::Max(MaxReliablePayloadBytes, (Out.ReliableBatch.PayloadBits + 7) / 8);
+                TRACE_COUNTER_SET(BBBMonsterReliablePayloadBytes, MaxReliablePayloadBytes);
+                const uint32 Sequence = Channel.SendReliable(Out.ReliableBatch);
+                for (const auto& Id : Out.Born)
+                {
+                    auto& Subscription = Channel.Subscriptions.FindChecked(Id);
+                    Subscription.BirthSequence = Sequence;
+                    Subscription.DeliverySequence = Sequence;
+                }
+                for (const auto& Id : Out.Changed)
+                {
+                    Channel.Subscriptions.FindChecked(Id).DeliverySequence = Sequence;
+                }
+                for (const auto& Id : Out.Forgotten)
+                {
+                    Channel.Subscriptions.Remove(Id);
+                }
+            }
+            if (auto* Motion = Channel.MotionChannel.Get())
+            {
+                for (auto& MotionBatch : Out.MotionBatches)
+                {
+                    MaxMotionPayloadBytes = FMath::Max(MaxMotionPayloadBytes, (MotionBatch.PayloadBits + 7) / 8);
+                    TRACE_COUNTER_SET(BBBMonsterMotionPayloadBytes, MaxMotionPayloadBytes);
+                    Motion->ClientReceiveMotion(MotionBatch);
+                }
+            }
         }
     }
 
@@ -349,27 +582,30 @@ void ABBBMassNetworkActor::EndPublish()
     TRACE_COUNTER_SET(BBBMonsterStreamPeers, PeerChannels.Num());
 }
 
-void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, const FVector& View, float Now, int32 MotionBudgetBytes)
+void ABBBMassNetworkActor::BuildPeerFrame(ABBBMonsterStreamChannel& Channel, const FVector& View, const FVector& Forward, float Now, int32 MotionBudgetBytes,
+    double RelevancyEnterDistSq, double RelevancyExitDistSq, FPeerFrameOutput& Out) const
 {
     TRACE_CPUPROFILER_EVENT_SCOPE(BBBMonsterSendPeerFrame);
+    TSet<FGuid, DefaultKeyFuncs<FGuid>, TInlineSetAllocator<32>> ForgottenSet;
     if (Channel.CanSendReliable())
     {
-        FBBBMonsterStreamBatch Batch;
-        TArray<FGuid, TInlineAllocator<32>> Forgotten;
-        TArray<FGuid, TInlineAllocator<32>> Changed;
-        TArray<FGuid, TInlineAllocator<32>> Born;
+        auto& Batch = Out.ReliableBatch;
         for (const auto& Pair : Channel.Subscriptions)
         {
-            if (!ReplicationIndices.Contains(Pair.Key))
+            const int32* MonsterIdx = ReplicationIndices.Find(Pair.Key);
+            const bool bOutOfRange = MonsterIdx && OutsidePeerView(View, Forward, Monsters[*MonsterIdx].Location, RelevancyExitDistSq);
+            if (!MonsterIdx || bOutOfRange)
             {
                 FBBBMonsterStreamRecord Record;
                 Record.Kind = ERecord::Forget;
                 Record.Action.InstanceId = Pair.Key;
+                Record.Action.NetId = Pair.Value.NetId;
                 if (!Batch.TryAdd(MoveTemp(Record), FBBBMonsterStreamBatch::ReliableBytes))
                 {
                     break;
                 }
-                Forgotten.Add(Pair.Key);
+                Out.Forgotten.Add(Pair.Key);
+                ForgottenSet.Add(Pair.Key);
             }
         }
 
@@ -378,9 +614,23 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
         {
             const int32 Index = (Channel.ReliableCursor + Offset) % Monsters.Num();
             const auto& State = Monsters[Index];
+            if (ForgottenSet.Contains(State.InstanceId))
+            {
+                continue;
+            }
             const auto* Subscription = Channel.Subscriptions.Find(State.InstanceId);
+            if (!Subscription)
+            {
+                // 暂时离得太远就不为这个玩家创建镜像 靠近后再发当时的完整状态
+                if (OutsidePeerView(View, Forward, State.Location, RelevancyEnterDistSq))
+                {
+                    continue;
+                }
+                Work.Add(Index);
+                continue;
+            }
             const auto* Versions = DamageRevisions.Find(State.InstanceId);
-            if (!Subscription || (State.Behavior == EBBBMonsterBehavior::Dead && !Subscription->bSentDeathPose)
+            if ((State.Behavior == EBBBMonsterBehavior::Dead && !Subscription->bSentDeathPose)
                 || (Versions && Versions->ContainsByPredicate([Subscription](uint64 Version)
                 { return Version > Subscription->DamageRevision; })))
             {
@@ -408,7 +658,7 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
             Work.StableSort([&Priority](int32 L, int32 R) { return Priority(L) < Priority(R); });
         }
 
-        // 轮转起点为各优先档提供确定的遍历顺序
+        const auto* Preparation = GetWorld() ? GetWorld()->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>() : nullptr;
         int32 Processed = 0;
         for (const int32 Index : Work)
         {
@@ -417,13 +667,19 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
             auto* Subscription = Channel.Subscriptions.Find(Id);
             if (!Subscription)
             {
-                if (!Batch.TryAdd(MakeActionRecord(State, ERecord::Birth), FBBBMonsterStreamBatch::ReliableBytes))
+                const auto BirthRecord = MakeActionRecord(State, ERecord::Birth, Preparation);
+                if (BirthRecord.MonsterTypeIndex == MAX_uint8)
+                {
+                    continue;
+                }
+                if (!Batch.TryAdd(BirthRecord, FBBBMonsterStreamBatch::ReliableBytes))
                 {
                     break;
                 }
                 Subscription = &Channel.Subscriptions.Add(Id);
+                Subscription->NetId = State.NetId;
                 Subscription->InitialDamageThrough = LatestDamageRevision;
-                Born.Add(Id);
+                Out.Born.Add(Id);
             }
 
             if (const auto* Versions = DamageRevisions.Find(Id))
@@ -442,14 +698,14 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
                 {
                     const uint64 Revision = (*Versions)[Part];
                     const bool bInitial = Revision <= Subscription->InitialDamageThrough;
-                    if (!Batch.TryAdd(MakeDamageRecord(Id, State.Contributions[Part], bInitial),
+                    if (!Batch.TryAdd(MakeDamageRecord(Id, State.NetId, State.Contributions[Part], bInitial),
                         FBBBMonsterStreamBatch::ReliableBytes))
                     {
                         bBatchFull = true;
                         break;
                     }
                     Subscription->DamageRevision = Revision;
-                    Changed.AddUnique(Id);
+                    Out.Changed.AddUnique(Id);
                 }
                 if (bBatchFull)
                 {
@@ -458,12 +714,16 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
             }
             if (State.Behavior == EBBBMonsterBehavior::Dead && !Subscription->bSentDeathPose)
             {
-                if (!Batch.TryAdd(MakeActionRecord(State, ERecord::Motion), FBBBMonsterStreamBatch::ReliableBytes))
+                const auto& CachedMotion = MotionWireSlots[Index];
+                const bool bAddedDeathPose = (CachedMotion.Key == State.Revision && CachedMotion.Value.IsValid())
+                    ? Batch.TryAddEncoded(CachedMotion.Value, FBBBMonsterStreamBatch::ReliableBytes)
+                    : Batch.TryAdd(MakeActionRecord(State, ERecord::Motion), FBBBMonsterStreamBatch::ReliableBytes);
+                if (!bAddedDeathPose)
                 {
                     break;
                 }
                 Subscription->bSentDeathPose = true;
-                Changed.AddUnique(Id);
+                Out.Changed.AddUnique(Id);
             }
             ++Processed;
         }
@@ -471,30 +731,9 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
         {
             Channel.ReliableCursor = (Channel.ReliableCursor + Processed) % Monsters.Num();
         }
-        if (!Batch.Records.IsEmpty())
-        {
-            MaxReliablePayloadBytes = FMath::Max(MaxReliablePayloadBytes, (Batch.PayloadBits + 7) / 8);
-            TRACE_COUNTER_SET(BBBMonsterReliablePayloadBytes, MaxReliablePayloadBytes);
-            const uint32 Sequence = Channel.SendReliable(Batch);
-            for (const auto& Id : Born)
-            {
-                auto& Subscription = Channel.Subscriptions.FindChecked(Id);
-                Subscription.BirthSequence = Sequence;
-                Subscription.DeliverySequence = Sequence;
-            }
-            for (const auto& Id : Changed)
-            {
-                Channel.Subscriptions.FindChecked(Id).DeliverySequence = Sequence;
-            }
-            for (const auto& Id : Forgotten)
-            {
-                Channel.Subscriptions.Remove(Id);
-            }
-        }
     }
 
-    auto* Motion = Channel.MotionChannel.Get();
-    if (!Motion || MotionBudgetBytes <= 0 || Monsters.IsEmpty())
+    if (!Channel.MotionChannel.IsValid() || MotionBudgetBytes <= 0 || Monsters.IsEmpty())
     {
         return;
     }
@@ -506,9 +745,20 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
             const int32 Index = Channel.MotionCursor % Monsters.Num();
             const auto& State = Monsters[Index];
             auto* Subscription = Channel.Subscriptions.Find(State.InstanceId);
-            if (Subscription && Channel.IsDelivered(Subscription->BirthSequence))
+            if (Subscription && Channel.IsDelivered(Subscription->BirthSequence) && !ForgottenSet.Contains(State.InstanceId))
             {
+                // 死亡姿势已经送达的身体不再反复发送移动记录
+                if (State.Behavior == EBBBMonsterBehavior::Dead && Subscription->bSentDeathPose)
+                {
+                    Channel.MotionCursor = (Index + 1) % Monsters.Num();
+                    continue;
+                }
                 const double Distance = FVector::DistSquared(View, State.Location);
+                if (OutsidePeerView(View, Forward, State.Location, RelevancyExitDistSq))
+                {
+                    Channel.MotionCursor = (Index + 1) % Monsters.Num();
+                    continue;
+                }
                 const bool bHigh = Distance < FMath::Square(2500.0)
                     || (Distance < FMath::Square(6000.0) && State.Traversal.Kind != 0);
                 const float Interval = bHigh ? 0.066f : Distance < FMath::Square(8000.0) ? 0.18f : 0.5f;
@@ -518,7 +768,11 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
                     Channel.MotionCursor = (Index + 1) % Monsters.Num();
                     continue;
                 }
-                if (!Batch.TryAdd(MakeActionRecord(State, ERecord::Motion), MotionBudgetBytes))
+                const auto& CachedMotion = MotionWireSlots[Index];
+                const bool bAdded = (CachedMotion.Key == State.Revision && CachedMotion.Value.IsValid())
+                    ? Batch.TryAddEncoded(CachedMotion.Value, MotionBudgetBytes)
+                    : Batch.TryAdd(MakeActionRecord(State, ERecord::Motion), MotionBudgetBytes);
+                if (!bAdded)
                 {
                     break;
                 }
@@ -528,19 +782,18 @@ void ABBBMassNetworkActor::SendPeerFrame(ABBBMonsterStreamChannel& Channel, cons
             }
             Channel.MotionCursor = (Index + 1) % Monsters.Num();
         }
-        if (Batch.Records.IsEmpty())
+        if (Batch.IsEmpty())
         {
             break;
         }
-        MaxMotionPayloadBytes = FMath::Max(MaxMotionPayloadBytes, (Batch.PayloadBits + 7) / 8);
-        TRACE_COUNTER_SET(BBBMonsterMotionPayloadBytes, MaxMotionPayloadBytes);
-        Motion->ClientReceiveMotion(Batch);
+        Out.MotionBatches.Add(MoveTemp(Batch));
     }
 }
 
 bool ABBBMassNetworkActor::CanRetireMonster(const FGuid& Id) const
 {
     const auto* Versions = DamageRevisions.Find(Id);
+    // 各个玩家收到的进度可能不同 回收前逐个检查仍订阅这只小怪的连接
     for (const auto& Pair : PeerChannels)
     {
         if (const auto* Channel = Pair.Value.Get())
@@ -575,6 +828,7 @@ bool ABBBMassNetworkActor::ReportLocalDamage(const FGuid& InstanceId, const FBBB
     }
     if (Contribution.IsValid())
     {
+        // 同一只小怪在真正发送前可能又有变化 这里保留最新的一份累计结果
         PendingDamageReports.Add(InstanceId, Contribution);
     }
     return false;
@@ -627,6 +881,7 @@ void ABBBMassNetworkActor::FlushPendingDamageReports()
     }
     const auto* Driver = World.GetNetDriver();
     const auto* Connection = Driver ? Driver->ServerConnection.Get() : nullptr;
+    // 连接暂时发不出去时保留待发送记录 不提前当成已经交付
     if (Connection && !Connection->IsNetReady())
     {
         return;
@@ -635,14 +890,15 @@ void ABBBMassNetworkActor::FlushPendingDamageReports()
     FBBBMonsterStreamBatch Batch;
     for (auto It = PendingDamageReports.CreateIterator(); It; ++It)
     {
-        if (!Batch.TryAdd(MakeDamageRecord(It.Key(), It.Value(), false), FBBBMonsterStreamBatch::ReliableBytes))
+        const uint16 NetId = GuidToNetId.FindRef(It.Key());
+        if (!Batch.TryAdd(MakeDamageRecord(It.Key(), NetId, It.Value(), false), FBBBMonsterStreamBatch::ReliableBytes))
         {
             break;
         }
         SubmittedDamage.Add(It.Key(), It.Value());
         It.RemoveCurrent();
     }
-    if (!Batch.Records.IsEmpty())
+    if (!Batch.IsEmpty())
     {
         NextUploadAt = Now + 0.066f;
         Channel->SendUpload(Batch);
@@ -663,10 +919,16 @@ void ABBBMassNetworkActor::ReceivePlayerDamage(const FGuid& InstanceId, const FB
 bool ABBBMassNetworkActor::ReceiveMonsterRecord(const FBBBMonsterStreamRecord& Record)
 {
     const auto& Item = Record.Action;
-    const FGuid Id = Item.InstanceId;
+    // 出生记录建立短编号和实例编号的对应关系 后续更新才找得到目标
+    if (Record.Kind == ERecord::Birth && Item.NetId != 0 && Item.InstanceId.IsValid())
+    {
+        NetIdToGuid.Add(Item.NetId, Item.InstanceId);
+        GuidToNetId.Add(Item.InstanceId, Item.NetId);
+    }
+    const FGuid Id = Item.InstanceId.IsValid() ? Item.InstanceId : FindInstanceId(Item.NetId);
     if (!Id.IsValid())
     {
-        return false;
+        return Record.Kind != ERecord::Birth && Record.Kind != ERecord::Damage && Record.Kind != ERecord::InitialDamage;
     }
     if (Record.Kind == ERecord::Forget)
     {
@@ -706,6 +968,7 @@ bool ABBBMassNetworkActor::ReceiveMonsterRecord(const FBBBMonsterStreamRecord& R
     }
 
     const auto* Last = ReceivedRevisions.Find(Id);
+    // 已处理过的版本不重复应用 旧位置也不能把镜像拖回去
     if (Last && int32(Item.Revision - *Last) <= 0)
     {
         return true;
@@ -716,16 +979,17 @@ bool ABBBMassNetworkActor::ReceiveMonsterRecord(const FBBBMonsterStreamRecord& R
         {
             return true;
         }
-        const FSoftObjectPath Path(Record.DefinitionPath);
-        const auto* Definition = Cast<UBBBMonsterDefinition>(Path.TryLoad());
-        if (!Definition || !Definition->EntityConfig)
+        auto* Preparation = GetWorld()->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
+        if (Preparation && !Preparation->IsInitialized() && Preparation->GetFailure().IsEmpty())
         {
-            UE_LOG(LogTemp, Error, TEXT("小怪初始快照缺少配置 %s"), *Record.DefinitionPath);
+            // 本地还没准备好时保留这一批 等下次从这里继续
             return false;
         }
-        Entity = Mass->CreateEntity(*Definition->EntityConfig);
-        if (!Entity.IsSet())
+        const UBBBMonsterDefinition* Definition = nullptr;
+        Entity = Preparation ? Preparation->CreateMirrorMonster(Record.MonsterTypeIndex, Definition) : FMassEntityHandle();
+        if (!Entity.IsSet() || !Definition)
         {
+            UE_LOG(LogTemp, Error, TEXT("[BBBMassNetwork] 拒绝创建未初始化的客机镜像僵尸 TypeIndex=%u"), Record.MonsterTypeIndex);
             return false;
         }
         LocalEntities.Add(Id, Entity);
@@ -736,8 +1000,11 @@ bool ABBBMassNetworkActor::ReceiveMonsterRecord(const FBBBMonsterStreamRecord& R
     auto& Current = Monsters[ReplicationIndices.FindChecked(Id)];
     auto* Definition = Current.Definition.Get();
     const uint32 BirthSeed = Current.BirthSeed;
+    const uint16 CachedNetId = Item.NetId != 0 ? Item.NetId : Current.NetId;
     auto Contributions = MoveTemp(Current.Contributions);
     Current = Item;
+    Current.InstanceId = Id;
+    Current.NetId = CachedNetId;
     Current.Definition = Definition;
     Current.BirthSeed = BirthSeed;
     Current.Contributions = MoveTemp(Contributions);
@@ -779,9 +1046,15 @@ void ABBBMassNetworkActor::ForgetMonster(const FGuid& Id)
     ReceivedRevisions.Remove(Id);
     SubmittedDamage.Remove(Id);
     PendingDamageReports.Remove(Id);
+    uint16 RemovedNetId = 0;
+    if (GuidToNetId.RemoveAndCopyValue(Id, RemovedNetId))
+    {
+        NetIdToGuid.Remove(RemovedNetId);
+    }
     int32 Index = INDEX_NONE;
     if (ReplicationIndices.RemoveAndCopyValue(Id, Index))
     {
+        // RemoveAtSwap 会把最后一个元素补到空位 还要更新被挪动对象的索引
         Monsters.RemoveAtSwap(Index, 1, EAllowShrinking::No);
         if (Monsters.IsValidIndex(Index))
         {
@@ -796,7 +1069,7 @@ void ABBBMassNetworkActor::PublishReplay()
     FBBBMonsterStreamBatch Batch;
     const auto Flush = [&]()
     {
-        if (Batch.Records.IsEmpty())
+        if (Batch.IsEmpty())
         {
             return;
         }
@@ -821,12 +1094,18 @@ void ABBBMassNetworkActor::PublishReplay()
             ensureMsgf(bAdded, TEXT("回放小怪单条记录超出预算"));
         }
     };
+    const auto* Preparation = GetWorld() ? GetWorld()->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>() : nullptr;
     for (const auto& State : Monsters)
     {
-        Add(MakeActionRecord(State, ERecord::Birth));
+        const auto BirthRecord = MakeActionRecord(State, ERecord::Birth, Preparation);
+        if (BirthRecord.MonsterTypeIndex == MAX_uint8)
+        {
+            continue;
+        }
+        Add(BirthRecord);
         for (const auto& Contribution : State.Contributions)
         {
-            Add(MakeDamageRecord(State.InstanceId, Contribution, false));
+            Add(MakeDamageRecord(State.InstanceId, State.NetId, Contribution, false));
         }
     }
     Flush();
@@ -883,7 +1162,9 @@ void ABBBMassNetworkActor::ReceiveReplay()
     }
     for (const auto* Record : Damage)
     {
-        if (NewBirths.Contains(Record->Action.InstanceId))
+        const FGuid ResolvedId = Record->Action.InstanceId.IsValid()
+            ? Record->Action.InstanceId : FindInstanceId(Record->Action.NetId);
+        if (NewBirths.Contains(ResolvedId))
         {
             FBBBMonsterStreamRecord Initial = *Record;
             Initial.Kind = ERecord::InitialDamage;

@@ -12,6 +12,7 @@ void UBBBCharacterQuickMeleeContactLogicAnimNotifyState::NotifyBegin(USkeletalMe
     if (Character && !Character->IsNetworkMirror() &&
         Character->RuntimeData.Interaction.ReadInteractionUseState().Fact.bQuickMelee)
     {
+        // 动作开始和结束用同一个编号 不能在结束时再取角色最新的编号
         const int32 Token = Character->GetCharacterUseSerial();
         Tokens.Add(Mesh, Token);
         Character->SubmitInput(FBBBCharacterMeleeBeginLocalControlPacket{{Token}});

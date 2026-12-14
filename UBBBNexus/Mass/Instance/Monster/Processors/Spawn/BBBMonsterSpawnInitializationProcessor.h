@@ -3,13 +3,13 @@
 #include "MassProcessor.h"
 #include "BBBMonsterSpawnInitializationProcessor.generated.h"
 
-/** 创建批次中写入位置与固定归属 */
+/** 批量创建小怪时先写入每只的位置和归属 */
 UCLASS()
 class ABBB_EVAC_API UBBBMonsterSpawnInitializationProcessor final : public UMassProcessor
 {
     GENERATED_BODY()
 public:
-    /** @return 构造非自动运行的出生初始化查询 */
+    /** 由创建这批实体的代码调用 不跟着每帧自动执行 */
     UBBBMonsterSpawnInitializationProcessor();
 protected:
     virtual void ConfigureQueries(const TSharedRef<FMassEntityManager>& EntityManager) override;

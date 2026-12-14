@@ -60,6 +60,7 @@ void FBBBMinigunActionProcessor::Update(FBBBMinigunActionUpdateContext &Context)
         State.bReloadCompletedThisFrame = false;
     }
 
+    // 镜像使用收到的动作状态 不再按本机玩家的输入推进同一动作
     if (!Context.bCausal)
     {
         if (State.FireSequence != Context.RuntimeData.Animation.ReadMinigunAnimationState().FireSequence
@@ -120,6 +121,7 @@ void FBBBMinigunActionProcessor::Update(FBBBMinigunActionUpdateContext &Context)
 
     const bool bDriveMotor = Input.bPrimaryRequested && !State.bFireBlocked && !State.bIsReloading
         && State.LoadedAmmo > 0;
+    // 进入旋转状态时只记一次开始后的时间点 持续更新不能每帧把它往后推
     if (bDriveMotor && !State.bIsSpinning)
     {
         State.NextFireTimeSeconds = Context.World.GetTimeSeconds() + FMath::Max(0.0f, Context.Definition.SpinUpSeconds);
@@ -160,7 +162,7 @@ void FBBBMinigunActionProcessor::Update(FBBBMinigunActionUpdateContext &Context)
                     *Context.Equipment.GetName(), *Context.Definition.GetPathName(), State.FireSequence,
                     Context.Definition.FireInterval, ActualFireInterval, CurrentTimeSeconds);
 
-                // 仅本机已成立的开火进入发射扩展 镜像分支在前面返回
+                // 本机先提交实体的出生输入 再通知装备做额外表现 镜像在前面已经返回
                 const FTransform MuzzleTransform = Context.WeaponMesh.GetSocketTransform(Context.Definition.MuzzleSocketName);
                 SpawnProjectile(Context);
 
@@ -223,9 +225,11 @@ void FBBBMinigunActionProcessor::SpawnProjectile(FBBBMinigunActionUpdateContext&
     Packet.TracerLengthCm = Definition->TracerLengthCm;
     Packet.TracerWidthCm = Definition->TracerWidthCm;
     Packet.TracerColor = Definition->TracerColor;
+    // 镜像也要创建实体来显示轨迹 所以在出生包里单独标明谁可以提交伤害
     Packet.bCanCauseDamage = Context.bCausal;
 
     TArray<FMassEntityHandle> Entities;
+    // 这里直接取一批实体 逐个交给 SubmitInput 不经过世界帧尾的批次队列
     if (!Mass->AcquireProjectiles(*Definition->EntityConfig, Definition->ProjectilesPerShot, Entities))
     {
         return;

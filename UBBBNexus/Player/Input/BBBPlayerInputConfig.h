@@ -4,7 +4,7 @@
 class UInputAction;
 
 USTRUCT(BlueprintType)
-//聚合输入处理参数与角色输入动作
+/** 角色使用的输入动作和采样参数 */
 struct FBBBPlayerInputConfig
 {
     GENERATED_BODY()

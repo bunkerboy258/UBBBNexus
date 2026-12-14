@@ -1,7 +1,7 @@
 #pragma once
 #include "BBBWork/UBBBNexus/Character/Logic/System/PickupSystem/DomainData/States/BBBCharacterPickupState.h"
 #include "BBBCharacterPickupDomainState.generated.h"
-/** 角色拾取领域的唯一状态持有者 */
+/** 记录角色正在进行的拾取和等待处理的物品交付 */
 USTRUCT()
 struct FBBBCharacterPickupDomainState final
 {

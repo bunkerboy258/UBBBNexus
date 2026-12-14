@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 角色外观的独立输入 */
+/** 按部位指定基础模型 资源名对应角色配置中的条目 */
 struct FBBBCharacterAppearanceBaseLocalControlPacket final
 {
     /** 基础显示部件 */

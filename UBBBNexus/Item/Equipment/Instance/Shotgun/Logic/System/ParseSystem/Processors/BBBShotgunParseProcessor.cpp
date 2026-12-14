@@ -8,6 +8,7 @@ namespace
     {
         if (!Slot.bActive) return;
         Slot.bActive = false;
+        // 本轮收到的包只检查一次 当前状态不允许的操作不会留到下帧再试
         if (Slot.Packet.IsValid() && Slot.Packet.CanApply(Permission))
         {
             Slot.Packet.Apply(State);
@@ -49,11 +50,13 @@ void FBBBShotgunParseProcessor::Update(FBBBShotgunParseUpdateContext &Context)
         Process(Queue.AllowFire, Input, Action);
         Process(Queue.LoadAmmo, Input, Action);
         Process(Queue.InterruptReload, Input, Action);
+        // 这一轮的结束通知单独保存 动作处理器还要区分继续播放和中断
         Process(Queue.ReloadCycleEnd, Input, Action);
         Clear(Context.RuntimeData);
         return;
     }
 
+    // 本机操作在上面已经处理并返回 剩下的是镜像要还原的结果
     Process(Queue.VisibilityRemoteMessage, Action, Action);
     Process(Queue.VisibilityAuthorityFact, Action, Action);
     Process(Queue.AuthorityEquip, Input, Action);

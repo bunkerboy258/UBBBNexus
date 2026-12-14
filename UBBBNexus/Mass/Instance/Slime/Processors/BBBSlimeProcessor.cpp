@@ -1,9 +1,11 @@
 #include "BBBSlimeProcessor.h"
+#include "Components/PrimitiveComponent.h"
 #include "GameFramework/Pawn.h"
 
 #include "MassExecutionContext.h"
 #include "MassEntitySubsystem.h"
 #include "Engine/World.h"
+#include "BBBWork/UBBBNexus/Combat/BBBHitReceiver.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassProcessingGroups.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Slime/Fragments/BBBSlimeInputFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Slime/Presentation/BBBSlimePresentationActor.h"
@@ -44,6 +46,7 @@ void UBBBSlimeProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Con
             auto& Fact = State.Fact;
             auto& Spawn = Inputs[I].Spawn;
             auto& Remote = Inputs[I].State;
+            // 客机还原收到的位置和阶段 房主从出生请求开始推进
             if (Remote.bActive)
             {
                 Remote.bActive = false;
@@ -60,6 +63,7 @@ void UBBBSlimeProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Con
                     Spawn.Packet.Apply(State);
                 }
             }
+            // 到期时先移除显示对象 房主把删除实体的操作留到遍历以后
             if (!Fact.IsValid() || Now >= Fact.EndsAt)
             {
                 if (State.Presentation.IsValid())
@@ -72,6 +76,7 @@ void UBBBSlimeProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Con
                 }
                 continue;
             }
+            // 只有房主推进空中阶段 客机无需重新判断落点
             if (bHost && Fact.Phase == 0 && Delta > 0)
             {
                 FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBSlimeFlight), false);
@@ -84,7 +89,16 @@ void UBBBSlimeProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Con
                     FCollisionShape::MakeSphere(Fact.Definition->FlightRadius), Params))
                 {
                     FHitResult Floor = Hit;
-                    const bool bPawnHit = Cast<APawn>(Hit.GetActor()) != nullptr;
+                    APawn* HitPawn = Cast<APawn>(Hit.GetActor());
+                    const bool bPawnHit = HitPawn != nullptr;
+                    if (const auto* Base = HitPawn ? HitPawn->GetMovementBase() : nullptr;
+                        Base && Base->Mobility == EComponentMobility::Movable && HitPawn->CanBeDamaged())
+                    {
+                        // 车上直接命中立即贡献伤害 移动平台会离开落在世界坐标的粘液区域
+                        const FVector Direction = Velocity.GetSafeNormal();
+                        FBBBHitContribution Contact{Fact.Definition->DamagePerSecond, Hit.BoneName, Hit.ImpactPoint, Direction};
+                        BBBHitReceiver::Submit(HitPawn, Contact);
+                    }
                     if (bPawnHit || Hit.ImpactNormal.Z < 0.6f)
                     {
                         if (bPawnHit)

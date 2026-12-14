@@ -19,9 +19,28 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterGoreDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Presentation/BBBMonsterGoreFragment.h"
 #include "Engine/SkeletalMesh.h"
+#include "UObject/ObjectKey.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Core/BBBMonsterFrameSnapshotSubsystem.h"
 
 namespace
 {
+    /** 缓存骨骼在参考空间中的累积变换，避免 8 人集火时每次子弹命中重复遍历 RefSkeleton 父链 */
+    const FTransform& GetCachedRefBoneTransform(const USkeletalMesh* SkeletalMesh, const FReferenceSkeleton& Skeleton, const FName BoneName, const int32 BoneIndex)
+    {
+        static TMap<TPair<FObjectKey, FName>, FTransform> Cache;
+        const TPair<FObjectKey, FName> Key(FObjectKey(SkeletalMesh), BoneName);
+        if (const FTransform* Found = Cache.Find(Key))
+        {
+            return *Found;
+        }
+        FTransform Reference = Skeleton.GetRefBonePose()[BoneIndex];
+        for (int32 Parent = Skeleton.GetParentIndex(BoneIndex); Parent != INDEX_NONE; Parent = Skeleton.GetParentIndex(Parent))
+        {
+            Reference *= Skeleton.GetRefBonePose()[Parent];
+        }
+        return Cache.Add(Key, Reference);
+    }
+
     /** 只在查询候选时读取当前姿势 无表现载体时使用完整逻辑部位形状 */
     void VisitBodies(UWorld& World, const FMassEntityHandle Entity,
         const TFunctionRef<void(const FBBBMassCollisionBody&)> Visitor)
@@ -84,11 +103,7 @@ namespace
                 {
                     continue;
                 }
-                FTransform Reference = Skeleton.GetRefBonePose()[Bone];
-                for (int32 Parent = Skeleton.GetParentIndex(Bone); Parent != INDEX_NONE; Parent = Skeleton.GetParentIndex(Parent))
-                {
-                    Reference *= Skeleton.GetRefBonePose()[Parent];
-                }
+                const FTransform& Reference = GetCachedRefBoneTransform(Wounds->Body, Skeleton, Part->Bone, Bone);
                 const FTransform Current = Mesh->GetSocketTransform(Part->Bone);
                 const FVector Point = Current.TransformPosition(Reference.InverseTransformPosition(Part->Contact));
                 const FVector Axis = Current.TransformVectorNoScale(Reference.InverseTransformVectorNoScale(
@@ -131,6 +146,7 @@ namespace
             {
                 continue;
             }
+            // 只配一个骨骼时用球表示部位 配了末端骨骼时还要覆盖两点之间的身体
             if (Shape.EndBone.IsNone())
             {
                 const FVector Center = Mesh && Mesh->GetBoneIndex(Shape.Bone) != INDEX_NONE
@@ -222,7 +238,9 @@ void UBBBMonsterCollisionProcessor::ConfigureQueries(const TSharedRef<FMassEntit
 
 void UBBBMonsterCollisionProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Context)
 {
+    FBBBMonsterProfileScope ProfileScope(Context.GetWorld(), EBBBMonsterProfileSlot::Collision);
     UBBBMassSubsystem* Mass = Context.GetWorld()->GetSubsystem<UBBBMassSubsystem>();
+    // 先清掉上轮的空间记录 再按移动后的实际位置登记
     Mass->BeginCollisionFrame();
     EntityQuery.ForEachEntityChunk(Context, [Mass](FMassExecutionContext& Chunk)
     {

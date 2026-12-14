@@ -11,7 +11,8 @@ void FBBBCharacterAnimationMontageProcessor::Update(
 {
     FBBBCharacterAnimationMontageState &MontageState = Context.AnimationMontageState;
 
-    // 待消费标记区分未收到输入和显式空引用 清空后再交接可避免请求跨帧重复执行
+    // 没有请求就跳过这个槽 收到空引用也是一次请求
+    // 把这次请求取走 免得下一帧又交给动画实例一次
     const auto ConsumeRequest = [&Context](
         TObjectPtr<UAnimMontage> &MontageRequest,
         bool &bRequestPending,

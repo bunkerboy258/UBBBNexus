@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/AuthorityFact/Equipment/FBBBEquipmentVisibilityAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Logic/System/ActionSystem/DomainData/States/BBBSMGActionState.h"
 
-/** 只还原更新的网格显示结果 */
+/** 房主发来的模型显隐状态 只接受较新的版本 */
 struct FBBBSMGVisibilityAuthorityFactPacket final : public FBBBEquipmentVisibilityAuthorityFactPacket<FBBBSMGVisibilityAuthorityFactPacket>
 {
     /** @return 结果数组完整且版本有效 */

@@ -2,7 +2,7 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBCharacterEquipmentActionLifecycleLogicAnimNotifyState.generated.h"
 class ABBBEquipment;
-/** 装备攻击生命周期通知 只向直接持有角色提交事实 */
+/** 把动作开始和结束的通知编号交给角色 角色再转给当前装备 */
 UCLASS(meta = (DisplayName = "装备攻击生命周期"))
 class ABBB_EVAC_API UBBBCharacterEquipmentActionLifecycleLogicAnimNotifyState final : public UAnimNotifyState
 {

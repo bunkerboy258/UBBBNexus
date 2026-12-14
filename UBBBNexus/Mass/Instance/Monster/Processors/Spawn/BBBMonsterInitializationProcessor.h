@@ -16,7 +16,7 @@ class ABBB_EVAC_API UBBBMonsterInitializationProcessor final : public UMassProce
     GENERATED_BODY()
 
 public:
-    /** @return 构造出生查询 无返回值 */
+    /** 在物理模拟前只处理还带着待初始化标记的实体 */
     UBBBMonsterInitializationProcessor();
 
     /**

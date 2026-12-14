@@ -26,6 +26,9 @@ struct FBBBMonsterSpawnData final
     /** 预制波次标识 非预制波次为 None */
     UPROPERTY()
     FName EventId;
+    /** 本批实体对应的可流送预摆点 */
+    UPROPERTY()
+    FName StreamedPlacementId;
     /** 本次出生可选的初始目标玩家编号 */
     UPROPERTY()
     int32 InitialTargetPlayerId = INDEX_NONE;

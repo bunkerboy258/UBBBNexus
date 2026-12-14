@@ -48,6 +48,9 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Health/BBBMonsterDeathFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/LocalControl/Health/FBBBMonsterDamageLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Presentation/BBBMonsterPresentationComponent.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Presentation/BBBMonsterSpawnPreparationSubsystem.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Traits/BBBMonsterTrait.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterDefinition.h"
 #include "GameFramework/PlayerState.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterPresentationDefinition.h"
@@ -214,6 +217,7 @@ UMassEntityConfigAsset* UBBBMassValidationLibrary::CreateActorStressConfig(UObje
 TArray<FMassEntityHandle> UBBBMassValidationLibrary::SpawnPopulation(UObject* WorldContext, const TArray<UMassEntityConfigAsset*>& Configs, const int32 Count, const FVector Center, const float Spacing)
 {
     TArray<FMassEntityHandle> Result;
+#if WITH_DEV_AUTOMATION_TESTS
     UWorld* const World = ValidationWorld(WorldContext);
     if (!World || !ensureMsgf(Count >= 1 && Count <= 1000 && Configs.Num() >= 1 && Configs.Num() <= 16 && !Center.ContainsNaN() && Spacing >= 100.0f && FMath::IsFinite(Spacing),
         TEXT("[BBBMassValidation]Invalid population configuration")))
@@ -221,23 +225,31 @@ TArray<FMassEntityHandle> UBBBMassValidationLibrary::SpawnPopulation(UObject* Wo
         return Result;
     }
 
+    TArray<TObjectPtr<UBBBMonsterDefinition>> Definitions;
     for (UMassEntityConfigAsset* Config : Configs)
     {
-        if (!ensureMsgf(Config, TEXT("[BBBMassValidation]Missing entity config")))
+        const auto* Trait = Config ? Cast<UBBBMonsterTrait>(Config->GetConfig().FindTrait(UBBBMonsterTrait::StaticClass(), true)) : nullptr;
+        if (!ensureMsgf(Trait && Trait->Definition, TEXT("[BBBMassValidation]Missing monster definition on config")))
         {
             return Result;
         }
+        Definitions.AddUnique(Trait->Definition);
     }
 
-    UMassSpawnerSubsystem* const Spawner = World->GetSubsystem<UMassSpawnerSubsystem>();
-    if (!ensureMsgf(Spawner, TEXT("[BBBMassValidation]Missing spawner subsystem")))
+    auto* Preparation = World->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
+    if (!ensureMsgf(Preparation, TEXT("[BBBMassValidation]Missing monster preparation subsystem")))
     {
         return Result;
+    }
+    if (!Preparation->IsInitialized())
+    {
+        Preparation->InitializePool(Definitions);
     }
 
     const int32 Columns = FMath::CeilToInt(FMath::Sqrt(static_cast<float>(Count)));
     for (int32 Group = 0; Group < Configs.Num(); ++Group)
     {
+        const auto* Trait = Cast<UBBBMonsterTrait>(Configs[Group]->GetConfig().FindTrait(UBBBMonsterTrait::StaticClass(), true));
         FBBBMonsterSpawnData Data;
         Data.DirectorId = FGuid::NewGuid();
         Data.Generation = 1;
@@ -255,13 +267,16 @@ TArray<FMassEntityHandle> UBBBMassValidationLibrary::SpawnPopulation(UObject* Wo
         }
 
         TArray<FMassEntityHandle> Spawned;
-        World->GetSubsystem<UBBBMassSubsystem>()->CreateEntities(*Configs[Group], Data.Transforms.Num(),
+        Preparation->CreateMonsters(*Trait->Definition, Data.Transforms.Num(),
             FConstStructView::Make(Data), UBBBMonsterSpawnInitializationProcessor::StaticClass(), Spawned);
         Result.Append(Spawned);
     }
 
     ensureMsgf(Result.Num() == Count, TEXT("[BBBMassValidation]Population mismatch requested=%d created=%d"), Count, Result.Num());
     UE_LOG(LogTemp, Display, TEXT("[BBBMassValidation]Spawned %d real Mass entities"), Result.Num());
+#else
+    UE_LOG(LogTemp, Error, TEXT("[BBBMassValidation]SpawnPopulation is only permitted in dev automation tests"));
+#endif
     return Result;
 }
 
@@ -278,6 +293,7 @@ FString UBBBMassValidationLibrary::InspectPopulation(UObject* WorldContext, cons
     if (Entities.IsEmpty())
     {
         TArray<FMassEntityHandle> CurrentEntities;
+        // 没传实体列表时只找带小怪标记和位置的实体 导演不算在里面
         FMassEntityQuery Query(Manager.AsShared());
         Query.AddTagRequirement<FBBBMonsterTag>(EMassFragmentPresence::All);
         Query.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);

@@ -6,7 +6,7 @@
 
 struct FBBBMonsterHealthInputFragment;
 
-/** 来自远端的累计贡献快照 接收顺序不能减少任何来源的贡献 */
+/** 合并远端发来的累计值 同一来源的旧消息不能覆盖已经收到的较大值 */
 struct FBBBMonsterDamageTotalsRemoteMessagePacket final
 {
     using FInputFragment = FBBBMonsterHealthInputFragment;

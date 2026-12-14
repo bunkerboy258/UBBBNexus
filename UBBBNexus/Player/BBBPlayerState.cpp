@@ -6,12 +6,9 @@
 #include "UObject/ConstructorHelpers.h"
 
 
-//创建并配置ABBB玩家状态
 ABBBPlayerState::ABBBPlayerState()
 {
-    //设置NetUpdateFrequency
     SetNetUpdateFrequency(100.0f);
-    //设置MinNetUpdateFrequency
     SetMinNetUpdateFrequency(30.0f);
 
     static ConstructorHelpers::FObjectFinder<USoundWave> Confirmation(
@@ -19,10 +16,8 @@ ABBBPlayerState::ABBBPlayerState()
     KillConfirmationSound = Confirmation.Object;
 }
 
-//进入游戏时建立运行依赖
 void ABBBPlayerState::BeginPlay()
 {
-    //先执行父类的进入游戏时建立运行依赖
     Super::BeginPlay();
 }
 
@@ -35,8 +30,11 @@ void ABBBPlayerState::PostNetInit()
 void ABBBPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    // 击杀数只发给玩家本人 其他人仍需要阵营和头像信息
     DOREPLIFETIME_CONDITION(ABBBPlayerState, KillCounts, COND_OwnerOnly);
     DOREPLIFETIME(ABBBPlayerState, FactionName);
+    DOREPLIFETIME(ABBBPlayerState, AccountId);
+    DOREPLIFETIME(ABBBPlayerState, AvatarHash);
 }
 
 void ABBBPlayerState::CopyProperties(APlayerState* PlayerState)
@@ -45,6 +43,8 @@ void ABBBPlayerState::CopyProperties(APlayerState* PlayerState)
     if (auto* Target = Cast<ABBBPlayerState>(PlayerState))
     {
         Target->FactionName = FactionName;
+        Target->AccountId = AccountId;
+        Target->AvatarHash = AvatarHash;
     }
 }
 
@@ -55,6 +55,17 @@ void ABBBPlayerState::SetFactionName(const FName InFactionName)
         return;
     }
     FactionName = InFactionName;
+    ForceNetUpdate();
+}
+
+void ABBBPlayerState::SetAvatarIdentity(const int64 InAccountId, const FString& InAvatarHash)
+{
+    if (!HasAuthority())
+    {
+        return;
+    }
+    AccountId = InAccountId;
+    AvatarHash = InAvatarHash;
     ForceNetUpdate();
 }
 
@@ -73,6 +84,7 @@ void ABBBPlayerState::AddConfirmedKills(const FBBBPlayerKillCounts& ConfirmedKil
 
 void ABBBPlayerState::OnRep_KillCounts(const FBBBPlayerKillCounts& Previous)
 {
+    // 首次收到的总数包含之前的击杀 只在后续计数增加时播放提示音
     if (bKillCountsInitialized &&
         (KillCounts.CommonKills > Previous.CommonKills || KillCounts.SpecialKills > Previous.SpecialKills))
     {

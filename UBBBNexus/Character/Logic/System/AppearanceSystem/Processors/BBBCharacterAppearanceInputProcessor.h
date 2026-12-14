@@ -1,6 +1,6 @@
 #pragma once
 struct FBBBCharacterAppearanceUpdateContext;
-/** 角色外观的Input职责 */
+/** 读取本轮收到的外观修改请求 更新对应实例的外观参数 */
 class FBBBCharacterAppearanceInputProcessor final
 {
 public:

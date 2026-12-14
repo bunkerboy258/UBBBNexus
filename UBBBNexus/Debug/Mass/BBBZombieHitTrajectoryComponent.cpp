@@ -230,6 +230,16 @@ bool UBBBZombieHitTrajectoryComponent::ApplyProfileTuning(UHitReactProfile* Prof
     Profile->BlendParams.BlendIn.BlendTime = Number(Tune, TEXT("in"), Profile->BlendParams.BlendIn.BlendTime);
     Profile->BlendParams.BlendHoldTime = Number(Tune, TEXT("hold"), Profile->BlendParams.BlendHoldTime);
     Profile->BlendParams.BlendOut.BlendTime = Number(Tune, TEXT("out"), Profile->BlendParams.BlendOut.BlendTime);
+    if (Tune->HasField(TEXT("blends")))
+    {
+        double Blends = 0;
+        if (!Tune->TryGetNumberField(TEXT("blends"), Blends) || !FMath::IsFinite(Blends)
+            || Blends < 1 || Blends > 6 || Blends != FMath::TruncToDouble(Blends))
+        {
+            return false;
+        }
+        Profile->MaxActiveBlends = static_cast<int32>(Blends);
+    }
     if (Tune->HasField(TEXT("subsequent")))
     {
         Profile->SubsequentImpulseScalars = {FHitReactSubsequentImpulse(.2f, Number(Tune, TEXT("subsequent"), 1))};

@@ -5,7 +5,7 @@
 
 struct FBBBMonsterHealthInputFragment;
 
-/** 同一目标的独立命中 输入阶段不计算伤害结果 */
+/** 同一目标的命中按顺序送到这里 解析时先保留记录 生命值由 DamageProcessor 计算 */
 struct FBBBMonsterDamageLocalControlPacket final
 {
     using FInputFragment = FBBBMonsterHealthInputFragment;

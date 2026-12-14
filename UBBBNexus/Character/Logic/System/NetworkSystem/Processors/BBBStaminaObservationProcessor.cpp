@@ -8,6 +8,7 @@ void FBBBStaminaObservationProcessor::Update(FBBBCharacterNetworkUpdateContext &
 {
     auto &Observation = Context.Data.Network.StaminaObservationState;
     const auto &Stamina = Context.Data.Stamina.ReadStaminaState();
+    // 体力还没初始化时不能拿默认值覆盖已经收到的结果
     if (!Stamina.bInitialized || Stamina.Revision <= Observation.Revision)
     {
         return;

@@ -5,7 +5,7 @@
 
 class UMassEntityConfigAsset;
 
-/** 等待世界帧尾创建的完整弹丸出生批次 */
+/** 同一个实体模板的出生输入放在一批 模板引用一直保留到世界帧尾 */
 struct FBBBMassProjectileSpawnBatch final
 {
     TStrongObjectPtr<const UMassEntityConfigAsset> Config;

@@ -13,7 +13,7 @@ void FBBBCharacterLateUpdate::ExecuteTick(
         return;
     }
 
-    // 引擎回调只转发到管线 不承载领域逻辑
+    // 两个回调共用这个入口 物理前交给 LateUpdate 物理后再跟随布偶
     if (bAfterPhysics)
     {
         Pipeline->PostPhysicsUpdate();

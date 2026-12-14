@@ -12,5 +12,6 @@ void UBBBEquipmentReloadLifecycleLogicAnimNotifyState::NotifyEnd(USkeletalMeshCo
         return;
     }
 
+    // 通知只报告区间结束 动作结果留给装备检查
     Equipment->SubmitInput(FBBBEquipmentInterruptReloadLocalControlPacket<>{});
 }

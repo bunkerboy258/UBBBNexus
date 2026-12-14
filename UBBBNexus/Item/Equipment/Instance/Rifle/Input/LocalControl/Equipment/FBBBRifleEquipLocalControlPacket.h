@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionInputState.h"
 
-/** 步枪Equip输入效果 */
+/** 记录角色刚拿起这件装备 本轮更新时处理 */
 struct FBBBRifleEquipLocalControlPacket final : public FBBBEquipmentEquipLocalControlPacket<FBBBRifleEquipLocalControlPacket>
 {
     /** @return 输入数据有效 */

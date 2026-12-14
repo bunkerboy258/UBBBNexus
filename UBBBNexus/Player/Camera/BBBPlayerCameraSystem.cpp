@@ -14,8 +14,8 @@ ABBBPlayerCameraSystem::ABBBPlayerCameraSystem()
     InnerOutlineMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(
         TEXT("/Game/_Project/Camera/Materials/M_LocalCharacterInnerOutline.M_LocalCharacterInnerOutline")));
     PrimaryActorTick.bCanEverTick = true;
-    // 步枪在 PostUpdateWork 发布快照 相机在该组全部完成后读取
-    // NOTE: 相机缓存早于 PostUpdateWork 跟随必须在 PostPhysics 完成 武器贡献读取最近已发布快照
+    // 相机跟随在 PostPhysics 更新 装备的 PostUpdateWork 还没开始
+    // 这里读取最近一次发布的动作数据 不能假定本帧装备已经更新
     PrimaryActorTick.TickGroup = TG_PostPhysics;
     PrimaryActorTick.EndTickGroup = TG_PostPhysics;
     Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -176,15 +176,13 @@ void ABBBPlayerCameraSystem::ApplyComposition(const float AimAlpha, const float 
     FPostProcessSettings &PostProcess = Camera->PostProcessSettings;
     PostProcess.bOverride_DepthOfFieldEnabled = bApplyAimDepthOfField;
     PostProcess.bOverride_DepthOfFieldFocalDistance = bApplyAimDepthOfField;
-    PostProcess.bOverride_DepthOfFieldFstop = bApplyAimDepthOfField;
+    // 这里只调整对焦距离 开启物理相机曝光时修改光圈也会改变画面亮度
+    PostProcess.bOverride_DepthOfFieldFstop = false;
     PostProcess.bOverride_DepthOfFieldDepthBlurRadius = bApplyAimDepthOfField;
     if (bApplyAimDepthOfField)
     {
-        // 景深随镜头进度变化 对焦距离独立于准星射线的命中深度
-        constexpr float ClosedFStop = 32.0f;
         PostProcess.DepthOfFieldEnabled = true;
         PostProcess.DepthOfFieldFocalDistance = AimFocusDistance;
-        PostProcess.DepthOfFieldFstop = 1.0f / FMath::Lerp(1.0f / ClosedFStop, 1.0f / AimDepthOfFieldFStop, AimAlpha);
         PostProcess.DepthOfFieldDepthBlurRadius = 0.0f;
     }
 }

@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Logic/System/NetworkSystem/DomainData/States/BBBSMGNetworkObservationState.h"
 
-/** 冲锋枪网络领域状态的唯一持有者 */
+/** 记录这一次持有期间各类消息发到了哪个版本 */
 struct FBBBSMGNetworkDomainState final
 {
     /** @return 当前事实发送基准 */

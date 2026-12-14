@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Player/BBBPlayerExplorationState.h"
 #include "BBBPlayerExplorationDomainState.generated.h"
 
-/** 本地玩家探索领域的唯一状态持有者 */
+/** 保存本地玩家自己的探索进度 */
 USTRUCT()
 struct FBBBPlayerExplorationDomainState final
 {

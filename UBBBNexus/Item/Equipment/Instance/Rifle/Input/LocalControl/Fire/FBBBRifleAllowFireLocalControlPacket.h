@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionInputState.h"
 
-/** 步枪动画开火限制输入 */
+/** 动画允许恢复输入 只解除动画带来的限制 */
 struct FBBBRifleAllowFireLocalControlPacket final : public FBBBEquipmentAllowFireLocalControlPacket<FBBBRifleAllowFireLocalControlPacket>
 {
     /** @return 请求有效 */

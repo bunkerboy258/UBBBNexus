@@ -7,9 +7,8 @@
 #include "BBBMonsterNavigationFragment.generated.h"
 
 class dtPathCorridor;
-class dtNavMeshQuery;
 
-/** 导航处理器维护路线 移动处理器回传实际脚底位置 */
+/** 导航负责找路线 移动结束后再把实际落脚点交还给导航 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBMonsterNavigationFragment final : public FMassFragment
 {
@@ -19,8 +18,6 @@ struct ABBB_EVAC_API FBBBMonsterNavigationFragment final : public FMassFragment
     FNavPathSharedPtr NativePath;
     /** Detour 当前多边形走廊 */
     TSharedPtr<dtPathCorridor> Corridor;
-    /** 同一世界顺序复用的查询器 不持有实体状态 */
-    TSharedPtr<dtNavMeshQuery> Query;
     /** 本条路线使用的通行过滤器 */
     FSharedConstNavQueryFilter Filter;
     /** 当前前视拐点 上限六个 */
@@ -53,6 +50,8 @@ struct ABBB_EVAC_API FBBBMonsterNavigationFragment final : public FMassFragment
     float NextPathRefreshTime = 0;
     /** 下次墙边缓存刷新时刻 */
     float NextBoundaryTime = 0;
+    /** 下次走廊有效性抽检时刻 */
+    float NextCorridorValidTime = 0;
     /** 上次成功查询时刻 */
     float LastPathTime = -1;
     /** 当前请求进入等待的时刻 */
@@ -83,6 +82,8 @@ struct ABBB_EVAC_API FBBBMonsterNavigationFragment final : public FMassFragment
     bool bPartialPath = false;
     /** 该路线使用爬行身体 */
     bool bCrawlingPath = false;
+    /** 当前缓存的前视拐点是否可用于分帧复用 */
+    bool bCornersValid = false;
     /** 持续拥挤开始时刻 */
     float CrowdSince = -1;
     /** 连续拥堵后的接近方向尝试编号 */

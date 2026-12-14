@@ -5,7 +5,7 @@
 
 class UBBBMonsterDefinition;
 
-/** 装配小怪实体数据 */
+/** 组装小怪出生时需要的数据和标记 个体差异在初始化阶段再计算 */
 UCLASS(EditInlineNew, meta = (DisplayName = "BBB 小怪"))
 class ABBB_EVAC_API UBBBMonsterTrait final : public UMassEntityTraitBase
 {

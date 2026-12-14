@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Logic/System/ActionSystem/DomainData/States/BBBSMGActionState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentBeginContactLocalControlPacket.h"
 
-/** 本类装备不支持的公共操作 明确拒绝且不贡献状态 */
+/** 接触开始属于公共接口 这类装备忽略该通知 */
 struct FBBBSMGBeginContactLocalControlPacket final : public FBBBEquipmentBeginContactLocalControlPacket<FBBBSMGBeginContactLocalControlPacket>
 {
     /** @return 请求格式有效 */

@@ -1,5 +1,6 @@
 #pragma once
 
+class AActor;
 class ACharacter;
 class UCharacterMovementComponent;
 class UCurveFloat;
@@ -40,8 +41,10 @@ struct FBBBCharacterLocomotionUpdateContext final
     const FBBBCharacterAnimationFactState &AnimationFacts;
     /** 生命领域已经成立的阶段 */
     const FBBBCharacterLifeState &Life;
+    /** 角色现在实际拿在主手里的物品 */
+    const AActor *MainHandItem;
     /** 本帧朝向插值时间 */
     float DeltaSeconds;
-    /** 领域写入只沿唯一黑板持有链完成 */
+    /** 移动处理器从这名角色的运行数据里更新状态 */
     FBBBCharacterRuntimeData &Data;
 };

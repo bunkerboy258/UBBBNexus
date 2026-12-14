@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/ActionSystem/DomainData/States/BBBRevolverActionInputState.h"
 
-/** 左轮动画开火限制输入 */
+/** 动画允许恢复输入 只解除动画带来的限制 */
 struct FBBBRevolverAllowFireLocalControlPacket final : public FBBBEquipmentAllowFireLocalControlPacket<FBBBRevolverAllowFireLocalControlPacket>
 {
     /** @return 请求有效 */

@@ -4,7 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "BBBCharacterRescueNetworkObservationState.generated.h"
 
-/** 角色救援领域的独立状态 */
+/** 记住上次已发送的救援操作和状态版本 */
 USTRUCT()
 struct FBBBCharacterRescueNetworkObservationState final
 {

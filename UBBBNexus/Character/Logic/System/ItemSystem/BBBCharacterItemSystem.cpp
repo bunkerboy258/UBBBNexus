@@ -19,6 +19,7 @@ void FBBBCharacterItemSystem::Update()
         return;
     }
     FBBBCharacterItemUpdateContext Context{*Character, *RuntimeData, *ItemConfig};
+    // 先处理位置变化和新物品入包 再按操作后的格子内容决定主手目标
     InventoryProcessor.Update(Context);
     AcquisitionProcessor.Update(Context);
     BarProcessor.Update(Context);

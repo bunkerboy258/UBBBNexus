@@ -4,7 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "BBBCharacterRescueCandidateState.generated.h"
 
-/** 角色救援领域的独立状态 */
+/** 当前能救助谁以及倒地角色周围是否有足够空间起身 */
 USTRUCT()
 struct FBBBCharacterRescueCandidateState final
 {

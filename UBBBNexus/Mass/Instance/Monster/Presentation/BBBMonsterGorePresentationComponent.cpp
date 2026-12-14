@@ -66,6 +66,7 @@ bool UBBBMonsterGorePresentationComponent::Prepare(const UBBBMonsterGoreDefiniti
     ResetPresentation();
     Body->SetSkeletalMesh(Definition.Body);
     Body->EmptyOverrideMaterials();
+    // 第一次接管身体时记下原材质 这个模型交给下一只小怪之前还要还原
     for (int32 Index = 0; Index < Definition.Materials.Num(); ++Index)
     {
         OriginalMaterials.Add(Body->GetMaterial(Index));
@@ -88,7 +89,7 @@ bool UBBBMonsterGorePresentationComponent::PrepareNext(const UBBBMonsterGoreDefi
         bOpenTorso |= Definition.Destruction && Facts.DestructionStrengths[Index] / 255.0f >= Definition.Destruction->OpeningThreshold;
     }
     bHasRequired |= bOpenTorso && !Tissue[5];
-    if (bOnlyRequired && (AppliedDefinition != &Definition || !bHasRequired))
+    if (bOnlyRequired && !bHasRequired)
     {
         return false;
     }
@@ -123,7 +124,11 @@ bool UBBBMonsterGorePresentationComponent::PrepareNext(const UBBBMonsterGoreDefi
         }
 #endif
         bDamagePSORequested = true;
-        return true;
+        // 预先准备时分帧创建 已经需要显示的部件在这次调用里继续准备
+        if (!bOnlyRequired)
+        {
+            return true;
+        }
     }
     const EBBBMonsterHitRegion Regions[] = {EBBBMonsterHitRegion::Head, EBBBMonsterHitRegion::LeftArm,
         EBBBMonsterHitRegion::RightArm, EBBBMonsterHitRegion::LeftLeg, EBBBMonsterHitRegion::RightLeg};
@@ -155,17 +160,22 @@ bool UBBBMonsterGorePresentationComponent::PrepareNext(const UBBBMonsterGoreDefi
         Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Component->SetCanEverAffectNavigation(false);
         Component->SetReceivesDecals(false);
+        Component->SetCastShadow(false);
+        Component->SetVisibleInRayTracing(false);
+        Component->bAffectDynamicIndirectLighting = false;
+        Component->bAffectDistanceFieldLighting = false;
         Component->SetAllowAnimCurveEvaluation(false);
         Component->SetDisablePostProcessBlueprint(true);
         Component->bUseAttachParentBound = true;
         Component->SetupAttachment(Body);
         Component->SetSkeletalMesh(Resource);
-        Component->SetLeaderPoseComponent(Body);
+        Component->SetLeaderPoseComponent(Body, true);
         Component->SetVisibility(false);
         Component->RegisterComponent();
         Component->SetComponentTickEnabled(false);
         Component->PrecachePSOs();
         Tissue[Index] = Component;
+        bNeedsGoreRefresh = true;
         return true;
     }
     return false;
@@ -173,18 +183,41 @@ bool UBBBMonsterGorePresentationComponent::PrepareNext(const UBBBMonsterGoreDefi
 
 void UBBBMonsterGorePresentationComponent::Apply(const UBBBMonsterGoreDefinition& Definition,
     const FBBBMonsterGoreFragment& Facts, const FBBBMonsterHitReactionFragment& Hit,
-    const FVector& Velocity, const uint32 Seed, const bool bRestore)
+    const FVector& Velocity, const uint32 Seed, const bool bRestore, const bool bForceCloseDetail)
 {
     if (!Prepare(Definition))
     {
         return;
     }
-    if (GetWorld()->WorldType == EWorldType::EditorPreview)
+    const bool bEditorPreview = GetWorld()->WorldType == EWorldType::EditorPreview;
+    if (bEditorPreview)
     {
         while (PrepareNext(Definition, Facts, false))
         {
         }
     }
+    else if (bForceCloseDetail)
+    {
+        // 近处和预览时及时补全已经需要显示的部件
+        while (PrepareNext(Definition, Facts, true))
+        {
+        }
+    }
+
+    const int32 BodyPredictedLOD = Body->GetPredictedLODLevel();
+    const auto& BodyData = Body->GetCustomPrimitiveData().Data;
+    const float CurrentFirstDestructionStrength = BodyData.IsValidIndex(10) ? BodyData[10] : 0.0f;
+
+    // 强化表现也写入身体参数 10 保留每帧覆盖后的原有刷新顺序
+    if (!bEditorPreview && !bNeedsGoreRefresh && !bRestore && AppliedBodyLOD == BodyPredictedLOD
+        && bAppliedCloseDetail == bForceCloseDetail
+        && FMemory::Memcmp(AppliedPresets, Facts.DismembermentPresets, sizeof(AppliedPresets)) == 0
+        && FMemory::Memcmp(AppliedDestructionStrengths, Facts.DestructionStrengths, sizeof(AppliedDestructionStrengths)) == 0
+        && FMath::IsNearlyEqual(CurrentFirstDestructionStrength, Facts.DestructionStrengths[0] / 255.0f))
+    {
+        return;
+    }
+
     bool bDamaged = false;
     bool bOpenTorso = false;
     bool bNewTorsoOpening = false;
@@ -234,33 +267,55 @@ void UBBBMonsterGorePresentationComponent::Apply(const UBBBMonsterGoreDefinition
         {
             Resource = Definition.Destruction->Interior;
         }
-        const bool bVisible = Resource && Body->GetPredictedLODLevel() <= 2;
+        const bool bVisible = Resource && (bForceCloseDetail || BodyPredictedLOD <= 2);
         if (Tissue[Index])
         {
+            bool bNeedSyncPose = false;
             if (bVisible && Tissue[Index]->GetSkeletalMeshAsset() != Resource)
             {
                 Tissue[Index]->SetSkeletalMesh(Resource);
-                Tissue[Index]->SetLeaderPoseComponent(Body);
+                bNeedSyncPose = true;
+            }
+            if (bVisible && (bNeedSyncPose || Tissue[Index]->LeaderPoseComponent.Get() != Body))
+            {
+                Tissue[Index]->SetLeaderPoseComponent(Body, true);
+                bNeedSyncPose = true;
             }
             if (bVisible)
             {
-                Tissue[Index]->SetForcedLOD(FMath::Clamp(Body->GetPredictedLODLevel() + 1, 1, Resource->GetLODNum()));
+                const int32 TargetLod = bForceCloseDetail && BodyPredictedLOD > 2
+                    ? 1
+                    : FMath::Clamp(BodyPredictedLOD + 1, 1, Resource->GetLODNum());
+                Tissue[Index]->SetForcedLOD(TargetLod);
             }
             const auto& Data = Body->GetCustomPrimitiveData().Data;
             for (int32 Parameter = 1; Parameter < 18; ++Parameter)
             {
                 Write(*Tissue[Index], Parameter, Data.IsValidIndex(Parameter) ? Data[Parameter] : 0);
             }
-            Tissue[Index]->SetVisibility(bVisible);
+            const bool bWasVisible = Tissue[Index]->IsVisible();
+            if (bWasVisible != bVisible)
+            {
+                Tissue[Index]->SetVisibility(bVisible);
+                if (bVisible)
+                {
+                    Tissue[Index]->SetLeaderPoseComponent(Body, true);
+                    bNeedSyncPose = true;
+                }
+            }
+            if (bVisible && bNeedSyncPose)
+            {
+                Tissue[Index]->MarkRenderDynamicDataDirty();
+            }
         }
         if (Part && AppliedPresets[Index] != Part->Id)
         {
             const auto* Previous = Definition.Dismemberment->Find(AppliedPresets[Index]);
             auto* DetachedSkin = Previous ? Part->RemainingSkin.Get() : Part->DetachedSkin.Get();
             auto* DetachedMesh = Previous ? Part->RemainingMesh.Get() : Part->DetachedMesh.Get();
-            if (!bRestore && Hit.Serial != 0 && Hit.Age <= 0.25f && DetachedSkin && DetachedMesh)
+            if (!bRestore && Hit.Serial != 0 && Hit.Age >= 0.0f && Hit.Age <= 0.25f)
             {
-                if (auto* Pieces = GetWorld()->GetSubsystem<UBBBMonsterGibPresentationSubsystem>())
+                if (auto* Pieces = GetWorld()->GetSubsystem<UBBBMonsterGibPresentationSubsystem>(); Pieces && DetachedSkin && DetachedMesh)
                 {
                     FVector InheritedVelocity = Velocity;
                     if (Body->IsSimulatingPhysics())
@@ -297,6 +352,10 @@ void UBBBMonsterGorePresentationComponent::Apply(const UBBBMonsterGoreDefinition
             Blood->Publish(*Definition.GetBlood(), Bursts);
         }
     }
+    FMemory::Memcpy(AppliedDestructionStrengths, Facts.DestructionStrengths, sizeof(AppliedDestructionStrengths));
+    AppliedBodyLOD = BodyPredictedLOD;
+    bAppliedCloseDetail = bForceCloseDetail;
+    bNeedsGoreRefresh = false;
 }
 
 void UBBBMonsterGorePresentationComponent::ResetPresentation()
@@ -332,6 +391,7 @@ void UBBBMonsterGorePresentationComponent::ResetPresentation()
     OriginalMaterials.Reset();
     AppliedDefinition = nullptr;
     FMemory::Memzero(AppliedPresets);
+    bNeedsGoreRefresh = true;
     bUsingDamageMaterials = false;
     bDamagePSORequested = false;
 }

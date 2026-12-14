@@ -3,7 +3,7 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBCharacterRescueCompleteLogicAnimNotifyState.generated.h"
 
-/** 接受救援动作自然结束时向直接角色贡献完成输入 */
+/** 被救角色的动画正常结束后通知角色检查这次救援是否完成 */
 UCLASS(meta = (DisplayName = "角色接受救援完成"))
 class ABBB_EVAC_API UBBBCharacterRescueCompleteLogicAnimNotifyState final : public UAnimNotifyState
 {

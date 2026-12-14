@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/DomainData/States/BBBCharacterPhysicalPresentationState.h"
 
-/** 身体碰撞输入 只贡献接触事实 */
+/** 把本轮收到的身体接触记录一起交给角色的物理表现系统 */
 struct FBBBCharacterFallContactLocalControlPacket final
 {
     /** 同帧实际接触 */

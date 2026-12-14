@@ -4,7 +4,7 @@
 
 struct FBBBMonsterPerceptionInputFragment;
 
-/** 预留声音线索输入 调用方负责声源距离和主机投递 */
+/** 只记下声音发生时的位置 同一只小怪已经听到更新的声音时就忽略这条 */
 struct FBBBMonsterSoundLocalControlPacket final
 {
     using FInputFragment = FBBBMonsterPerceptionInputFragment;

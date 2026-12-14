@@ -11,16 +11,13 @@ class UBBBItemDefinition;
 class UTexture2D;
 struct FBBBPlayerItemDisplayData;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FBBBPlayerItemsChanged);
-//封装InputMappingContext的数据与行为
 class UInputMappingContext;
-//封装InputAction的数据与行为
 class UInputAction;
 class UBBBPlayerInputSystem;
 class UBBBPlayerItemView;
 
-//将下方类型注册为受虚幻对象系统管理的类
+/** 接管本地玩家的角色和输入 处理鼠标模式 并向界面提供当前角色的数据 */
 UCLASS()
-//封装ABBB玩家控制器的数据与行为
 class ABBB_EVAC_API ABBBPlayerController : public APlayerController
 {
     GENERATED_BODY()
@@ -70,11 +67,13 @@ public:
     /**
      * 切换鼠标指针与游戏输入模式
      */
-    //让下方函数按照所列规则参与反射调用或远程调用
     UFUNCTION(BlueprintCallable, Category = "BBB|输入")
     void ToggleMouseCursor();
-    /** @param bCaptured\t前端是否接管输入 @return 无 在前端与正常游玩之间交接 */
+    /** @param bCaptured	界面是否接管输入 @return 无 切换界面和游戏的输入模式 */
     void SetFrontendInputCaptured(bool bCaptured);
+
+    /** 暂时隐藏战斗、物品和探索界面，用于剧情镜头。 */
+    void SetGameplayPresentationSuppressed(bool bSuppressed);
 
     /** @return 无 按 B 打开或关闭背包 */
     UFUNCTION(BlueprintCallable, Category = "BBB|物品")
@@ -188,7 +187,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "BBB|物品")
     FGuid GetItemInstanceId(int32 Slot) const;
 
-    /** @param Slot\t背包索引 @return 该格子的只读展示数据 */
+    /** @param Slot	背包索引 @return 该格子的只读展示数据 */
     FBBBPlayerItemDisplayData GetItemDisplayData(int32 Slot) const;
 
     /** @return 实际手持装备的显示名称 空手时为空文本 */
@@ -242,14 +241,12 @@ public:
 
 protected:
 
-    //让下方成员按照所列规则参与编辑序列化或网络复制
+    /** 玩家进入游戏时注册的默认按键映射 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|输入", meta = (DisplayName = "默认输入映射上下文"))
-    //保存默认MappingContext供所属对象后续流程使用
     TObjectPtr<UInputMappingContext> DefaultMappingContext;
 
-    //让下方成员按照所列规则参与编辑序列化或网络复制
+    /** 默认按键映射的优先级 菜单切换使用更高的优先级 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|输入", meta = (DisplayName = "映射上下文优先级"))
-    //更新int32MappingContextPriority供后续步骤读取
     int32 MappingContextPriority = 0;
 private:
     /** @return 无 将本玩家的场景就绪通知交给房主 */
@@ -265,6 +262,8 @@ private:
     /** 本地玩家唯一物品界面 */
     UPROPERTY(Transient)
     TObjectPtr<UBBBPlayerItemView> ItemView;
+
+    bool bGameplayPresentationSuppressed = false;
 
     /** 本机白闪停留结束后开始淡出 */
     FTimerHandle ThrowableFlashHold;
@@ -297,14 +296,12 @@ private:
     TObjectPtr<UBBBPlayerInputSystem> PlayerInputSystem;
 
 
-    //让下方成员按照所列规则参与编辑序列化或网络复制
+    /** 切换鼠标模式的动作 由每个控制器在绑定输入时创建 */
     UPROPERTY(Transient)
-    //保存ToggleMouseAction供所属对象后续流程使用
     TObjectPtr<UInputAction> ToggleMouseAction;
 
-    //让下方成员按照所列规则参与编辑序列化或网络复制
+    /** 单独注册菜单按键 避免受角色操作映射的影响 */
     UPROPERTY(Transient)
-    //保存ToggleMouseIMC供所属对象后续流程使用
     TObjectPtr<UInputMappingContext> ToggleMouseIMC;
 
     /**

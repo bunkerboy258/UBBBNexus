@@ -35,6 +35,9 @@ namespace
         Component->SetGenerateOverlapEvents(false);
         Component->SetMobility(EComponentMobility::Movable);
         Component->SetCastShadow(false);
+        Component->SetVisibleInRayTracing(false);
+        Component->bAffectDynamicIndirectLighting = false;
+        Component->bAffectDistanceFieldLighting = false;
         Component->SetStaticMesh(&Mesh);
         Component->SetCollisionObjectType(ECC_PhysicsBody);
         Component->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -112,6 +115,7 @@ bool UBBBEquipmentDisplaySubsystem::Emit(UStaticMesh *Mesh, const FTransform &Tr
     {
         return false;
     }
+    // 先按上帧各个视点筛掉太远的请求 再去池里找可以复用的对象
     const auto &Views = GetWorld()->ViewLocationsRenderedLastFrame;
     if (!Views.IsEmpty() && !Views.ContainsByPredicate([&](const FVector &View)
         { return FVector::DistSquared(View, Transform.GetLocation()) <= FMath::Square(3000.0); }))
@@ -129,7 +133,7 @@ bool UBBBEquipmentDisplaySubsystem::Emit(UStaticMesh *Mesh, const FTransform &Tr
     }
     if (Slot == INDEX_NONE)
     {
-        // 当前释放请求必须完成显示 冷池直接复用最早到期对象 不把本次释放留给下一次动作
+        // 没找到匹配的对象时 优先使用空位 池满再选最早到期的对象
         for (int32 Index = 0; Index < Objects.Num(); ++Index)
         {
             if (!IsValid(Objects[Index]))

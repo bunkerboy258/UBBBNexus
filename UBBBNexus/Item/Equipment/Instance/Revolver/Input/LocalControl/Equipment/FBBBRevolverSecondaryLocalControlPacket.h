@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/ActionSystem/DomainData/States/BBBRevolverActionInputState.h"
 
-/** 左轮Reload输入效果 */
+/** 记录这次换弹请求 等动作处理器检查当前状态 */
 struct FBBBRevolverSecondaryLocalControlPacket final : public FBBBEquipmentSecondaryLocalControlPacket<FBBBRevolverSecondaryLocalControlPacket>
 {
     /** @return 输入数据有效 */

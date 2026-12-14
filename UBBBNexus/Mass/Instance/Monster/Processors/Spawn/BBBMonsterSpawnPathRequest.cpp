@@ -10,13 +10,14 @@ void UBBBMonsterSpawnPathRequest::Start(UNavigationSystemV1 &Navigation, const A
     while (Observers.IsValidIndex(ObserverIndex))
     {
         FNavLocation Projected;
-        if (!Navigation.ProjectPointToNavigation(Observers[ObserverIndex], Projected, FVector(150, 150, 600), &NavData))
+        if (!Navigation.ProjectPointToNavigation(Observers[ObserverIndex], Projected, FVector(270, 270, 600), &NavData))
         {
             ++ObserverIndex;
             continue;
         }
         Goal = Projected.Location;
         FPathFindingQuery Query(nullptr, NavData, Location, Goal, NavData.GetDefaultQueryFilter());
+        // 这里要确认出生点真的能走到目标附近 只有前半段可走的路径不算通过
         Query.SetAllowPartialPaths(false);
         QueryId = Navigation.FindPathAsync(NavData.GetConfig(), Query,
             FNavPathQueryDelegate::CreateWeakLambda(this,

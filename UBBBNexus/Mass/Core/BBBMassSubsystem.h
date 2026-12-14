@@ -32,7 +32,7 @@ struct FBBBMonsterSoundLocalControlPacket;
 struct FBBBSlimeSpawnLocalControlPacket;
 struct FBBBSlimeStateAuthorityFactPacket;
 
-/** 世界级实体生命周期与输入路由 */
+/** 管理当前世界的实体创建和回收 外部通过句柄查询实体或递交输入 */
 UCLASS()
 class ABBB_EVAC_API UBBBMassSubsystem final : public UWorldSubsystem
 {
@@ -45,7 +45,7 @@ public:
     /**
      * @param Config	弹丸实体模板
      * @param Packets	按出生顺序排列的完整批次
-     * @return 无 在世界帧尾统一申请池中实体并递交出生输入
+     * @return 无 只把这一批排进队列 等世界帧尾再取实体并提交输入
      */
     void QueueProjectileSpawnBatch(const UMassEntityConfigAsset& Config, TArray<FBBBProjectileSpawnLocalControlPacket>&& Packets);
 
@@ -70,7 +70,7 @@ public:
      * @param Config	弹丸实体模板
      * @param Count	需要的数量
      * @param Result	池中复用或新创建的句柄
-     * @return 是否凑齐数量
+     * @return 是否立即拿到了所需数量的实体 这一步还没有提交出生输入
      */
     bool AcquireProjectiles(const UMassEntityConfigAsset& Config, int32 Count, TArray<FMassEntityHandle>& Result);
 
@@ -144,8 +144,8 @@ public:
         float Strength, FBBBMonsterDestructionContribution& Result) const;
 
     /**
-     * @param Entity\t目标实体
-     * @param Result\t跨机出生身份
+     * @param Entity	目标实体
+     * @param Result	跨机出生身份
      * @return 是否取得有效的小怪身份
      */
     bool QueryMonsterInstanceId(FMassEntityHandle Entity, FGuid& Result) const;
@@ -155,8 +155,8 @@ public:
 
     /**
      * @param Entity	目标实体
-     * @param Packet	覆盖提交的输入
-     * @return 是否成功投递
+     * @param Packet	交给目标的输入 具体类型决定覆盖 追加或合并
+     * @return 是否已经放入目标的输入槽 最终是否生效还要等处理器检查
      */
     template<typename TPacket>
     bool SubmitInput(FMassEntityHandle Entity, TPacket&& Packet)
@@ -165,6 +165,13 @@ public:
     }
 
 private:
+    friend class UBBBMonsterSpawnPreparationSubsystem;
+
+    /** 仅允许僵尸池网关调用的内部实体创建通道 */
+    FMassEntityHandle CreateMonsterEntityInternal(const UMassEntityConfigAsset& Config);
+    bool CreateMonsterEntitiesInternal(const UMassEntityConfigAsset& Config, int32 Count, FConstStructView SpawnData,
+        TSubclassOf<UMassProcessor> Initializer, TArray<FMassEntityHandle>& Result);
+
     void FlushProjectileSpawnBatches(UWorld* World, ELevelTick TickType, float DeltaSeconds);
 
     /** 本世界待创建的弹丸批次 */
@@ -192,8 +199,9 @@ private:
     bool RouteInput(FMassEntityHandle Entity, const FBBBSlimeSpawnLocalControlPacket& Packet);
     bool RouteInput(FMassEntityHandle Entity, const FBBBSlimeStateAuthorityFactPacket& Packet);
 
-    /** 每帧重建的空间桶 不持有实体玩法状态 */
+    /** 每帧重建的空间桶 不持有实体玩法状态 复用内层数组容量避免每帧反复堆分配 */
     TMap<FIntPoint, TArray<FBBBMassCollisionBody>> CollisionCells;
+    TArray<FIntPoint> ActiveCollisionCellKeys;
 
     /** 弹丸模板到空闲实体 */
     TMap<const UMassEntityConfigAsset*, TArray<FMassEntityHandle>> ProjectilePool;

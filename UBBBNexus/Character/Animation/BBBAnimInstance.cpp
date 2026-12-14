@@ -195,7 +195,8 @@ void UBBBAnimInstance::PublishAnimationFacts(
     PublishedSecondsSinceFire = FactState.WeaponSecondsSinceFire;
     SourceLifePhase = FactState.LifePhase;
     SourceLocomotionDatabaseChooser = FactState.LocomotionDatabaseChooser;
-    // 将角色运行事实复制到动画实例供动画图安全读取
+    // 角色的移动和动作都更新完再复制到动画实例
+    // 动画图从这份数据取值 不需要在求姿势时再去角色身上逐项查
     SourceActorLocation = FactState.ActorLocation;
     SourceActorRotation = FactState.ActorRotation;
     SourceMeshWorldTransform = FactState.MeshWorldTransform;

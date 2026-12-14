@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 角色外观的独立输入 */
+/** 镜像收到的整套外观 直接按部件还原 */
 struct FBBBCharacterAppearanceAuthorityFactPacket final
 {
     /** 按到达顺序提交的完整既成事实 */

@@ -10,14 +10,14 @@ class UNiagaraSystem;
 class UStaticMesh;
 class UInstancedStaticMeshComponent;
 
-/** 按通道批量发布子弹光效事实 */
+/** 按显示通道收集本轮轨迹 一次提交同一通道的结果 */
 UCLASS()
 class ABBB_EVAC_API UBBBProjectilePresentationProcessor final : public UMassProcessor
 {
     GENERATED_BODY()
 
 public:
-    /** 创建批量处理器 */
+    /** 在 FrameEnd 的 Presentation 组更新显示 */
     UBBBProjectilePresentationProcessor();
 
 protected:

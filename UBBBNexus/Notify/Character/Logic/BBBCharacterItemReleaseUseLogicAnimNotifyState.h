@@ -2,7 +2,7 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBCharacterItemReleaseUseLogicAnimNotifyState.generated.h"
 
-/** 直接向角色提交通用物品通知 不解释物品内部逻辑 */
+/** 物品动作到达释放帧时通知角色 由角色核对正在使用的实例 */
 UCLASS(meta = (DisplayName = "角色物品ReleaseUse"))
 class ABBB_EVAC_API UBBBCharacterItemReleaseUseLogicAnimNotifyState final : public UAnimNotifyState
 {

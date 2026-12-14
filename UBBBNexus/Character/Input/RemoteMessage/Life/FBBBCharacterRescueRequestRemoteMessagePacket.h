@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 救援离散输入 */
+/** 保存跨机器发来的救援请求和接收对象 */
 struct FBBBCharacterRescueRequestRemoteMessagePacket final
 {
     /** 请求来源 */

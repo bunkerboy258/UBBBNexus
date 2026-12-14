@@ -4,14 +4,14 @@
 #include "MassEntityQuery.h"
 #include "BBBProjectileParseProcessor.generated.h"
 
-/** 消费本机枪口出生输入 */
+/** 从实体的输入槽取出出生数据 写入本次飞行要用的初始状态 */
 UCLASS()
 class ABBB_EVAC_API UBBBProjectileParseProcessor final : public UMassProcessor
 {
     GENERATED_BODY()
 
 public:
-    /** 创建批量处理器 */
+    /** 在 FrameEnd 的 Parse 组处理已经放进槽里的输入 */
     UBBBProjectileParseProcessor();
 
 protected:

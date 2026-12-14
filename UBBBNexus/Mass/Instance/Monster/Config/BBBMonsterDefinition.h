@@ -15,7 +15,7 @@ class UBBBMonsterSpecialDefinition;
 class USkeletalMesh;
 class UMaterialInterface;
 
-/** 小怪模板与静态玩法参数 */
+/** 同一种小怪共用这份配置 模板决定出生时带哪些数据 当前生命和动作各自保存 */
 UCLASS(BlueprintType, meta = (DisplayName = "僵尸逻辑配置"))
 class ABBB_EVAC_API UBBBMonsterDefinition final : public UDataAsset
 {
@@ -29,7 +29,7 @@ public:
     UPROPERTY(EditAnywhere, Category = "攀爬", meta = (DisplayName = "上台与攀爬"))
     FBBBMonsterTraversalSettings Traversal;
 
-    /** 表现参数唯一入口 不参与伤害和行动裁决 */
+    /** 模型 动画和受伤效果从这里取 生命与行动由处理器计算 */
     UPROPERTY(EditAnywhere, Category = "表现配置", meta = (DisplayName = "表现配置"))
     TObjectPtr<UBBBMonsterPresentationDefinition> Presentation;
 
@@ -123,11 +123,11 @@ public:
 
     /** 每只走尸出生时抽取转跑距离的下界 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "移动与地面", meta = (ClampMin = "1.0", Units = "cm", DisplayName = "走尸转跑距离下界"))
-    float WalkerRunDistanceMin = 500.0f;
+    float WalkerRunDistanceMin = 1400.0f;
 
     /** 每只走尸出生时抽取转跑距离的上界 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "移动与地面", meta = (ClampMin = "1.0", Units = "cm", DisplayName = "走尸转跑距离上界"))
-    float WalkerRunDistanceMax = 900.0f;
+    float WalkerRunDistanceMax = 2200.0f;
 
     /** 中距离追击速度 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "移动与地面", meta = (ClampMin = "1.0", DisplayName = "跑步速度"))
@@ -215,7 +215,7 @@ public:
 
     /** 发现或丢失目标后的警觉停留时间 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "巡逻与警觉", meta = (ClampMin = "0.1", DisplayName = "警觉时间"))
-    float AlertDuration = 1.2f;
+    float AlertDuration = 0.35f;
 
     /** 决定没有目标时允许使用哪些索敌线索 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (DisplayName = "索敌模式"))
@@ -223,19 +223,19 @@ public:
 
     /** 感知范围 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (ClampMin = "0.0", DisplayName = "视野范围"))
-    float SightRange = 3500.0f;
+    float SightRange = 4500.0f;
 
     /** 初次发现的前方视野总夹角 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (ClampMin = "1.0", ClampMax = "180.0", DisplayName = "视觉夹角"))
-    float SightAngle = 120.0f;
+    float SightAngle = 160.0f;
 
     /** 近距离完整暴露的发现秒数 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (ClampMin = "0.1", DisplayName = "最快视觉确认时间"))
-    float SightConfirmMin = 0.3f;
+    float SightConfirmMin = 0.12f;
 
     /** 远距离或部分暴露的发现秒数 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (ClampMin = "0.1", DisplayName = "最慢视觉确认时间"))
-    float SightConfirmMax = 1.2f;
+    float SightConfirmMax = 0.45f;
 
     /** 未确认警觉完全消退所需秒数 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (ClampMin = "0.1", DisplayName = "警觉消退时间"))
@@ -243,11 +243,11 @@ public:
 
     /** 无新视觉确认时的追踪上限秒数 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (ClampMin = "0.1", DisplayName = "失去感知追踪时间"))
-    float TargetMemoryDuration = 6.0f;
+    float TargetMemoryDuration = 12.0f;
 
     /** 最后确认位置超过此距离停止追踪 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (ClampMin = "1.0", DisplayName = "最大追踪距离"))
-    float TargetLeashDistance = 5000.0f;
+    float TargetLeashDistance = 7500.0f;
 
     /** 新目标相对于当前目标必须达到的距离比例 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "感知与索敌", meta = (ClampMin = "0.1", ClampMax = "0.99", DisplayName = "切换目标距离比例"))
@@ -367,15 +367,15 @@ public:
 
     /** 攻击距离 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "攻击", meta = (ClampMin = "0.0", DisplayName = "攻击范围"))
-    float AttackRange = 180.0f;
+    float AttackRange = 155.0f;
 
     /** 攻击伤害 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "攻击", meta = (ClampMin = "0.0", DisplayName = "攻击伤害"))
-    float AttackDamage = 10.0f;
+    float AttackDamage = 18.0f;
 
     /** 攻击间隔 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "攻击", meta = (ClampMin = "0.0", DisplayName = "攻击冷却时间"))
-    float AttackCooldown = 1.2f;
+    float AttackCooldown = 0.95f;
 
     /** 每次攻击按出生身份与攻击编号确定间隔差异 不改变前摇命中时刻 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "攻击", meta = (ClampMin = "0.0", ClampMax = "0.3", DisplayName = "攻击间隔偏差"))
@@ -405,6 +405,16 @@ public:
      * @return 选定动作的接触秒数与恢复秒数
      */
     FVector2D ResolveAttackTiming(uint32 Seed, uint32 ActionId, bool bCrawling) const;
+
+    /**
+     * @param Windups	所用步态的命中前摇序列
+     * @param Recoveries	所用步态的命中后摇序列
+     * @param Seed	出生种子
+     * @param ActionId	动作编号
+     * @return 对应动作的前摇与后摇
+     */
+    static FVector2D SelectAttackTiming(TConstArrayView<float> Windups, TConstArrayView<float> Recoveries,
+        uint32 Seed, uint32 ActionId);
 
 
     /** @return 参数是否合法 */

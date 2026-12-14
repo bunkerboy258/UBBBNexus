@@ -20,6 +20,7 @@ void UBBBCharacterRescueCompleteLogicAnimNotifyState::NotifyBegin(USkeletalMeshC
     {
         return;
     }
+    // 操作编号区分同一次倒地中的几次救援 轮次区分先后两次倒地
     Operations.FindOrAdd(Mesh).Add(Instance->MontageInstanceID, Rescue.OperationId);
     Rounds.FindOrAdd(Mesh).Add(Instance->MontageInstanceID, Rescue.DownedRevision);
 }
@@ -48,6 +49,7 @@ void UBBBCharacterRescueCompleteLogicAnimNotifyState::NotifyEnd(USkeletalMeshCom
     {
         Rounds.Remove(Mesh);
     }
+    // 中断和正常播完都会回调 只有正常播完才能请求完成这一轮救援
     if (Character && !Character->IsNetworkMirror() && Operation != 0 && Round != 0
         && UAnimNotifyLibrary::NotifyStateReachedEnd(Reference))
     {

@@ -4,7 +4,7 @@
 #include "BBBMonsterHitRegion.h"
 #include "BBBMonsterHitReactionFragment.generated.h"
 
-/** 最近一次成立命中的表现事实 不保存命中历史 */
+/** 给受击表现留最近一次命中的部位和位置 累计伤害保存在别处 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBMonsterHitReactionFragment final : public FMassFragment
 {

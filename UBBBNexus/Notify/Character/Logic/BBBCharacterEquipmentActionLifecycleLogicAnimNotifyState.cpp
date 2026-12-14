@@ -19,6 +19,7 @@ void UBBBCharacterEquipmentActionLifecycleLogicAnimNotifyState::NotifyBegin(USke
     {
         return;
     }
+    // 动作结束时角色可能已经换过装备 记下开始时的接收者和通知编号
     Recipients.FindOrAdd(MeshComp).Add(Token, Equipment);
     Character->SubmitInput(FBBBCharacterInteractionBeginActionLocalControlPacket{{Equipment}, {Token}});
 }

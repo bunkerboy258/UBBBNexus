@@ -17,6 +17,7 @@ void FBBBLMGActionSystem::Update(ABBBLMGEquipment &Equipment)
     {
         return;
     }
+    // 房主也可能在更新别人的装备 这里按持有者的控制权决定谁来推进动作
     FBBBLMGActionUpdateContext Context{Equipment, *Character, *Mesh, *Definition, Equipment.RuntimeData, *World, !Equipment.IsMirror()};
 
     FBBBLMGActionProcessor::Update(Context);

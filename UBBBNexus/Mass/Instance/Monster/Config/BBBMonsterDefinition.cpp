@@ -66,6 +66,13 @@ FVector2D UBBBMonsterDefinition::ResolveAttackTiming(const uint32 Seed, const ui
 {
     const auto& Windups = bCrawling ? CrawlAttackWindup : AttackWindup;
     const auto& Recoveries = bCrawling ? CrawlAttackRecovery : AttackRecovery;
+    return SelectAttackTiming(Windups, Recoveries, Seed, ActionId);
+}
+
+FVector2D UBBBMonsterDefinition::SelectAttackTiming(const TConstArrayView<float> Windups,
+    const TConstArrayView<float> Recoveries, const uint32 Seed, const uint32 ActionId)
+{
+    // 前摇和恢复时间按下标配对 同一个种子和动作编号会选中同一对
     const int32 Choice = (static_cast<uint64>(Seed) + ActionId) % Windups.Num();
     return FVector2D(Windups[Choice], Recoveries[Choice]);
 }
@@ -121,6 +128,7 @@ bool UBBBMonsterDefinition::IsValid() const
             return false;
         }
     }
+    // 还要检查模板里的 Trait 指回当前配置 防止选中了另一种小怪的模板
     const auto* Trait = EntityConfig ? Cast<UBBBMonsterTrait>(EntityConfig->FindTrait(UBBBMonsterTrait::StaticClass())) : nullptr;
     return EntityConfig != nullptr
         && Trait && Trait->Definition == this

@@ -6,7 +6,7 @@
 
 #include "BBBMonsterPresentationStateFragment.generated.h"
 
-/** 小怪表现层只读状态 */
+/** 给模型和动画读取的行为 速度和动作进度 */
 USTRUCT(BlueprintType)
 struct ABBB_EVAC_API FBBBMonsterPresentationStateFragment final : public FMassFragment
 {
@@ -32,4 +32,10 @@ struct ABBB_EVAC_API FBBBMonsterPresentationStateFragment final : public FMassFr
 
     /** 已应用到当前循环的出生身份种子 */
     uint32 LoopSeed = 0;
+
+    /** 从追击/攻击切回脱战状态时的错峰表现延迟截止时刻（仅影响表现层切换，不延迟逻辑） */
+    float CalmTransitionAt = -1.0f;
+
+    /** 已排期错峰延迟的逻辑动作编号 */
+    uint32 CalmTransitionActionId = 0;
 };

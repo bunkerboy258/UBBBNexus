@@ -30,7 +30,7 @@ void UBBBProjectilePresentationSubsystem::Initialize(FSubsystemCollectionBase &C
             TEXT("/Game/_Project/Mass/Projectile/M_BBBProjectileFragTear.M_BBBProjectileFragTear"));
         ScorchDecalMaterial = LoadObject<UMaterialInterface>(nullptr,
             TEXT("/Game/_Project/Characters/Items/Consumable/Grenade/Incendiary_Grenade/Effects/M_Grenade_Incendiary_ScorchDecal_V2.M_Grenade_Incendiary_ScorchDecal_V2"));
-        // 预热三套贴花材质 PSO 彻底避免首次引爆/开火瞬间出现引擎默认绿色方形贴花
+        // 提前准备贴花材质的管线状态 减少第一次显示时等待的时间
         for (UMaterialInterface *Mat : {BulletHoleMaterial.Get(), FragTearMaterial.Get(), ScorchDecalMaterial.Get()})
         {
             if (Mat)
@@ -211,6 +211,7 @@ void UBBBProjectilePresentationSubsystem::UpdateMeshes(const TMap<UStaticMesh *,
         {
             Component->BatchUpdateInstancesTransforms(0, MakeArrayView(Batch.Value).Left(CommonCount), true, true, true);
         }
+        // 本轮数量变少时移除末尾多出来的实例 否则旧模型还会留在画面里
         if (PreviousCount > Batch.Value.Num())
         {
             TArray<int32> Removed;
@@ -317,7 +318,7 @@ void UBBBProjectilePresentationSubsystem::PublishBulletHoles(TConstArrayView<FBB
             const FVector ProjectDir = -Normal;
             if (Impact.bFragment && FragTearMaterial)
             {
-                // 破片留下横向狭长撕裂状弹孔（水平为主并带自然小幅倾角）
+                // 破片使用狭长的贴花 角度留少量变化
                 FVector UpRef = FMath::Abs(Normal.Z) > 0.92 ? FVector::ForwardVector : FVector::UpVector;
                 FVector HorizontalAxis = FVector::CrossProduct(UpRef, ProjectDir).GetSafeNormal();
                 if (!Impact.Direction.IsNearlyZero())
@@ -338,7 +339,7 @@ void UBBBProjectilePresentationSubsystem::PublishBulletHoles(TConstArrayView<FBB
             }
             else
             {
-                // 普通枪弹：合理尺寸的黑色圆形凹陷弹孔（约 2.5~3.4 cm 直径）
+                // 普通命中使用圆形贴花
                 const FQuat BaseRot = ProjectDir.ToOrientationQuat();
                 const FQuat RandomRoll(Normal, FMath::FRandRange(0.0f, UE_TWO_PI));
                 const float SizeScale = FMath::FRandRange(0.85f, 1.18f);

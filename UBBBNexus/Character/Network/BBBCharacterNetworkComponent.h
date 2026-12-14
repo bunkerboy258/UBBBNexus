@@ -25,13 +25,13 @@ class ABBB_EVAC_API UBBBCharacterNetworkComponent final : public UActorComponent
     GENERATED_BODY()
 
 public:
-    /** @param Request\t已成立的世界掉落物领取意图 @return 无 */
+    /** @param Request	已成立的世界掉落物领取意图 @return 无 */
     UFUNCTION(Server, Reliable)
     void ServerRequestPickup(FBBBCharacterPickupRequest Request);
-    /** @param Grant\t已确定收件人的物品交付 @return 无 */
+    /** @param Grant	已确定收件人的物品交付 @return 无 */
     UFUNCTION(Client, Reliable)
     void ClientGrantPickup(FBBBCharacterPickupGrant Grant);
-    /** @param Receipt\t已成立的入包结果 @return 无 */
+    /** @param Receipt	已成立的入包结果 @return 无 */
     UFUNCTION(Server, Reliable)
     void ServerCompletePickup(FBBBCharacterPickupReceipt Receipt);
     /** @param Target 客机弹丸已命中的耄耋 @return 无 */

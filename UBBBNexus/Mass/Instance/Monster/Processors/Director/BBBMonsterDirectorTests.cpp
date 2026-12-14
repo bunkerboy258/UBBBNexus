@@ -53,7 +53,7 @@ bool FBBBMonsterDirectorBudgetTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("触发后进入活跃事件表"), State.ActiveEvents.Num(), 1);
 
     FBBBMonsterDirectorStopEventWaveLocalControlPacket StopEvent;
-    StopEvent.EventId = TEXT("Alarm01");
+    StopEvent.EventIds.Add(TEXT("Alarm01"));
     StopEvent.Apply(State, Spawn);
     TestEqual(TEXT("停止指定事件后清空"), State.ActiveEvents.Num(), 0);
 

@@ -6,14 +6,14 @@
 
 struct FBBBMassCollisionBody;
 
-/** 发布与表现无关的小怪逻辑碰撞快照 */
+/** 根据小怪的部位数据建立这一帧的碰撞快照 没有显示模型也能参与检测 */
 UCLASS()
 class ABBB_EVAC_API UBBBMonsterCollisionProcessor final : public UMassProcessor
 {
     GENERATED_BODY()
 
 public:
-    /** 创建批量处理器 */
+    /** 物理模拟前在游戏线程更新碰撞数据 */
     UBBBMonsterCollisionProcessor();
 
     /**

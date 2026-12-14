@@ -4,6 +4,12 @@
 
 void UBBBGameUserSettings::ApplyNonResolutionSettings()
 {
+    const int32 DisplayHeight = GetDesktopResolution().Y;
+    const int32 SelectedHeight = GetScreenResolution().Y;
+    if (GetFullscreenMode() == EWindowMode::WindowedFullscreen && DisplayHeight > 0 && SelectedHeight > 0)
+    {
+        SetResolutionScaleValueEx(100.0f * SelectedHeight / DisplayHeight);
+    }
     Super::ApplyNonResolutionSettings();
 
     IConsoleVariable* const Method = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"));

@@ -71,6 +71,7 @@ void FBBBCharacterUseReleaseProcessor::Update(FBBBCharacterInteractionUpdateCont
         {
             Use.Fact.bCommitted = true;
             ++Use.Fact.Revision;
+            // 通过角色输入通知背包扣减数量 这里不直接改格子
             Context.Character.SubmitInput(FBBBCharacterItemConsumeLocalControlPacket{{Use.Instance}, {1}});
         }
     }

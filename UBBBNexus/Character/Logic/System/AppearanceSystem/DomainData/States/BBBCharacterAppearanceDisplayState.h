@@ -9,7 +9,7 @@ struct FBBBCharacterAppearanceDisplayState
 {
     GENERATED_BODY()
 
-    /** 给蓝图的完整机械组装结果 */
+    /** 准备好交给蓝图装配的部件 角色现在显示的版本要看 AppliedRevision */
     UPROPERTY(BlueprintReadOnly)
     TArray<FBBBCharacterAppearanceDisplayPart> Parts;
     /** 可用组件执行的基础回退缓存 */
@@ -30,7 +30,7 @@ struct FBBBCharacterAppearanceDisplayState
     /** 最近一次蓝图显示执行结果 */
     UPROPERTY(BlueprintReadOnly)
     bool bApplied = false;
-    /** 最近一次基础回退是否已完成机械应用 */
+    /** 基础外观是否已经应用到角色身上 */
     UPROPERTY(BlueprintReadOnly)
     bool bFallbackApplied = false;
 

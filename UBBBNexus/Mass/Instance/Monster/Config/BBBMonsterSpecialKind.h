@@ -10,5 +10,7 @@ enum class EBBBMonsterSpecialKind : uint8
     None,
     Charger,
     Spitter,
-    Stalker
+    Stalker,
+    /** 无法踉跄的重甲尸潮核心 可触发集体强化 */
+    Tank UMETA(DisplayName = "Tank")
 };

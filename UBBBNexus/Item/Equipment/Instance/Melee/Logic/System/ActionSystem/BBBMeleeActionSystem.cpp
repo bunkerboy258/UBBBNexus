@@ -19,6 +19,7 @@ void FBBBMeleeActionSystem::Update(ABBBMeleeEquipment &Equipment)
     }
     FBBBMeleeActionUpdateContext Context{Equipment, *Character, *Mesh, *Definition, Equipment.RuntimeData, *World, !Equipment.IsMirror()};
 
+    // 先处理动画送来的区间变化 再按更新后的状态检查这帧是否需要采样
     FBBBMeleeActionProcessor::Update(Context);
     FBBBMeleeContactProcessor::Update(Context);
 }

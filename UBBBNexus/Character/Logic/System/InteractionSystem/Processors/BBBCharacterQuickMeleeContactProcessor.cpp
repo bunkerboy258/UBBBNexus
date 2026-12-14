@@ -15,6 +15,7 @@ void FBBBCharacterQuickMeleeContactProcessor::Update(FBBBCharacterInteractionUpd
 {
     auto &State = Context.RuntimeData.Interaction.InteractionUseState;
     auto &Inputs = Context.RuntimeData.Interaction.InteractionInputState;
+    // 同一个动画可能连续播放 两次通知要按使用序号区分
     if (Inputs.MeleeBeginTokens.Contains(State.UseSerial))
     {
         State.bMeleeContact = true;

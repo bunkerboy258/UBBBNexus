@@ -38,11 +38,13 @@ private:
             return;
         }
 
+        // 包先检查数据本身 再看角色现在能不能接受它
         if (Slot.Data.IsValid() && Slot.Data.CanApply(Context))
         {
             Slot.Data.Apply(Context);
         }
 
+        // 无论这次有没有生效都要清空 否则这次被拒绝的操作可能在下一帧突然执行
         Slot.bActive = false;
         Slot.Data = TPacket{};
     }

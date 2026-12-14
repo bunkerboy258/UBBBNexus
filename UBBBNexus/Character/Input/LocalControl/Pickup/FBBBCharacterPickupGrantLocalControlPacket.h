@@ -19,12 +19,12 @@ struct FBBBCharacterPickupGrantLocalControlPacket final
         }
         return !Grants.IsEmpty();
     }
-    /** @param Context\t输入上下文 @return 是否维护真实物品 */
+    /** @param Context	收到物品的角色 @return 只有本机控制的角色才处理入包 */
     bool CanApply(const FBBBCharacterInputContext &Context) const
     {
         return !Context.bIsMirror;
     }
-    /** @param Context\t输入上下文 @return 无 只贡献交付 */
+    /** @param Context	收到物品的角色 @return 无 把交付记录追加到等待处理的列表 */
     void Apply(FBBBCharacterInputContext &Context) const
     {
         Context.Pickup.PendingGrants.Append(Grants);

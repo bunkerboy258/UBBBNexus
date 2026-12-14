@@ -10,7 +10,7 @@ void UBBBCharacterHeldObjectDisplayAnimNotifyState::NotifyBegin(
     float,
     const FAnimNotifyEventReference &)
 {
-    if (!MeshComp || !MeshComp->GetOwner() || !ObjectMesh
+    if (!MeshComp || !MeshComp->GetOwner() || MeshComp->GetOwner()->GetNetMode() == NM_DedicatedServer || !ObjectMesh
         || MeshComp->GetBoneIndex(HandBoneName) == INDEX_NONE || HandObjectTransform.ContainsNaN())
     {
         return;
@@ -30,9 +30,16 @@ void UBBBCharacterHeldObjectDisplayAnimNotifyState::NotifyBegin(
 
     UStaticMeshComponent *Display = NewObject<UStaticMeshComponent>(MeshComp->GetOwner(), NAME_None, RF_Transient);
     Display->ComponentTags.Add(DisplayTag);
-    Display->SetStaticMesh(ObjectMesh);
-    Display->SetMobility(EComponentMobility::Movable);
+    // 必须在 SetStaticMesh 与 RegisterComponent 之前关闭导航影响与碰撞，防止霰弹装弹手部弹丸触发动态 NavMesh 重建导致周边僵尸顿住
+    Display->SetCanEverAffectNavigation(false);
     Display->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Display->SetGenerateOverlapEvents(false);
+    Display->SetMobility(EComponentMobility::Movable);
+    Display->SetCastShadow(false);
+    Display->SetVisibleInRayTracing(false);
+    Display->bAffectDynamicIndirectLighting = false;
+    Display->bAffectDistanceFieldLighting = false;
+    Display->SetStaticMesh(ObjectMesh);
     Display->RegisterComponent();
 
     if (!Display->IsRegistered()

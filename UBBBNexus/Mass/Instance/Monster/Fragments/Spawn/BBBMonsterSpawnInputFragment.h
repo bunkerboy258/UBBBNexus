@@ -7,7 +7,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/LocalControl/Spawn/FBBBMonsterSpawnStopLocalControlPacket.h"
 #include "BBBMonsterSpawnInputFragment.generated.h"
 
-/** 每个入口每种输入一个覆盖槽 */
+/** 出生请求和暂停 恢复 停止命令分开保存 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBMonsterSpawnInputFragment final : public FMassFragment
 {

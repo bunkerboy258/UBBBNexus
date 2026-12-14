@@ -6,7 +6,7 @@ class ABBBCharacter;
 class UBBBCharacterConfig;
 struct FBBBCharacterRuntimeData;
 
-/** 装配体力上下文并固定调度体力处理器 */
+/** 把当前角色的体力记录和配置交给体力处理器 */
 class FBBBCharacterStaminaSystem final
 {
   private:

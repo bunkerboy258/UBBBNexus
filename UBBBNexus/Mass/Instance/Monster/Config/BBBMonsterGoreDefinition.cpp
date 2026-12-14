@@ -17,6 +17,7 @@ const UBBBMonsterBloodPresentationDefinition* UBBBMonsterGoreDefinition::GetBloo
 
 bool UBBBMonsterGoreDefinition::IsReady() const
 {
+    // 先确认身体和内部模型能共用一套骨骼 再逐项检查显示资源
     if (!Body || !ProjectionAtlas || !GetBlood() || Materials.Num() != Body->GetMaterials().Num()
         || !Destruction || !Dismemberment || Destruction->Regions.Num() != 8 || !Destruction->Interior
         || Dismemberment->Parts.IsEmpty()

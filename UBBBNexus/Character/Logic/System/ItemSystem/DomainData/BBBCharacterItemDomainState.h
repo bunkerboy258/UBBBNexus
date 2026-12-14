@@ -7,7 +7,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/ItemSystem/DomainData/States/BBBCharacterItemUseState.h"
 #include "BBBCharacterItemDomainState.generated.h"
 
-/** 角色物品领域全部状态的唯一持有者 */
+/** 背包和快捷栏各自记录状态 移动物品时还要处理对应的使用关系 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterItemDomainState final
 {

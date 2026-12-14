@@ -21,6 +21,7 @@ bool FBBBSniperInitializer::InitializeInstance(ABBBEquipment &BaseEquipment) con
         *Equipment.GetName(), *SniperDefinition->GetPathName(), SniperDefinition->FireInterval);
 
     FBBBSniperActionProcessor::Initialize(Equipment.RuntimeData, *SniperDefinition);
+    // 装备初始化时先让当前世界准备好共用的显示资源
     if (SniperDefinition->ProjectileDefinition && Equipment.GetWorld())
     {
         if (auto *Display = Equipment.GetWorld()->GetSubsystem<UBBBProjectilePresentationSubsystem>())

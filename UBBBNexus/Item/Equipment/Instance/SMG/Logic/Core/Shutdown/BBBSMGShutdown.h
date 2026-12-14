@@ -4,7 +4,7 @@
 
 class ABBBSMGEquipment;
 
-/** 收束冲锋枪卸下时的运行状态 */
+/** 卸下时停止动作和动画 再清理尚未解析的输入 */
 class FBBBSMGShutdown final : public FBBBEquipmentShutdown
 {
 private:

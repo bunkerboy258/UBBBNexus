@@ -6,6 +6,7 @@
 #include "MassActorSubsystem.h"
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
+#include "GameFramework/Controller.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassProcessingGroups.h"
@@ -144,7 +145,8 @@ void UBBBMonsterStalkProcessor::Execute(FMassEntityManager&, FMassExecutionConte
             {
                 continue;
             }
-            bool bCanAmbush = bClose && Target.bTargetVisible;
+            const bool bPointBlank = FVector::DistSquared2D(Location, Target.TargetLocation) <= FMath::Square(320.0f);
+            bool bCanAmbush = bPointBlank || (bClose && Target.bTargetVisible);
             if (bClose && Fact.Phase == 5 && !bCanAmbush)
             {
                 FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBStalkerAmbush), false);
@@ -171,13 +173,23 @@ void UBBBMonsterStalkProcessor::Execute(FMassEntityManager&, FMassExecutionConte
             Special.NextStalkCheck = Now + Rule->StalkInterval;
             float BestScore = MAX_flt;
             FVector Best = FVector::ZeroVector;
-            const FRotator View = Target.TargetActor->GetActorRotation();
+            float BestOpenScore = MAX_flt;
+            FVector BestOpen = FVector::ZeroVector;
+            FRotator View = Target.TargetActor->GetActorRotation();
+            if (const APawn* Pawn = Cast<APawn>(Target.TargetActor.Get()))
+            {
+                if (const AController* Controller = Pawn->GetController())
+                {
+                    View = Controller->GetControlRotation();
+                }
+            }
             for (int32 Candidate = 0; Candidate < 8 && CandidateBudget > 0
-                && FPlatformTime::Seconds() - BudgetStartedAt < 0.0005; ++Candidate)
+                && FPlatformTime::Seconds() - BudgetStartedAt < 0.001; ++Candidate)
             {
                 --CandidateBudget;
                 const uint8 DirectionIndex = Special.StalkCandidateOffset++ % 8;
-                const FVector Direction = View.RotateVector(FVector::ForwardVector).RotateAngleAxis(90.0f + DirectionIndex * 25.0f, FVector::UpVector);
+                const float Yaw = 120.0f + DirectionIndex * (120.0f / 7.0f);
+                const FVector Direction = View.RotateVector(FVector::ForwardVector).RotateAngleAxis(Yaw, FVector::UpVector);
                 FNavLocation Projected;
                 const FVector Point = Target.TargetLocation + Direction * Rule->StalkRadius;
                 if (!Nav->ProjectPointToNavigation(Point, Projected, FVector(100, 100, 250)))
@@ -185,13 +197,20 @@ void UBBBMonsterStalkProcessor::Execute(FMassEntityManager&, FMassExecutionConte
                     continue;
                 }
                 const FVector Goal = Projected.Location + FVector::UpVector * Definition->CapsuleHalfHeight;
-                if (IsObserved(*World, Goal, Actor))
-                {
-                    continue;
-                }
                 UNavigationPath* Path = Nav->FindPathToLocationSynchronously(World,
                     Location - FVector::UpVector * Definition->CapsuleHalfHeight, Projected.Location);
                 if (!Path || !Path->IsValid() || Path->IsPartial())
+                {
+                    continue;
+                }
+                const float Score = Path->GetPathLength();
+                if (Score < BestOpenScore)
+                {
+                    BestOpenScore = Score;
+                    BestOpen = Goal;
+                }
+                // 目标点和途中经过的位置都要检查 避免只看终点漏掉中途暴露的路线
+                if (IsObserved(*World, Goal, Actor))
                 {
                     continue;
                 }
@@ -212,26 +231,26 @@ void UBBBMonsterStalkProcessor::Execute(FMassEntityManager&, FMassExecutionConte
                 {
                     continue;
                 }
-                const float Score = Path->GetPathLength();
                 if (Score < BestScore)
                 {
                     BestScore = Score;
                     Best = Goal;
                 }
             }
-            if (BestScore < MAX_flt)
+            const bool bHasGoal = BestScore < MAX_flt || BestOpenScore < MAX_flt;
+            if (bHasGoal)
             {
                 ++Fact.Serial;
                 Fact.Phase = 5;
                 Fact.StartedAt = Now;
                 Fact.Duration = Rule->StalkInterval;
-                Fact.Goal = Best;
+                Fact.Goal = BestScore < MAX_flt ? Best : BestOpen;
                 States[I].State = EBBBMonsterBehavior::Chase;
                 Combats[I].AttackTarget.Reset();
                 Combats[I].bHitAttempted = true;
                 Combats[I].bAttackFinished = true;
             }
-            if (BestScore == MAX_flt)
+            else
             {
                 Fact.Phase = 0;
             }

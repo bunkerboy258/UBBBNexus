@@ -5,7 +5,7 @@
 
 class UAnimInstance;
 
-/** 角色当前链接动画层的独立状态 */
+/** 记住角色现在链接的动画层 下一次先比较再决定要不要重新链接 */
 USTRUCT()
 struct FBBBCharacterAnimationLayerState final
 {

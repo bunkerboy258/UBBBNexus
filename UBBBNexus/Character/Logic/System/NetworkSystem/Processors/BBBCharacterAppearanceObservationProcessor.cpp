@@ -7,6 +7,7 @@ void FBBBCharacterAppearanceObservationProcessor::Update(FBBBCharacterNetworkUpd
 {
     const auto &Snapshot = Context.Data.Appearance.ReadCharacterAppearanceSelectionState().Snapshot;
     auto &Observed = Context.Data.Network.AppearanceObservationState;
+    // 每份外观带着自己的版本 同一套搭配不用每帧重发
     if (!Snapshot.IsValid() || Snapshot.Revision == Observed.Revision)
     {
         return;

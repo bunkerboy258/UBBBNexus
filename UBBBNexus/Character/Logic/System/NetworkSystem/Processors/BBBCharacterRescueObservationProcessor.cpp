@@ -70,6 +70,7 @@ void FBBBCharacterRescueObservationProcessor::Update(FBBBCharacterNetworkUpdateC
         }
         Context.NetworkComponent.ServerReplyRescue(Target, Operation, Round, Revision, bActive, Duration, Reason);
     };
+    // 给指定角色的救援消息按批次转交 与后面同步给旁观者的进度分开
     if (Delivery.Serial > Observation.DeliverySerial)
     {
         for (int32 Index = 0; Index < Delivery.RequestTargets.Num(); ++Index)

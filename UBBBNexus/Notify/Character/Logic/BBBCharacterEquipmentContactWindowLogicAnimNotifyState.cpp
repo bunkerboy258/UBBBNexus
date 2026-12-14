@@ -19,6 +19,7 @@ void UBBBCharacterEquipmentContactWindowLogicAnimNotifyState::NotifyBegin(USkele
     {
         return;
     }
+    // 区间结束时按播放编号找回原来的接收者 不把旧通知发给刚换上的装备
     Recipients.FindOrAdd(MeshComp).Add(Token, Equipment);
     Character->SubmitInput(FBBBCharacterInteractionBeginContactLocalControlPacket{{Equipment}, {Token}});
 }

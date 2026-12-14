@@ -17,6 +17,7 @@ void UBBBCharacterSoundDisplayAnimNotifyState::NotifyBegin(USkeletalMeshComponen
     {
         return;
     }
+    // 同一份通知会用在不同角色身上 按网格找到这次要替换的声音
     if (auto *Previous = Playing.FindRef(MeshComp).Get())
     {
         Previous->FadeOut(0.03f, 0.0f);

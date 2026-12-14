@@ -8,11 +8,11 @@ class UWorld;
 struct FBBBRevolverRuntimeData;
 
 
-/** Parse 系统根本次调用的临时依赖 */
+/** 本次解析使用的运行数据和控制身份 */
 struct FBBBRevolverParseUpdateContext final
 {
-    /** 本次 RuntimeData 依赖 */
+    /** 当前实例的运行数据 更新结束后仍由装备保留 */
     FBBBRevolverRuntimeData &RuntimeData;
-    /** 本次 bCausal 依赖 */
+    /** 持有角色是否由本机控制 房主更新别人的角色时也为假 */
     bool bCausal = true;
 };

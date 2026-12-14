@@ -8,6 +8,7 @@
 void FBBBLMGUpdatePipeline::UpdateInstance(ABBBEquipment &BaseEquipment) const
 {
     auto &Equipment = static_cast<ABBBLMGEquipment &>(BaseEquipment);
+    // 先读本次收到的输入 动作处理完再更新动画和检查要发送的变化
     FBBBLMGParseSystem::Update(Equipment);
     FBBBLMGActionSystem::Update(Equipment);
     FBBBLMGAnimationSystem::Update(Equipment);

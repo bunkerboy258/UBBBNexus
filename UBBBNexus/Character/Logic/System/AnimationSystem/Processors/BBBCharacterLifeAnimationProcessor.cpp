@@ -22,7 +22,8 @@ void FBBBCharacterLifeAnimationProcessor::Update(FBBBCharacterAnimationUpdateCon
     if (Physical.RagdollSnapshot.Phase == EBBBCharacterPhysicalPhase::Recovering
         || (Physical.bRagdoll && !Rescue.bReceiving))
     {
-        // 起身动作由全身物理交接独占 救援接收阶段仍须运行原有完成通知
+        // 起身这段时间由物理表现系统接手动画
+        // 被救的人还得等救援动画结束的通知 所以单独放行
         State.AppliedPhase = Life.Phase;
         State.bAppliedRescueHelping = Rescue.bHelping;
         State.bAppliedRescueReceiving = Rescue.bReceiving;
@@ -43,6 +44,7 @@ void FBBBCharacterLifeAnimationProcessor::Update(FBBBCharacterAnimationUpdateCon
     UAnimMontage *Current = Context.AnimationInstance.FullBodyMontageContribution.Get();
     const bool bRecovering = Current && (Current == Config.RecoverStandMontage || Current == Config.RecoverCrouchMontage)
         && Context.AnimationInstance.Montage_IsActive(Current);
+    // 生命状态没变也要检查移动 玩家开始走动时可能还在播起身动作
     if (!bChanged && !(Life.Phase == EBBBCharacterLifePhase::Alive && !Rescue.bHelping && bRecovering && bMoving))
     {
         return;

@@ -5,7 +5,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Projectile/Input/LocalControl/Spawn/FBBBProjectileSpawnLocalControlPacket.h"
 #include "BBBProjectileSpawnInputFragment.generated.h"
 
-/** 子弹出生输入覆盖槽 */
+/** 实体拿到后先在这里接收出生数据 等解析时再写入运动和显示状态 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBProjectileSpawnInputFragment final : public FMassFragment
 {

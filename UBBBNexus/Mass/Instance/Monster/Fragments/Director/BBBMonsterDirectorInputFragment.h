@@ -9,7 +9,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/LocalControl/Director/FBBBMonsterDirectorStopEventWaveLocalControlPacket.h"
 #include "BBBMonsterDirectorInputFragment.generated.h"
 
-/** 每类导演输入独立覆盖槽 */
+/** 开始 停止和触发波次各占一个输入槽 彼此不会覆盖 */
 USTRUCT()
 struct FBBBMonsterDirectorInputFragment final : public FMassFragment
 {

@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 角色外观的独立输入 */
+/** 保存整套外观的磨损程度 */
 struct FBBBCharacterAppearanceWeatheringLocalControlPacket final
 {
     /** 整体强度 */

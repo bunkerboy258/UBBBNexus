@@ -10,7 +10,7 @@ class ABBBCharacter;
 struct FBBBCharacterRuntimeData;
 struct FBBBCharacterAppearanceConfig;
 
-/** 角色外观的固定调度根 */
+/** 根据穿戴结果选择模型和材质 等资源可用再应用到网格 */
 class ABBB_EVAC_API FBBBCharacterAppearanceSystem final
 {
 private:
@@ -22,7 +22,7 @@ private:
         const FBBBCharacterAppearanceConfig &InConfig);
     /** @return 无 顺序消费输入 生成事实并执行显示 */
     void Update();
-    /** @return 无 清理本领域持有的显示与输入 */
+    /** @return 无 清理角色外观和还没处理的外观输入 */
     void Shutdown();
     /** 所属角色 */
     ABBBCharacter *Character = nullptr;

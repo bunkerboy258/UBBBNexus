@@ -86,6 +86,7 @@ void FBBBCharacterAppearanceResourceProcessor::Update(FBBBCharacterAppearanceUpd
     const auto &Snapshot = Context.Data.Appearance.ReadCharacterAppearanceSelectionState().Snapshot;
     auto &Display = Context.Data.Appearance.DisplayState;
     const float Now = Context.Data.External.ReadWorldState().WorldTimeSeconds;
+    // 资源还没备齐时先保留当前显示 避免换装过程中把模型清空
     if (Context.bWaitingForResources || Snapshot.Revision == 0 || (Display.bApplied && Display.AppliedRevision == Snapshot.Revision)
         || (Display.PreparedRevision == Snapshot.Revision && Now < Display.RetryAfterTime))
     {

@@ -9,7 +9,7 @@ class ABBBCharacter;
 struct FBBBCharacterRuntimeData;
 struct FBBBCharacterItemConfig;
 
-/** 统一背包与上层快捷选择的固定调度根 */
+/** 维护背包和穿戴格 处理完本轮物品变动再更新快捷选择 */
 class ABBB_EVAC_API FBBBCharacterItemSystem final
 {
 private:

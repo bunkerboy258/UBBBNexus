@@ -44,6 +44,7 @@ void FBBBCharacterFallProcessor::Update(FBBBCharacterPhysicalPresentationUpdateC
         State.bFallLanded = false;
         State.FallBodySpeeds.Reset();
     }
+    // 摔落过程中会收到多次身体接触 先检查这一轮有没有处理过落地
     if (State.bFallRagdoll && State.bRagdoll && !State.bFallLanded)
     {
         for (const auto &Contact : State.FallContacts)

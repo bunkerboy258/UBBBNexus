@@ -17,7 +17,7 @@ struct FBBBCharacterInteractionEndActionLocalControlPacket final
                 return Value < 0;
             });
     }
-    /** @param Context 角色输入上下文 @return 是否可写入待转交通知 */
+    /** @param[in] 未使用的角色输入上下文 @return 通知对象和编号是否配对且编号非负 */
     bool CanApply(const FBBBCharacterInputContext &) const
     {
         return IsValid();

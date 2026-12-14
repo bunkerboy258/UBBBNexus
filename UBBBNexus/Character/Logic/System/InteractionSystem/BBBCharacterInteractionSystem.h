@@ -20,7 +20,7 @@ class USkeletalMeshComponent;
 struct FBBBCharacterInteractionConfig;
 struct FBBBCharacterRuntimeData;
 
-/** 角色装备容器 选择与动作的唯一逻辑系统 */
+/** 管理角色实际拿在手上和正在使用的物品 背包中选的是哪一格由 ItemSystem 维护 */
 class ABBB_EVAC_API FBBBCharacterInteractionSystem final
 {
 public:
@@ -33,20 +33,19 @@ private:
     void Shutdown();
 
     /**
-     * 维护装备选择并将本帧命令转发至装备 API
-     * @param NetworkIdentity    本帧角色网络身份事实
+     * 根据本轮选择卸下旧物品 再挂接新的主手物品
      * @return 无
      */
     void Update();
 
-    /** @return 无 在攀爬结果成立后交接装备操作许可 */
+    /** @return 无 处理使用和结束通知 更新显隐状态并把角色输入交给手持装备 */
     void UpdateUsage();
 
     /**
-     * 注入装备系统依赖并建立空容器
-     * @param InCharacterMesh	角色骨骼网格
-     * @param InEquipmentData	角色装备黑板
-     * @param InCharacter	装备实例生命周期所有者
+     * 记录角色和右手挂点 后续更新从同一个角色读取物品状态
+     * @param InCharacterMesh		角色骨骼网格
+     * @param InRuntimeData			角色各系统共用的运行数据
+     * @param InCharacter			装备实例生命周期所有者
      * @param InInteractionConfig	角色持有物品交互配置
      * @return 无
      */

@@ -11,6 +11,7 @@ bool UBBBMonsterClimbLinkComponent::IsLinkPathfindingAllowed(const UObject* Quer
     {
         return false;
     }
+    // 同一处台沿对不同小怪未必都能通行 用这次寻路请求带来的高度上限检查
     const float Height = Link->GetLedge().Z - Link->GetEntry().Z;
     return Height > 0 && Height <= Query->TraversalLimit;
 }

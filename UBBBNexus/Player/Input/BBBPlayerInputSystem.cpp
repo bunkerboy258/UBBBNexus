@@ -11,13 +11,66 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentPrimaryLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentSecondaryLocalControlPacket.h"
 #include "EnhancedInputComponent.h"
+#include "EnhancedPlayerInput.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Life/FBBBCharacterRescueBeginLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Life/FBBBCharacterRescueCancelLocalControlPacket.h"
 #include "InputActionValue.h"
 #include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "HAL/IConsoleManager.h"
+#include "Slate/SceneViewport.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/BBBEquipment.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
+
+namespace
+{
+TAutoConsoleVariable<float> MouseSensitivity(TEXT("bbb.Input.MouseSensitivity"), 1.0f, TEXT("本地鼠标视角灵敏度倍率"));
+
+bool IsRunHeld(const APlayerController& Controller, const UInputAction* RunAction)
+{
+    const UEnhancedPlayerInput* Input = Cast<UEnhancedPlayerInput>(Controller.PlayerInput);
+    if (!RunAction || !Input)
+    {
+        return false;
+    }
+    if (Input->GetActionValue(RunAction).Get<bool>())
+    {
+        return true;
+    }
+
+    const UWorld* World = Controller.GetWorld();
+    const UGameViewportClient* ViewportClient = World ? World->GetGameViewport() : nullptr;
+    const FSceneViewport* Viewport = ViewportClient ? ViewportClient->GetGameViewport() : nullptr;
+    if (!Viewport || !Viewport->HasFocus() || !FSlateApplication::IsInitialized())
+    {
+        return false;
+    }
+    const FSlateApplication& Slate = FSlateApplication::Get();
+    if (!Slate.IsActive())
+    {
+        return false;
+    }
+
+    // 视口清空按键后 增强输入会忽略仍按住的数字映射直到松开 奔跑的持续意图按当前绑定的 Shift 状态恢复
+    const FModifierKeysState Modifiers = Slate.GetModifierKeys();
+    if (!Modifiers.IsShiftDown())
+    {
+        return false;
+    }
+    for (const FEnhancedActionKeyMapping& Mapping : Input->GetEnhancedActionMappingsView())
+    {
+        if (Mapping.Action == RunAction && ((Mapping.Key == EKeys::LeftShift && Modifiers.IsLeftShiftDown())
+            || (Mapping.Key == EKeys::RightShift && Modifiers.IsRightShiftDown())))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+}
 
 UBBBPlayerInputSystem::UBBBPlayerInputSystem()
 {
@@ -230,11 +283,6 @@ void UBBBPlayerInputSystem::Bind(UEnhancedInputComponent &Input)
                 });
         }
     }
-    if (Config.RunAction)
-    {
-        Input.BindActionValue(Config.RunAction);
-        RunInputComponent = &Input;
-    }
     if (Config.CrouchAction)
     {
         Input.BindActionValueLambda(Config.CrouchAction, ETriggerEvent::Started,
@@ -371,15 +419,18 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
     {
         return;
     }
-    // 本地角色持有期间由输入系统维护唯一游戏视角
-    if (IsValid(Camera) && Controller->GetViewTarget() != Camera)
+    // 只接管默认控制器或角色的视角 正在播放或混合的演出镜头等发起者交还
+    AActor *CurrentView = Controller->GetViewTarget();
+    if (IsValid(Camera) && (!CurrentView || CurrentView == Controller || CurrentView == Character.Get())
+        && Controller->PlayerCameraManager && !Controller->PlayerCameraManager->PendingViewTarget.Target)
     {
         Camera->ResetAimDepth();
         Controller->SetViewTarget(Camera);
     }
     FRotator Facing = Controller->GetControlRotation();
-    Facing.Yaw += LookAxis.X * BaseTurnRate;
-    Facing.Pitch = FMath::ClampAngle(Facing.Pitch + LookAxis.Y * BaseTurnRate, -89.0f, 89.0f);
+    const float TurnRate = BaseTurnRate * MouseSensitivity.GetValueOnGameThread();
+    Facing.Yaw += LookAxis.X * TurnRate;
+    Facing.Pitch = FMath::ClampAngle(Facing.Pitch + LookAxis.Y * TurnRate, -89.0f, 89.0f);
     Controller->SetControlRotation(Facing);
     LookAxis = FVector2D::ZeroVector;
     const FVector2D Axis = MoveAxis.Size() > Config.MoveDeadZone ? MoveAxis : FVector2D::ZeroVector;
@@ -397,9 +448,9 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
     {
         AimState.PoseAimTargetWorld = Camera->UpdateAimDepth(ViewLocation, ViewDirection, AimState.AimTargetWorld);
     }
+    // 先把这次采到的移动和瞄准方向交给角色 按键触发的动作另外提交
     Character->SubmitInput(MovementState);
-    const UEnhancedInputComponent* RunInput = RunInputComponent.Get();
-    SubmitRun(Config.RunAction && RunInput && RunInput->GetBoundActionValue(Config.RunAction).Get<bool>());
+    SubmitRun(bInputEnabled && IsRunHeld(*Controller, Config.RunAction));
     Character->SubmitInput(AimState);
     Character->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{bFire});
 

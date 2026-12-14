@@ -16,6 +16,7 @@ void UBBBCharacterRecoveryEffectLogicAnimNotifyState::NotifyBegin(USkeletalMeshC
         !Definition->bThrowable)
     {
         const int32 Serial = Character->GetCharacterUseSerial();
+        // 通知只告诉角色动作到了生效帧 恢复多少由后续使用流程处理
         Character->SubmitInput(FBBBCharacterInteractionReleaseLocalControlPacket{
             {Character->GetActiveConsumable()}, {static_cast<uint64>(Serial)}, {Serial}});
     }

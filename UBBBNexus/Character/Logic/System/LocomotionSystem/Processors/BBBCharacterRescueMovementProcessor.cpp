@@ -17,6 +17,7 @@ void FBBBCharacterRescueMovementProcessor::Update(FBBBCharacterLocomotionUpdateC
         return;
     }
     Context.Character.StopJumping();
+    // 救援开始时可能还有走路留下的输入和速度 这两项都要清掉
     Context.Character.ConsumeMovementInputVector();
     Context.Movement.StopMovementImmediately();
     Context.Movement.ClearAccumulatedForces();

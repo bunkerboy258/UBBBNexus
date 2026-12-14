@@ -5,7 +5,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/LocalControl/Perception/FBBBMonsterSoundLocalControlPacket.h"
 #include "BBBMonsterPerceptionInputFragment.generated.h"
 
-/** 声音预留覆盖槽 本轮不接入玩家声音产生逻辑 */
+/** 暂存收到的声音位置和时间 等解析时再和已有线索比较 */
 USTRUCT()
 struct FBBBMonsterPerceptionInputFragment final : public FMassFragment
 {

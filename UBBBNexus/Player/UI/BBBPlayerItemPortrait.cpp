@@ -45,7 +45,7 @@ bool UBBBPlayerItemPortrait::PrepareStage()
         PreviewScene = MakeShared<FPreviewScene>(FPreviewScene::ConstructionValues().SetEditor(false)
             .SetCreateDefaultLighting(false).AllowAudioPlayback(false).SetCreatePhysicsScene(false)
             .ShouldSimulatePhysics(false).SetTransactional(false));
-        const TSoftObjectPtr<UWorld> Map(FSoftObjectPath(TEXT("/Game/_Project/UI/Bag/Scenes/L_InventoryStudio.L_InventoryStudio")));
+        const TSoftObjectPtr<UWorld> Map(FSoftObjectPath(TEXT("/Game/_Project/UI/Inventory/Scenes/L_InventoryStudio.L_InventoryStudio")));
         bool bAccepted = false;
         StageLevel = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
             PreviewScene->GetWorld(), Map, FTransform::Identity, bAccepted, FString(), nullptr, true);

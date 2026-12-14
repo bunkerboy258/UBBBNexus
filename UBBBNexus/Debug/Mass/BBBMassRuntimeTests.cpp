@@ -596,13 +596,13 @@ bool FBBBProjectilePresentationTest::RunTest(const FString& Parameters)
     auto Data = Handler->FindData(AccessContext, ENiagaraResourceAccess::ReadOnly);
     {
         auto Buffer = Data->GetCPUData(false);
-        const auto Sizes = FNiagaraDataSetAccessor<FVector2f>::CreateReader(Buffer.GetReference(), TEXT("SpriteSize"));
+        const auto Sizes = FNiagaraDataSetAccessor<FLinearColor>::CreateReader(Buffer.GetReference(), TEXT("DirectionLength"));
         const auto Endings = FNiagaraDataSetAccessor<FNiagaraBool>::CreateReader(Buffer.GetReference(), TEXT("Ending"));
         if (!TestTrue(TEXT("发布截断尺寸与结束标记"), Sizes.IsValid() && Endings.IsValid()))
         {
             return false;
         }
-        TestEqual(TEXT("首帧光段只覆盖实际飞过的十厘米"), Sizes.Get(0).Y, 10.0f);
+        TestEqual(TEXT("首帧光段只覆盖实际飞过的十厘米"), Sizes.Get(0).A, 10.0f);
         TestTrue(TEXT("首帧命中仍然发布末帧光段"), Endings.Get(0).GetValue());
     }
     auto* Component = UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, System, FVector::ZeroVector,
@@ -656,7 +656,9 @@ bool FBBBProjectilePresentationTest::RunTest(const FString& Parameters)
     }
     const auto Positions = FNiagaraDataSetAccessor<FNiagaraPosition>::CreateReader(Particles, TEXT("Position"));
     ReportTracer(Particles);
-    TestTrue(TEXT("旧光段不跟随复用槽位的新位置"), Positions.IsValid() && Positions.Get(0).Equals(FVector3f(5.0f, 0.0f, 0.0f), 0.001f));
+    const auto FadedSize = FNiagaraDataSetAccessor<FVector2f>::CreateReader(Particles, TEXT("SpriteSize"));
+    TestTrue(TEXT("旧光段收尾时终点保持在原命中点"), Positions.IsValid() && FadedSize.IsValid()
+        && FMath::IsNearlyEqual(Positions.Get(0).X + FadedSize.Get(0).Y * 0.5f, 10.0f, 0.001f));
     Component->AdvanceSimulation(5, 0.016f);
     Particles = ParticleData();
     ReportTracer(Particles);

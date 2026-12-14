@@ -51,6 +51,8 @@ void FBBBProjectilePresentation::Publish(UWorld& World, TConstArrayView<FTransfo
         Writer->WriteBool(TEXT("Ending"), Slot, false);
     }
 
+    // 共享发射器放在世界原点 和 Niagara 模拟使用同一块大世界坐标
+    const FNiagaraLWCConverter Converter(FVector::ZeroVector);
     for (int32 Index = 0; Index < Presentation.Num(); ++Index)
     {
         const FBBBProjectilePresentationFragment& Visual = Presentation[Index];
@@ -72,9 +74,9 @@ void FBBBProjectilePresentation::Publish(UWorld& World, TConstArrayView<FTransfo
         Writer->WriteInt(TEXT("Spawn"), Visual.Slot, Visual.bSpawnPending ? 1 : 0);
         Writer->WriteBool(TEXT("Active"), Visual.Slot, Visual.bVisualAlive);
         Writer->WriteBool(TEXT("Ending"), Visual.Slot, !Visual.bVisualAlive);
-        Writer->WritePosition(TEXT("Position"), Visual.Slot, End - Direction * VisibleLengthCm * 0.5);
-        Writer->WriteVector(TEXT("SpriteAlignment"), Visual.Slot, Direction);
-        Writer->WriteVector2D(TEXT("SpriteSize"), Visual.Slot, FVector2D(Visual.WidthCm, VisibleLengthCm));
+        const FNiagaraPosition Center = Converter.ConvertWorldToSimulationPosition(End - Direction * VisibleLengthCm * 0.5);
+        Writer->WriteLinearColor(TEXT("CenterWidth"), Visual.Slot, FLinearColor(Center.X, Center.Y, Center.Z, Visual.WidthCm));
+        Writer->WriteLinearColor(TEXT("DirectionLength"), Visual.Slot, FLinearColor(Direction.X, Direction.Y, Direction.Z, VisibleLengthCm));
         Writer->WriteLinearColor(TEXT("Color"), Visual.Slot, Visual.Color);
     }
 

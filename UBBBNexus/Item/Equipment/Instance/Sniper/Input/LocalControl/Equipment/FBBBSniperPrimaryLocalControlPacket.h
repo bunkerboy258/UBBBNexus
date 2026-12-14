@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Sniper/Logic/System/ActionSystem/DomainData/States/BBBSniperActionInputState.h"
 
-/** 狙击枪Fire输入效果 */
+/** 记录主动作请求 同时保留本轮新按下的次数 */
 struct FBBBSniperPrimaryLocalControlPacket final : public FBBBEquipmentPrimaryLocalControlPacket<FBBBSniperPrimaryLocalControlPacket>
 {
     /** @return 输入数据有效 */

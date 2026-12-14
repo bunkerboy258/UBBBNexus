@@ -5,7 +5,7 @@ class USkeletalMesh;
 class UMaterialInterface;
 #include "BBBCharacterAppearanceDisplayPart.generated.h"
 
-/** 角色外观的蓝图机械显示部件 */
+/** 蓝图按这里的部位 骨骼和相对位置装配角色外观 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterAppearanceDisplayPart
 {
@@ -26,7 +26,7 @@ struct FBBBCharacterAppearanceDisplayPart
     /** 已生成材质 顺序与模型一致 */
     UPROPERTY(BlueprintReadOnly)
     TArray<TObjectPtr<UMaterialInterface>> Materials;
-    /** 已加载附件及其材质 蓝图只负责机械应用 */
+    /** 附件和材质都已加载好 蓝图按这一份结果应用 */
     UPROPERTY(BlueprintReadOnly)
     TMap<FName, FBBBCharacterAppearanceDisplayAttachment> Attachments;
     /** 此显示部件是否使用基础回退 */

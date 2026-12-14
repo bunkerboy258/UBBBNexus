@@ -35,6 +35,12 @@ struct FBBBCharacterPhysicalPresentationState final
     FVector PendingImpactVelocity = FVector::ZeroVector;
     /** 被击倒后最早允许安全起身的本机世界时间 零表示无自动起身 */
     double ImpactReleaseAt = 0;
+    /** 本次进入击倒布娃娃的世界时间（用于单次倒地总时长封顶，防止无限连控） */
+    double RagdollEnteredAt = 0;
+    /** 开始等待安全起身的世界时间（用于平地微抖超时兜底起身） */
+    double GetUpWaitSince = -1.0;
+    /** 起身后的短暂防连倒保护截止时间 */
+    double KnockdownImmuneUntil = 0;
     /** 全身布娃娃是否已经接管网格 */
     bool bRagdoll = false;
     /** 输入接受的全身物理请求 与已经执行的接管标记分离 */

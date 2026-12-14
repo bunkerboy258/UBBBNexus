@@ -16,6 +16,9 @@ struct ABBB_EVAC_API FBBBMonsterPerceptionFragment final : public FMassFragment
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "小怪", meta = (DisplayName = "视野范围"))
     float SightRange = 3500.0f;
 
+    /** 场景僵尸未交战时响应声响与群体示警的最大距离 零表示沿用刺激范围 */
+    float PassiveInvestigationRange = 0.0f;
+
     /** 出生时交接的玩家编号 首次处理后清空 */
     int32 InitialTargetPlayerId = INDEX_NONE;
 
@@ -24,6 +27,9 @@ struct ABBB_EVAC_API FBBBMonsterPerceptionFragment final : public FMassFragment
 
     /** 下次视觉采样时间 */
     float NextSenseTime = 0.0f;
+
+    /** 已有可见目标时下次扫描其他玩家的时刻 */
+    float NextOtherPlayerScanTime = 0.0f;
 
     /** 上次采样时间 用于按实际间隔累计警觉 */
     float LastSenseTime = -1.0f;

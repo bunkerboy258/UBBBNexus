@@ -52,7 +52,7 @@ bool ABBBMonsterStreamChannel::IsDelivered(uint32 Sequence) const
 
 uint32 ABBBMonsterStreamChannel::SendReliable(FBBBMonsterStreamBatch& Batch)
 {
-    check(CanSendReliable() && !Batch.Records.IsEmpty());
+    check(CanSendReliable() && !Batch.IsEmpty());
     Batch.Sequence = ++LastSent;
     ClientReceiveReliable(Batch);
     return LastSent;
@@ -65,7 +65,7 @@ bool ABBBMonsterStreamChannel::CanUpload() const
 
 void ABBBMonsterStreamChannel::SendUpload(FBBBMonsterStreamBatch& Batch)
 {
-    check(CanUpload() && !Batch.Records.IsEmpty());
+    check(CanUpload() && !Batch.IsEmpty());
     Batch.Sequence = ++LastUploaded;
     ServerReportDamage(Batch);
 }
@@ -87,6 +87,7 @@ void ABBBMonsterStreamChannel::PumpReceive(ABBBMassNetworkActor& Transport)
     }
     uint32 Applied = 0;
     int32 Consumed = 0;
+    // 从最早收到的批次开始 有一条暂时无法应用就停在这一批
     for (const auto& Batch : PendingReceive)
     {
         bool bApplied = true;
@@ -105,6 +106,7 @@ void ABBBMonsterStreamChannel::PumpReceive(ABBBMassNetworkActor& Transport)
         Applied = Batch.Sequence;
         ++Consumed;
     }
+    // 只移除整批都成功的部分 没处理完的留给下次重试
     if (Consumed > 0)
     {
         PendingReceive.RemoveAt(0, Consumed, EAllowShrinking::No);
@@ -148,13 +150,15 @@ void ABBBMonsterStreamChannel::ServerReportDamage_Implementation(const FBBBMonst
     {
         for (const auto& Record : Batch.Records)
         {
+            const FGuid InstanceId = Record.Action.NetId != 0
+                ? Transport->FindInstanceId(Record.Action.NetId) : Record.Action.InstanceId;
             if (Record.Kind == FBBBMonsterStreamRecord::EKind::Damage &&
-                Subscriptions.Contains(Record.Action.InstanceId))
+                InstanceId.IsValid() && Subscriptions.Contains(InstanceId))
             {
                 auto Value = Record.Damage;
                 Value.PlayerId = Player->GetPlayerId();
                 Value.bWorldSource = false;
-                Transport->ReceivePlayerDamage(Record.Action.InstanceId, Value);
+                Transport->ReceivePlayerDamage(InstanceId, Value);
             }
         }
         ClientAcknowledgeUpload(Batch.Sequence);

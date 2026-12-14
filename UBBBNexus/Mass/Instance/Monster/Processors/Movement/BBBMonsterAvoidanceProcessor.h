@@ -1,12 +1,13 @@
 #pragma once
 
 
+#include "Mass/EntityHandle.h"
 #include "MassEntityQuery.h"
 #include "MassProcessor.h"
 
 #include "BBBMonsterAvoidanceProcessor.generated.h"
 
-/** 使用空间分桶计算小怪的局部避让方向 */
+/** 先按位置收集邻居 再分块计算每只小怪的建议速度 */
 UCLASS()
 class ABBB_EVAC_API UBBBMonsterAvoidanceProcessor final : public UMassProcessor
 {
@@ -27,6 +28,8 @@ private:
     /** 查询全部小怪实体的 Mass 查询器 */
     FMassEntityQuery MonsterQuery;
 
-    /** 顺序复用的 Detour 采样缓冲 */
-    TSharedPtr<class dtObstacleAvoidanceQuery> Sampler;
+    /** 跨帧复用的空间分桶工作记忆 避免每帧重复析构与分配内层数组 */
+    using FNeighbor = TTuple<FMassEntityHandle, FVector, FVector, FVector, float, float>;
+    TMap<FIntPoint, TArray<FNeighbor>> CachedBuckets;
+    TArray<FIntPoint> ActiveBucketKeys;
 };

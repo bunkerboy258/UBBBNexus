@@ -4,7 +4,7 @@
 
 class ABBBRifleEquipment;
 
-/** 收束步枪卸下时的运行状态 */
+/** 卸下时停止动作和动画 再清理尚未解析的输入 */
 class FBBBRifleShutdown final : public FBBBEquipmentShutdown
 {
 private:

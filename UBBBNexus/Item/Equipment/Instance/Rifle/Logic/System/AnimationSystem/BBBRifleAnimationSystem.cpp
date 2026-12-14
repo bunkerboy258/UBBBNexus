@@ -21,6 +21,7 @@ void FBBBRifleAnimationSystem::Update(ABBBRifleEquipment &Equipment)
     }
     FBBBRifleAnimationUpdateContext Context{Equipment, *Character, *Mesh, *Definition, Equipment.RuntimeData, *World, !Equipment.IsMirror()};
 
+    // 先在游戏线程算出手部目标 动画实例随后一起接收姿势和动作数据
     FBBBRiflePoseProcessor::Update(Context);
     FBBBRifleAnimationProcessor::Update(Context);
 }

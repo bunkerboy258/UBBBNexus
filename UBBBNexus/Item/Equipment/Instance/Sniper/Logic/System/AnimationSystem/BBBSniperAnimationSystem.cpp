@@ -21,6 +21,7 @@ void FBBBSniperAnimationSystem::Update(ABBBSniperEquipment &Equipment)
     }
     FBBBSniperAnimationUpdateContext Context{Equipment, *Character, *Mesh, *Definition, Equipment.RuntimeData, *World, !Equipment.IsMirror()};
 
+    // 先在游戏线程算出手部目标 动画实例随后一起接收姿势和动作数据
     FBBBSniperPoseProcessor::Update(Context);
     FBBBSniperAnimationProcessor::Update(Context);
 }

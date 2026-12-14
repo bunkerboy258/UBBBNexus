@@ -12,5 +12,6 @@ void UBBBEquipmentLoadAmmoLogicAnimNotifyState::NotifyBegin(USkeletalMeshCompone
         return;
     }
 
+    // 把通知交给当前装备 具体实例在下一次解析输入时处理
     Equipment->SubmitInput(FBBBEquipmentLoadAmmoLocalControlPacket<>{});
 }

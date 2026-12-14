@@ -127,6 +127,30 @@ void FBBBCharacterGetUpAnimationProcessor::Update(FBBBCharacterAnimationUpdateCo
                     State.SelectedEpisode = Result.Episode;
                 }
             }
+            // 找不到合适的起身片段时尝试默认动作
+            if (State.SelectedEpisode != Result.Episode || !State.SelectedMontage)
+            {
+                UAnimMontage *Fallback = Physical.bGetUpCrouched
+                    ? Context.AnimationConfig.RecoverCrouchMontage.Get()
+                    : Context.AnimationConfig.RecoverStandMontage.Get();
+                if (!Fallback)
+                {
+                    for (const auto &Pair : Context.AnimationConfig.GetUpMontages)
+                    {
+                        if (Pair.Value)
+                        {
+                            Fallback = Pair.Value.Get();
+                            break;
+                        }
+                    }
+                }
+                if (Fallback)
+                {
+                    State.SelectedMontage = Fallback;
+                    State.SelectedTime = 0.0f;
+                    State.SelectedEpisode = Result.Episode;
+                }
+            }
         }
     }
     if (Result.Phase != EBBBCharacterPhysicalPhase::Recovering && State.bRootMotionOverride)

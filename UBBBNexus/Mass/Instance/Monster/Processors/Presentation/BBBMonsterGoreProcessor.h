@@ -3,7 +3,7 @@
 #include "MassProcessor.h"
 #include "BBBMonsterGoreProcessor.generated.h"
 
-/** 批量转交既有事实到受伤表现 不维护第二套伤害规则 */
+/** 把已经算好的受伤结果交给模型显示 这里不再扣一次血 */
 UCLASS()
 class ABBB_EVAC_API UBBBMonsterGoreProcessor final : public UMassProcessor
 {

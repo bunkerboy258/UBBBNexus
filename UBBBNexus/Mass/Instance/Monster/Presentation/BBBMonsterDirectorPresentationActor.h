@@ -2,6 +2,7 @@
 #include "GameFramework/Actor.h"
 #include "MassEntityTypes.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterDirectorEventWaveDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterSpawnRegionDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Director/BBBMonsterDirectorStatus.h"
 #include "BBBMonsterDirectorPresentationActor.generated.h"
@@ -9,12 +10,11 @@
 class UBBBMonsterDirectorDefinition;
 class APlayerState;
 class UMassEntityConfigAsset;
-class ABBBMonsterSpawnRegionPresentationActor;
 class ABBBMonsterDirectorModulePresentationActor;
 class UBBBMonsterDefinition;
 class UBBBMonsterSpawnDefinition;
 
-/** 地图导演配置与操作桥接 调度玩法由 Mass 仅在服务端维护 */
+/** 运行时地图导演：预加载阶段向僵尸系统派发池化初始化指令，运行时由 Mass 在服务端执行调度 */
 UCLASS(Blueprintable, meta = (DisplayName = "副本小怪导演"))
 class ABBB_EVAC_API ABBBMonsterDirectorPresentationActor : public AActor
 {
@@ -22,7 +22,7 @@ class ABBB_EVAC_API ABBBMonsterDirectorPresentationActor : public AActor
 public:
     ABBBMonsterDirectorPresentationActor();
 
-    /** 关卡导演静态规则 包含固有僵尸 动态波次与预制波次 */
+    /** 关卡导演静态规则 包含上限与动态波次节拍 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Director", meta = (DisplayName = "导演定义"))
     TObjectPtr<UBBBMonsterDirectorDefinition> Definition;
 
@@ -30,26 +30,17 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Director", meta = (DisplayName = "导演实体模板"))
     TObjectPtr<UMassEntityConfigAsset> EntityConfig;
 
-    /** 当前地图绑定的全部生成区域 包含固有区 预制波次区与禁刷区 */
-    UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Director", meta = (DisplayName = "生成区域列表"))
-    TArray<TObjectPtr<ABBBMonsterSpawnRegionPresentationActor>> Regions;
-
-    /** 导演工具放置和登记在该地图中的模块 */
+    /** 编辑器导演放置并登记在该地图中的三类预制模块（单个僵尸 / 刷怪区域 / 尸潮触发器） */
     UPROPERTY(VisibleInstanceOnly, Category = "Director", meta = (DisplayName = "关卡导演模块"))
     TArray<TObjectPtr<ABBBMonsterDirectorModulePresentationActor>> Modules;
 
-    /** 保存地图时根据已登记模块烘焙的全部出生种类 */
+    /** 编辑器导演在保存地图时烘焙的唯一僵尸池初始化指令清单 */
     UPROPERTY(VisibleInstanceOnly, Category = "Director", meta = (DisplayName = "烘焙僵尸类型"))
     TArray<TObjectPtr<UBBBMonsterDefinition>> BakedMonsterTypes;
 
-#if WITH_EDITOR
-    /**
-     * @param Error	无法烘焙配置的原因
-     * @return 登记的模块是否通过检查
-     */
-    bool BakeMonsterTypes(FString& Error);
-    virtual void PreSave(FObjectPreSaveContext Context) override;
-#endif
+    /** 编辑器导演根据触发器模块烘焙的事件波次摘要（供关卡任务系统只读查询） */
+    UPROPERTY(VisibleInstanceOnly, Category = "Director", meta = (DisplayName = "烘焙事件波次"))
+    TArray<FBBBMonsterDirectorEventWaveDefinition> BakedEventWaves;
 
     /** 在 BeginPlay 自动启动导演 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Director", meta = (DisplayName = "运行时自动开始"))
@@ -57,9 +48,12 @@ public:
 
     /**
      * @param Error	无效配置的原因
-     * @return 当前地图绑定是否完整
+     * @return 当前地图导演配置与模块绑定是否完整
      */
     bool ValidateConfiguration(FString& Error) const;
+
+    /** @return 本关是否存在指定的触发器事件波次 */
+    bool HasEventWave(FName EventId) const;
 
     /** @return 当前导演的只读运行状态 */
     UFUNCTION(BlueprintPure, Category = "Director", meta = (DisplayName = "读取导演状态"))
@@ -81,7 +75,7 @@ public:
     bool SetDynamicHordePaused(bool bPaused);
 
     /**
-     * @param EventId	配置中的预制波次标识
+     * @param EventId	触发器事件标识
      * @param InitialTarget	可选的指定初始目标玩家 为空则自动锁定最近玩家
      * @return 是否成功提交触发输入
      */
@@ -96,19 +90,6 @@ public:
     bool StopEventWave(FName EventId = NAME_None);
 
     /**
-     * @param Result	采集到的禁刷区域纯值快照
-     * @return 无返回值
-     */
-    void ReadExcludeRegions(TArray<FBBBMonsterSpawnRegionDefinition>& Result) const;
-
-    /**
-     * @param RegionIds	要查找的区域标识列表
-     * @param Result	匹配的可刷区域纯值快照
-     * @return 是否找到至少一个有效区域
-     */
-    bool ReadRegionsByIds(const TArray<FName>& RegionIds, TArray<FBBBMonsterSpawnRegionDefinition>& Result) const;
-
-    /**
      * @param Packet	投给当前导演实体的输入
      * @return 是否成功投递
      */
@@ -117,20 +98,23 @@ public:
     {
         return EnsureEntity() && GetWorld()->GetSubsystem<UBBBMassSubsystem>()->SubmitInput(Entity, Forward<TPacket>(Packet));
     }
+
+    virtual void PostInitializeComponents() override;
+
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
     /** 只保存所属实体句柄 不持有导演玩法状态 */
     FMassEntityHandle Entity;
-    /** 源自现场模块的本世界只读调度规则 */
+    /** 源自关卡预制模块的只读调度规则 */
     UPROPERTY(Transient)
     TObjectPtr<UBBBMonsterDirectorDefinition> RuntimeDefinition;
     /** 模块独享的出生规则及其名单 */
     UPROPERTY(Transient)
     TArray<TObjectPtr<UBBBMonsterSpawnDefinition>> RuntimeSpawnDefinitions;
 
-    bool ReadModuleTypes(TArray<TObjectPtr<UBBBMonsterDefinition>>& OutTypes, FString& Error) const;
     bool BuildModuleLayout(TArray<FBBBMonsterSpawnRegionDefinition>& OutRegions, FString& Error);
     void StartPreparedLayout();
     /** @return 在服务端游戏世界安全创建当前入口所属实体 */

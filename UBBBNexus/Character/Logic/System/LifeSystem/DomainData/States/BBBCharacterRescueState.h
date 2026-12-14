@@ -4,7 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "BBBCharacterRescueState.generated.h"
 
-/** 角色救援领域的独立状态 */
+/** 记录正在救援的双方 这次操作的编号和对应的倒地轮次 */
 USTRUCT()
 struct FBBBCharacterRescueState final
 {

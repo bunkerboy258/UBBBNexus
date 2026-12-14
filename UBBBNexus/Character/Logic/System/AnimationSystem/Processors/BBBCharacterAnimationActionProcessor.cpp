@@ -5,5 +5,6 @@
 void FBBBCharacterAnimationActionProcessor::Update(
     FBBBCharacterAnimationUpdateContext &Context) const
 {
+    // 让动画实例处理本轮已经交给各槽位的动作
     Context.AnimationInstance.UpdateMontageContributions();
 }

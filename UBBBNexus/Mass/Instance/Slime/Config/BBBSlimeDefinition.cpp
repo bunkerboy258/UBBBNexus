@@ -2,6 +2,7 @@
 
 bool UBBBSlimeDefinition::IsValid() const
 {
+    // 飞行阶段和落地后的范围各有自己的半径和持续时间
     const float Positive[] = {Speed, FlightRadius, Radius, Lifetime, FlightLifetime};
     for (const float Value : Positive)
     {

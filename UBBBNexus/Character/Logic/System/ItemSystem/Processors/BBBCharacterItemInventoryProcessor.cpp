@@ -184,6 +184,7 @@ void FBBBCharacterItemInventoryProcessor::Update(FBBBCharacterItemUpdateContext 
         Operations.PendingRestoreWeaponSlot = INDEX_NONE;
         Operations.PendingRestoreConsumableSlot = INDEX_NONE;
     }
+    // 按物品实例扣数量 即使物品换过格子也能找到它
     for (int32 Index = 0; Index < Operations.PendingConsumeInstances.Num(); ++Index)
     {
         ++Operations.Revision;
@@ -204,6 +205,7 @@ void FBBBCharacterItemInventoryProcessor::Update(FBBBCharacterItemUpdateContext 
     }
     Operations.PendingConsumeInstances.Reset();
     Operations.PendingConsumeQuantities.Reset();
+    // 移动可能变成两件物品互换 要核对两边是否都能放下
     for (int32 Index = 0; Index < Operations.PendingMoveSources.Num(); ++Index)
     {
         const int32 Source = Operations.PendingMoveSources[Index];

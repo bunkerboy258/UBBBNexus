@@ -21,6 +21,7 @@ bool FBBBRifleInitializer::InitializeInstance(ABBBEquipment &BaseEquipment) cons
         *Equipment.GetName(), *RifleDefinition->GetPathName(), RifleDefinition->FireInterval);
 
     FBBBRifleActionProcessor::Initialize(Equipment.RuntimeData, *RifleDefinition);
+    // 装备初始化时先让当前世界准备好共用的显示资源
     if (RifleDefinition->ProjectileDefinition && Equipment.GetWorld())
     {
         if (auto *Display = Equipment.GetWorld()->GetSubsystem<UBBBProjectilePresentationSubsystem>())

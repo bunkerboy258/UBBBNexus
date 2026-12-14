@@ -18,6 +18,7 @@ void FBBBCharacterLifeSystem::Update()
         return;
     }
     FBBBCharacterLifeUpdateContext Context{*Character, *Data, *Config};
+    // 镜像先接收对方的救援进度 本机再分别处理施救和被救的操作
     MirrorProcessor.Update(Context);
     CandidateProcessor.Update(Context);
     HelperProcessor.Update(Context);

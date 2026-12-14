@@ -32,6 +32,7 @@ void FBBBCharacterInteractionVisibilityProcessor::Update(FBBBCharacterInteractio
     Selection.bVisibilityForced = bForced;
     const bool bShow = Inputs.ShowEquipmentGenerations.Contains(Selection.ActiveGeneration);
     const bool bHide = Inputs.HideEquipmentGenerations.Contains(Selection.ActiveGeneration);
+    // 这一轮的显隐通知已经检查完 换到下一件物品时不再使用
     Inputs.ShowEquipmentGenerations.Reset();
     Inputs.HideEquipmentGenerations.Reset();
     if (!Equipment)

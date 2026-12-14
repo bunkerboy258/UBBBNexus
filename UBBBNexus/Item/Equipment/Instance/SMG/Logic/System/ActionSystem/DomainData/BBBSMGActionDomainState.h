@@ -3,16 +3,16 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Logic/System/ActionSystem/DomainData/States/BBBSMGActionInputState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Logic/System/ActionSystem/DomainData/States/BBBSMGActionState.h"
 
-/** 冲锋枪Action领域状态的唯一持有者 */
+/** 保存待处理的请求和处理后的动作状态 */
 struct FBBBSMGActionDomainState final
 {
-    /** @return 本领域持久状态 */
+    /** @return 装备上次处理完动作后留下的状态 */
     const FBBBSMGActionState &ReadSMGActionState() const
     {
         return ActionState;
     }
 
-    /** @return 本领域本帧输入状态 */
+    /** @return 已经解析好 等动作处理器读取的请求 */
     const FBBBSMGActionInputState &ReadSMGActionInputState() const
     {
         return ActionInputState;
@@ -21,9 +21,9 @@ struct FBBBSMGActionDomainState final
 private:
     friend class FBBBSMGActionProcessor;
     friend class FBBBSMGParseProcessor;
-    /** 本领域处理器维护的状态 */
+    /** 动作处理完留下的状态 */
     FBBBSMGActionState ActionState;
 
-    /** 本领域解析后等待处理的输入 */
+    /** 本轮等待动作处理器读取的请求 */
     FBBBSMGActionInputState ActionInputState;
 };

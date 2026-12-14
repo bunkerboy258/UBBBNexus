@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 救援离散输入 */
+/** 收到的救援进度 包含操作编号和对应的倒地轮次 */
 struct FBBBCharacterRescueSnapshotRemoteMessagePacket final
 {
     /** 镜像结果伙伴 */

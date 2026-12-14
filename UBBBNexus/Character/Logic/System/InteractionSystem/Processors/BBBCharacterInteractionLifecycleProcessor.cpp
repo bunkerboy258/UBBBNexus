@@ -39,6 +39,8 @@ void FBBBCharacterInteractionLifecycleProcessor::Update(FBBBCharacterInteraction
     }
     if (AActor *Previous = Selection.ActiveMainHandInstance)
     {
+        // 本机卸下的物品可能还放在背包里 这里只解除挂接
+        // 镜像的临时实例没有背包接管 换掉以后要在这里销毁
         Detach(Context.CharacterMesh, *Previous);
         if (Context.bIsMirror)
         {
@@ -69,6 +71,7 @@ void FBBBCharacterInteractionLifecycleProcessor::Update(FBBBCharacterInteraction
         }
         return;
     }
+    // 挂接成功才把目标记作当前实际拿着的物品
     Selection.ActiveMainHandInstance = Desired;
     if (auto *Equipment = Cast<ABBBEquipment>(Desired))
     {

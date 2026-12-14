@@ -7,7 +7,7 @@
 struct FBBBCharacterInputContext;
 
 /**
- * 瞄准基底快照包 每帧覆盖控制基座的瞄准意图
+ * 记录这次瞄准输入和目标点 角色能否进入瞄准由 AimStateProcessor 检查
  * 本帧未提交时黑板保留上帧值
  */
 struct FBBBCharacterAimLocalControlPacket final

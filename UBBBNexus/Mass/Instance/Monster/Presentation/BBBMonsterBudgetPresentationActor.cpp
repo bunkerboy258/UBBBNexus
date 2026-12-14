@@ -12,6 +12,7 @@ ABBBMonsterBudgetPresentationActor::ABBBMonsterBudgetPresentationActor(const FOb
         return;
     }
 
+    // 让引擎按重要程度给身体网格分配动画更新的时间
     Mesh->SetAutoRegisterWithBudgetAllocator(true);
     Mesh->SetAutoCalculateSignificance(true);
 }

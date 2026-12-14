@@ -64,15 +64,13 @@ public:
     float AimTargetDistance = 10000.0f;
 
 private:
-    /** @param Slot\t前序快捷槽位索引 @return 无 */
+    /** @param Slot	前序快捷槽位索引 @return 无 */
     void SubmitItemSlot(int32 Slot);
     void SubmitReload();
     /** @param bRun 是否请求跑步 @return 无 */
     void SubmitRun(bool bRun);
     /** @param bCrouch 是否请求蹲伏 @return 无 */
     void SubmitCrouch(bool bCrouch);
-    /** 提供奔跑动作当前值的增强输入组件 */
-    TWeakObjectPtr<UEnhancedInputComponent> RunInputComponent;
     TWeakObjectPtr<ABBBCharacter> Character;
     UPROPERTY()
     TObjectPtr<ABBBPlayerCameraSystem> Camera;

@@ -11,6 +11,7 @@ class UBBBMonsterSoundPresentationComponent;
 class UAudioComponent;
 class UBBBMonsterGorePresentationComponent;
 class UBBBMonsterPresentationDefinition;
+class UMaterialInterface;
 
 /** 仅承载小怪模型和动画的临时表现对象 */
 UCLASS(BlueprintType)
@@ -51,6 +52,15 @@ public:
      */
     virtual void SetActorHiddenInGame(bool bNewHidden) override;
 
+    /**
+     * 按集体强化档位驱动整体生化绿光覆盖材质的平滑淡入淡出（带状态脏检查，未激活时零开销）
+     * @param GlowTier	0=关闭，1=周围被强化僵尸，2=Tank 自身
+     * @param DeltaTime	当前帧步长（秒）
+     * @param bImmediate	是否立即跳转（隐藏/对象池复用重置时跳过淡出）
+     * @return 无返回值
+     */
+    void ApplyBuffGlowVisual(uint8 GlowTier, float DeltaTime = 0.0f, bool bImmediate = false);
+
 private:
     /** 仅在配置或身体关联变化时重新装配资源 */
     UPROPERTY(Transient)
@@ -82,4 +92,13 @@ private:
     /** 动画桥接 */
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "BBB|小怪", meta = (AllowPrivateAccess = "true", DisplayName = "小怪表现组件"))
     TObjectPtr<UBBBMonsterPresentationComponent> MonsterPresentation;
+
+    /** 当前已挂载的绿光覆盖材质档位（0=关 1=周围僵尸 2=Tank 自身），用于脏检查避免每帧重复触碰渲染状态 */
+    uint8 ActiveBuffGlowTier = 0;
+
+    /** 当前淡入淡出进度（0~1） */
+    float BuffGlowAlpha = 0.0f;
+
+    /** 上次写入 CustomPrimitiveData[10] 的平滑权重，避免稳态重复提交渲染参数 */
+    float AppliedBuffGlowAlpha = -1.0f;
 };

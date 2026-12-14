@@ -42,7 +42,7 @@ public:
      * @param DeltaSeconds		当前更新步长
      * @return 过滤低速修正并限制转身速度的水平朝向
      */
-    /** @param DegreesPerSecond\t当前姿态角速度上限 @return 有界朝向 */
+    /** @param DegreesPerSecond	当前姿态角速度上限 @return 有界朝向 */
     static FQuat CalculateFacing(const FQuat& CurrentRotation, const FVector& HorizontalDelta,
         const FVector& Velocity, float DeltaSeconds, float DegreesPerSecond);
 
@@ -80,4 +80,7 @@ protected:
 private:
     /** 移动实体查询 */
     FMassEntityQuery MonsterQuery;
+
+    /** 复用 Entity.Index -> GroundMoves 下标直查表，消除每帧 1800 次 TMap 哈希查找 */
+    TArray<int32> EntityToMoveSlot;
 };

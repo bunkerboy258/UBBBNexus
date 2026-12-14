@@ -63,6 +63,7 @@ void UBBBProjectilePresentationProcessor::Execute(FMassEntityManager&, FMassExec
             auto& Visual = ChunkPresentation[Index];
             const bool bEnding = ChunkLife[Index].bPendingDestroy
                 || ChunkLife[Index].RemainingSeconds <= Chunk.GetDeltaTimeSeconds();
+            // 池里的空闲实体也能匹配这个查询 不给它们分配显示位置
             if (!ChunkMotion[Index].bInitialized)
             {
                 continue;
@@ -117,7 +118,7 @@ void UBBBProjectilePresentationProcessor::Execute(FMassEntityManager&, FMassExec
                 continue;
             }
 
-            // 碰撞帧发布消亡事实 槽位延至下帧回收 避免新子弹覆盖旧光段
+            // 这帧先送出轨迹结束的信息 下一帧再把显示槽给别的实体
             Visual.bVisualAlive = !bEnding;
             Transforms.Add(ChunkTransforms[Index]);
             Motion.Add(ChunkMotion[Index]);

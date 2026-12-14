@@ -10,6 +10,7 @@ void FBBBRunObservationProcessor::Update(
     FBBBCharacterNetworkUpdateContext &Context) const
 {
     // 跑步或冲刺状态变化才需要同步 重复状态由上次观察值拦截
+    // 先看跑步和冲刺有没有变 按住同一个键不需要反复上报
     if (Context.RunObservationState.LastObservedRun.IsSet()
         && Context.RunObservationState.LastObservedSprint.IsSet()
         && Context.RunObservationState.LastObservedRun.GetValue() == Context.LocomotionState.bRun

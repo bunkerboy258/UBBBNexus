@@ -44,8 +44,10 @@ void FBBBCharacterLocomotionSystem::Update()
         CharacterData->External.ReadNetworkIdentityState(),
         CharacterData->Animation.ReadAnimationFactState(),
         CharacterData->Life.ReadLifeState(),
+        CharacterData->Interaction.ReadInteractionSelectionState().ActiveMainHandInstance.Get(),
         CharacterData->External.ReadWorldState().FrameDeltaSeconds,
         *CharacterData};
+    // 恢复胶囊和处理生命状态会改变移动条件 放在普通走跑之前
     RecoveryMovementProcessor.Update(Context);
     LifeMovementProcessor.Update(Context);
     RescueMovementProcessor.Update(Context);

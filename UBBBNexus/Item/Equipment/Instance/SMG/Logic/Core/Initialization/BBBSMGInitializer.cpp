@@ -21,6 +21,7 @@ bool FBBBSMGInitializer::InitializeInstance(ABBBEquipment &BaseEquipment) const
         *Equipment.GetName(), *SMGDefinition->GetPathName(), SMGDefinition->FireInterval);
 
     FBBBSMGActionProcessor::Initialize(Equipment.RuntimeData, *SMGDefinition);
+    // 装备初始化时先让当前世界准备好共用的显示资源
     if (SMGDefinition->ProjectileDefinition && Equipment.GetWorld())
     {
         if (auto *Display = Equipment.GetWorld()->GetSubsystem<UBBBProjectilePresentationSubsystem>())

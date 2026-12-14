@@ -4,7 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "BBBCharacterRescueInputState.generated.h"
 
-/** 角色救援领域的独立状态 */
+/** 保存还没有处理的救援操作和动画结束通知 */
 USTRUCT()
 struct FBBBCharacterRescueInputState final
 {

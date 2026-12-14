@@ -4,7 +4,7 @@
 
 class ABBBShotgunEquipment;
 
-/** 收束霰弹枪卸下时的运行状态 */
+/** 卸下时停止动作和动画 再清理尚未解析的输入 */
 class FBBBShotgunShutdown final : public FBBBEquipmentShutdown
 {
 private:

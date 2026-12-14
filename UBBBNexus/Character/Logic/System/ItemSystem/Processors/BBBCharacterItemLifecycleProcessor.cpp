@@ -36,6 +36,7 @@ void FBBBCharacterItemLifecycleProcessor::Update(FBBBCharacterItemUpdateContext 
             }
         }
     }
+    // 数量用完时动作可能还没有结束 先检查是否还有人持有实例
     for (auto &Item : Inventory.Slots)
     {
         if (!Item.Definition)

@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Logic/System/ActionSystem/DomainData/States/BBBShotgunActionInputState.h"
 
-/** 霰弹枪Equip输入效果 */
+/** 记录角色刚拿起这件装备 本轮更新时处理 */
 struct FBBBShotgunEquipLocalControlPacket final : public FBBBEquipmentEquipLocalControlPacket<FBBBShotgunEquipLocalControlPacket>
 {
     /** @return 输入数据有效 */

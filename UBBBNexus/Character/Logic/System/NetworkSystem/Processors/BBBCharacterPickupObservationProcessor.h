@@ -4,6 +4,6 @@ struct FBBBCharacterNetworkUpdateContext;
 class FBBBCharacterPickupObservationProcessor final
 {
 public:
-    /** @param Context\t本次角色网络更新依赖 @return 无 */
+    /** @param Context	本次角色网络更新依赖 @return 无 */
     void Update(FBBBCharacterNetworkUpdateContext &Context) const;
 };

@@ -5,39 +5,6 @@
 
 namespace
 {
-    bool SerializePath(FArchive& Ar, FString& Path)
-    {
-        constexpr int32 MaxCharacters = 512;
-        TArray<ANSICHAR, TInlineAllocator<MaxCharacters>> Bytes;
-        uint32 Count = 0;
-        if (Ar.IsSaving())
-        {
-            const FTCHARToUTF8 Converted(*Path);
-            if (Converted.Length() > MaxCharacters || Converted.Length() == 0)
-            {
-                return false;
-            }
-            Count = Converted.Length();
-            Bytes.Append(Converted.Get(), Count);
-        }
-        Ar.SerializeInt(Count, MaxCharacters + 1);
-        if (Count == 0 || Count > MaxCharacters)
-        {
-            return false;
-        }
-        if (Ar.IsLoading())
-        {
-            Bytes.SetNumUninitialized(Count);
-        }
-        Ar.Serialize(Bytes.GetData(), Count);
-        if (Ar.IsLoading() && !Ar.IsError())
-        {
-            const FUTF8ToTCHAR Converted(Bytes.GetData(), Count);
-            Path = FString(Converted.Length(), Converted.Get());
-        }
-        return !Ar.IsError();
-    }
-
     void SerializeDamage(FArchive& Ar, FBBBMonsterDamageTotals& Value)
     {
         Ar << Value.PlayerId;
@@ -82,10 +49,15 @@ bool FBBBMonsterStreamRecord::Serialize(FArchive& Ar, UPackageMap* PackageMap)
     uint8 Type = static_cast<uint8>(Kind);
     Ar.SerializeBits(&Type, 3);
     Kind = static_cast<EKind>(Type);
-    Ar << Action.InstanceId;
+    Ar << Action.NetId;
+    // 第一次建立对应关系时带上完整的实例编号 后续能用短编号时就不再重复传 GUID
+    if (Kind == EKind::Birth || Action.NetId == 0)
+    {
+        Ar << Action.InstanceId;
+    }
     if (Kind == EKind::Forget)
     {
-        return !Ar.IsError();
+        return !Ar.IsError() && (Action.NetId != 0 || Action.InstanceId.IsValid());
     }
     if (Kind == EKind::Damage || Kind == EKind::InitialDamage)
     {
@@ -123,7 +95,8 @@ bool FBBBMonsterStreamRecord::Serialize(FArchive& Ar, UPackageMap* PackageMap)
     if (Kind == EKind::Birth)
     {
         Ar << Action.BirthSeed;
-        if (!SerializePath(Ar, DefinitionPath))
+        Ar << MonsterTypeIndex;
+        if (MonsterTypeIndex == MAX_uint8)
         {
             return false;
         }
@@ -131,9 +104,26 @@ bool FBBBMonsterStreamRecord::Serialize(FArchive& Ar, UPackageMap* PackageMap)
     return bLocation && bVelocity && bTraversal && !Ar.IsError() && Action.Special.IsValid();
 }
 
+bool FBBBMonsterStreamBatch::EncodeRecord(FBBBMonsterStreamRecord& Record, FBBBMonsterEncodedRecord& OutEncoded)
+{
+    OutEncoded.Bytes.Reset();
+    OutEncoded.NumBits = 0;
+    FBitWriter Writer(ReliableBytes * 8 - HeaderBits);
+    Writer.SetAllowOverflow(true);
+    if (!Record.Serialize(Writer, nullptr) || Writer.IsError() || Writer.GetNumBits() <= 0)
+    {
+        return false;
+    }
+    OutEncoded.NumBits = int32(Writer.GetNumBits());
+    const int32 NumBytes = (OutEncoded.NumBits + 7) / 8;
+    OutEncoded.Bytes.SetNumUninitialized(NumBytes);
+    FMemory::Memcpy(OutEncoded.Bytes.GetData(), Writer.GetData(), NumBytes);
+    return true;
+}
+
 bool FBBBMonsterStreamBatch::TryAdd(FBBBMonsterStreamRecord Record, int32 BudgetBytes)
 {
-    if (Records.Num() >= MaxRecords || BudgetBytes > ReliableBytes || BudgetBytes * 8 <= HeaderBits)
+    if (EncodedCount >= MaxRecords || BudgetBytes > ReliableBytes || BudgetBytes * 8 <= HeaderBits)
     {
         return false;
     }
@@ -149,14 +139,42 @@ bool FBBBMonsterStreamBatch::TryAdd(FBBBMonsterStreamRecord Record, int32 Budget
         return false;
     }
     PayloadBits = HeaderBits + int32(Wire.GetNumBits());
+    ++EncodedCount;
     Records.Add(MoveTemp(Record));
+    return true;
+}
+
+bool FBBBMonsterStreamBatch::TryAddEncoded(const FBBBMonsterEncodedRecord& Encoded, int32 BudgetBytes)
+{
+    if (!Encoded.IsValid() || EncodedCount >= MaxRecords || BudgetBytes > ReliableBytes || BudgetBytes * 8 <= HeaderBits)
+    {
+        return false;
+    }
+    const int32 CurrentWireBits = Wire.GetMaxBits() == 0 ? 0 : int32(Wire.GetNumBits());
+    // 记录按位写入 比较之前先把字节上限换成位数 还要留出批头的位置
+    if (HeaderBits + CurrentWireBits + Encoded.NumBits > BudgetBytes * 8)
+    {
+        return false;
+    }
+    if (Wire.GetMaxBits() == 0)
+    {
+        Wire = FBitWriter(BudgetBytes * 8 - HeaderBits);
+        Wire.SetAllowOverflow(true);
+    }
+    Wire.SerializeBits(const_cast<uint8*>(Encoded.Bytes.GetData()), Encoded.NumBits);
+    if (Wire.IsError())
+    {
+        return false;
+    }
+    PayloadBits = HeaderBits + int32(Wire.GetNumBits());
+    ++EncodedCount;
     return true;
 }
 
 bool FBBBMonsterStreamBatch::NetSerialize(FArchive& Ar, UPackageMap* PackageMap, bool& bSuccess)
 {
     Ar << Sequence;
-    uint8 Count = static_cast<uint8>(Records.Num());
+    uint8 Count = static_cast<uint8>(EncodedCount);
     Ar.SerializeBits(&Count, 6);
     uint16 BodyBits = static_cast<uint16>(Wire.GetNumBits());
     Ar.SerializeBits(&BodyBits, 15);
@@ -176,6 +194,7 @@ bool FBBBMonsterStreamBatch::NetSerialize(FArchive& Ar, UPackageMap* PackageMap,
         return true;
     }
     PayloadBits = HeaderBits + BodyBits;
+    EncodedCount = Count;
     if (BodyBits == 0)
     {
         Records.Reset();

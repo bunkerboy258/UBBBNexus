@@ -42,7 +42,7 @@ struct FBBBMonsterDirectorInitializeLocalControlPacket final
 
     /**
      * @param State	当前导演运行状态
-     * @param Spawn	当前导演刷怪申请
+     * @param[in] 当前生成请求在这里不参与判断
      * @return 实体是否尚未初始化
      */
     bool CanApply(const FBBBMonsterDirectorFragment& State, const FBBBMonsterDirectorSpawnFragment&) const

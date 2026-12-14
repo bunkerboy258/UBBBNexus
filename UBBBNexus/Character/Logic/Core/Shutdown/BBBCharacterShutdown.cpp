@@ -5,7 +5,7 @@
 
 void FBBBCharacterShutdown::Shutdown(ABBBCharacter &Character)
 {
-    // 先停止移动完成后的更新避免收束期间访问即将销毁的装备
+    // 先停掉移动和物理之后的回调 避免拆到一半又来读角色数据
     Character.CharacterUpdatePipeline.LateUpdateTick.SetTickFunctionEnable(false);
     Character.CharacterUpdatePipeline.PostPhysicsTick.SetTickFunctionEnable(false);
 
@@ -13,6 +13,7 @@ void FBBBCharacterShutdown::Shutdown(ABBBCharacter &Character)
     {
         Character.HitReaction->BindBodyContacts(*Character.GetMesh(), false);
     }
+    // 手上的装备可能还在背包里 先解除挂接和显示关系 最后再清理物品实例
     Character.InteractionSystem.Shutdown();
     Character.AppearanceSystem.Shutdown();
     Character.ItemSystem.Shutdown();

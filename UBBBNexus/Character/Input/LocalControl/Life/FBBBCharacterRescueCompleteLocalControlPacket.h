@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 接受救援动作完成的通知输入 只贡献本次操作的完成请求 */
+/** 救援动画结束时带回这次的操作编号 防止上一轮的通知结束本轮救援 */
 struct FBBBCharacterRescueCompleteLocalControlPacket final
 {
     /** 通知开始时绑定的救援操作 */
@@ -17,7 +17,7 @@ struct FBBBCharacterRescueCompleteLocalControlPacket final
         return OperationId != 0 && DownedRevision != 0;
     }
 
-    /** @param Context\t本次输入上下文 @return 是否仍属于当前接受中的救援 */
+    /** @param Context	本次输入上下文 @return 是否仍属于当前接受中的救援 */
     bool CanApply(const FBBBCharacterInputContext &Context) const
     {
         return !Context.bIsMirror && Context.Life.Phase == EBBBCharacterLifePhase::Downed
@@ -27,7 +27,7 @@ struct FBBBCharacterRescueCompleteLocalControlPacket final
             && Context.Life.DownedRevision == DownedRevision;
     }
 
-    /** @param Context\t本次输入上下文 @return 无 */
+    /** @param Context	本次输入上下文 @return 无 */
     void Apply(FBBBCharacterInputContext &Context) const
     {
         Context.RescueInputs.CompletionOperations.Add(OperationId);

@@ -4,7 +4,7 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBEquipmentReloadLifecycleLogicAnimNotifyState.generated.h"
 
-/** 向直接所属装备提交换弹生命周期请求 */
+/** 动画结束时通知本机控制的装备 是否装入成功由装备自己判断 */
 UCLASS(meta = (DisplayName = "BBB 装备换弹生命周期"))
 class ABBB_EVAC_API UBBBEquipmentReloadLifecycleLogicAnimNotifyState final : public UAnimNotifyState
 {

@@ -59,6 +59,7 @@ bool UBBBShotgunNetworkComponent::ReceiveMessage(
     {
         Reader << Completed;
     }
+    // 先确认这条消息读完整了 再按消息种类构造对应的输入包
     if (Reader.IsError() || Sequence < 0 || Completed > 1)
     {
         return false;

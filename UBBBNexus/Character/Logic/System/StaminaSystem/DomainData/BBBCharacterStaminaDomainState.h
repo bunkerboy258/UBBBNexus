@@ -7,7 +7,7 @@
 class FBBBCharacterStaminaProcessor;
 class FBBBCharacterParseSystem;
 
-/** 角色体力领域全部状态的唯一持有者 */
+/** 记录这名角色的体力 供输入解析和体力更新共用 */
 USTRUCT()
 struct FBBBCharacterStaminaDomainState final
 {

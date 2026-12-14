@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 角色外观的独立输入 */
+/** 控制端发来的整套外观 按收到的顺序暂存 */
 struct FBBBCharacterAppearanceRemoteMessagePacket final
 {
     /** 按到达顺序提交的完整既成事实 */

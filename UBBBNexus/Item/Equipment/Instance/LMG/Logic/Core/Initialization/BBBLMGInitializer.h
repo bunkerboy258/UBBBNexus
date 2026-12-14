@@ -8,11 +8,6 @@ class ABBBLMGEquipment;
 class FBBBLMGInitializer final : public FBBBEquipmentInitializer
 {
 private:
-    /**
-     * 配置轻机枪 Actor 的 Tick 时序
-     * @param Equipment	目标轻机枪
-     * @return 无
-     */
 
     /**
      * 初始化轻机枪运行时数据

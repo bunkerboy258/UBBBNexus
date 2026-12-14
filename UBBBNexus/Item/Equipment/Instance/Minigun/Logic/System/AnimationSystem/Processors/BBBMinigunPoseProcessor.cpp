@@ -41,6 +41,7 @@ void FBBBMinigunPoseProcessor::Update(FBBBMinigunAnimationUpdateContext &Context
 
     // 根的 Tick 依赖保证两侧网格已完成更新 动画线程仅消费随后发布的快照
     const FTransform SocketWorld = Context.WeaponMesh.GetSocketTransform(SocketName, RTS_World);
+    // 挂点取到的是世界位置 动画图要的是相对角色右手的位置
     const FVector TargetHandRSpace = HandWorld.InverseTransformPosition(SocketWorld.GetLocation())
         + Context.Definition.LeftHandIKOffset;
     if (!ensureMsgf(

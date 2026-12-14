@@ -4,7 +4,7 @@
 class USkeletalMesh;
 class UMaterialInterface;
 
-/** 附件的完整机械显示结果 */
+/** 给蓝图装配这件附件用的网格和材质 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterAppearanceDisplayAttachment final
 {

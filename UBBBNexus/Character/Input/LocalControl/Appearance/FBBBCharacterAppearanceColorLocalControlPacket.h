@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 角色外观的独立输入 */
+/** 用物品实例和材质槽定位要改的颜色 换格后仍能找到同一件物品 */
 struct FBBBCharacterAppearanceColorLocalControlPacket final
 {
     /** 物品实例 为空时调整基础部件 */

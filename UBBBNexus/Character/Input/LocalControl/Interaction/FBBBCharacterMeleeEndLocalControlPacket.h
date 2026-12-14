@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/States/BBBCharacterInteractionUseState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/States/BBBCharacterInteractionInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ItemSystem/DomainData/States/BBBCharacterItemOperationState.h"
-/** 角色快速近战的离散输入 */
+/** 结束指定动作的接触区间 过期通知不能关掉新动作的检测 */
 struct FBBBCharacterMeleeEndLocalControlPacket final
 {
     /** 通知捕获的使用序号 */

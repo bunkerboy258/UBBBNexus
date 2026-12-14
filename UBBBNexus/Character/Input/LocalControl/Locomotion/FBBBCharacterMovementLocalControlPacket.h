@@ -7,7 +7,7 @@
 struct FBBBCharacterInputContext;
 
 /**
- * 移动基底快照包 每帧覆盖控制基座的移动与朝向意图
+ * 记录玩家想往哪里走和朝向哪里 实际移动结果等 CMC 更新后再读
  * 本帧未提交时黑板保留上帧值
  */
 struct FBBBCharacterMovementLocalControlPacket final

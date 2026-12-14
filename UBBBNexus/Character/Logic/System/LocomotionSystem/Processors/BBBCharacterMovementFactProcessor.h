@@ -7,7 +7,7 @@ class FBBBCharacterMovementFactProcessor final
 {
 public:
     /**
-     * @param Context\t本次移动事实采集上下文
+     * @param Context	本次移动事实采集上下文
      * @return 无返回值
      */
     void Update(FBBBCharacterMovementFactContext &Context) const;

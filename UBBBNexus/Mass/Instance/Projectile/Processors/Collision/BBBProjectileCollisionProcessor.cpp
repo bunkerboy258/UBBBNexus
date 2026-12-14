@@ -1,4 +1,5 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Projectile/Processors/Collision/BBBProjectileCollisionProcessor.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/OverlapResult.h"
 #include "BBBWork/UBBBNexus/Combat/BBBHitReceiver.h"
 
@@ -20,6 +21,17 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Projectile/Fragments/Collision/BBBProjectileImpact.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Projectile/Presentation/BBBProjectilePresentation.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/LocalControl/Health/FBBBMonsterDamageLocalControlPacket.h"
+
+const FName UBBBProjectileCollisionProcessor::ProjectileProxyTag(TEXT("BBB_ProjectileProxy"));
+const FName UBBBProjectileCollisionProcessor::ProjectileDetailTag(TEXT("BBB_ProjectileDetail"));
+
+#if WITH_DEV_AUTOMATION_TESTS
+static TAtomic<uint32> GLocalMonsterBulletHits{0};
+uint32 UBBBProjectileCollisionProcessor::ReadLocalMonsterBulletHits()
+{
+    return GLocalMonsterBulletHits.Load();
+}
+#endif
 
 namespace
 {
@@ -75,7 +87,13 @@ namespace
         {
             Hit.SourcePosition = Controller->GetPawn()->GetActorLocation();
         }
-        Mass.SubmitInput(Target, FBBBMonsterDamageLocalControlPacket{{Hit}});
+        const bool bSubmitted = Mass.SubmitInput(Target, FBBBMonsterDamageLocalControlPacket{{Hit}});
+#if WITH_DEV_AUTOMATION_TESTS
+        if (bSubmitted && !bRadial && Controller->IsLocalController())
+        {
+            ++GLocalMonsterBulletHits;
+        }
+#endif
     }
 
 }
@@ -85,6 +103,7 @@ UBBBProjectileCollisionProcessor::UBBBProjectileCollisionProcessor()
 {
     bAutoRegisterWithProcessingPhases = true;
     bRequiresGameThreadExecution = true;
+    // 这里是 FrameEnd 的碰撞 小怪这一轮 PrePhysics 的输入解析已经结束
     ProcessingPhase = EMassProcessingPhase::FrameEnd;
     ExecutionFlags = static_cast<uint8>(EProcessorExecutionFlags::AllNetModes);
     ExecutionOrder.ExecuteInGroup = BBBMassProcessingGroups::Collision;
@@ -197,18 +216,54 @@ void UBBBProjectileCollisionProcessor::Execute(FMassEntityManager&, FMassExecuti
             IgnoredEntities.Add(Data.LastHitEntity);
         }
 
+        const auto TraceWorld = [&](FHitResult& Hit, const FCollisionQueryParams& Query)
+        {
+            if (Data.CollisionRadiusCm > UE_KINDA_SMALL_NUMBER)
+            {
+                return World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity,
+                    Data.CollisionChannel, FCollisionShape::MakeSphere(Data.CollisionRadiusCm), Query);
+            }
+            return World->LineTraceSingleByChannel(Hit, Start, End, Data.CollisionChannel, Query);
+        };
+
         for (int32 Attempt = 0; Attempt < 33 && !Start.Equals(End, UE_SMALL_NUMBER); ++Attempt)
         {
             FHitResult WorldHit;
-            bool bWorldHit = false;
-            if (Data.CollisionRadiusCm > UE_KINDA_SMALL_NUMBER)
+            bool bWorldHit = TraceWorld(WorldHit, Params);
+            const UPrimitiveComponent* Proxy = bWorldHit ? WorldHit.GetComponent() : nullptr;
+            if (!Data.WorldBurst && Data.ExplosionRadiusCm <= 0.0f && Proxy && Proxy->ComponentHasTag(ProjectileProxyTag))
             {
-                bWorldHit = World->SweepSingleByChannel(WorldHit, Start, End, FQuat::Identity,
-                    Data.CollisionChannel, FCollisionShape::MakeSphere(Data.CollisionRadiusCm), Params);
-            }
-            if (Data.CollisionRadiusCm <= UE_KINDA_SMALL_NUMBER)
-            {
-                bWorldHit = World->LineTraceSingleByChannel(WorldHit, Start, End, Data.CollisionChannel, Params);
+                // 仅当子弹命中带精细网格的承重代理时重查该段 保留后方真实遮挡
+                FCollisionQueryParams RefinedQuery = Params;
+                FCollisionQueryParams MeshQuery(SCENE_QUERY_STAT(BBBProjectileDetail), true);
+                MeshQuery.bReturnPhysicalMaterial = true;
+                FHitResult ClosestMeshHit;
+                bool bFoundMeshHit = false;
+                for (int32 Refined = 0; Refined < 4 && Proxy && Proxy->ComponentHasTag(ProjectileProxyTag); ++Refined)
+                {
+                    const AActor* Owner = Proxy->GetOwner();
+                    UPrimitiveComponent* Mesh = Owner ? Owner->FindComponentByTag<UPrimitiveComponent>(ProjectileDetailTag) : nullptr;
+                    if (!Mesh)
+                    {
+                        break;
+                    }
+                    FHitResult MeshHit;
+                    if (Mesh->LineTraceComponent(MeshHit, Start, End, MeshQuery)
+                        && (!bFoundMeshHit || MeshHit.Time < ClosestMeshHit.Time))
+                    {
+                        ClosestMeshHit = MeshHit;
+                        bFoundMeshHit = true;
+                    }
+                    RefinedQuery.AddIgnoredComponent(Proxy);
+                    bWorldHit = TraceWorld(WorldHit, RefinedQuery);
+                    Proxy = bWorldHit ? WorldHit.GetComponent() : nullptr;
+                }
+                if (bFoundMeshHit && (!bWorldHit || ClosestMeshHit.Time <= WorldHit.Time))
+                {
+                    WorldHit = ClosestMeshHit;
+                    WorldHit.bBlockingHit = true;
+                    bWorldHit = true;
+                }
             }
 
             FMassEntityHandle Target;
@@ -217,6 +272,7 @@ void UBBBProjectileCollisionProcessor::Execute(FMassEntityManager&, FMassExecuti
             uint8 HitPart = 0;
             const bool bEntityHit = Mass->TraceEntities(Start, End, Data.CollisionRadiusCm,
                 IgnoredEntities, Target, EntityTime, Impact.Position, Impact.Normal, Impact.Surface, HitPart);
+            // 世界和实体查询用同一段移动 比较两边的时间 取先碰到的结果
             const bool bUseEntity = bEntityHit && (!bWorldHit || EntityTime < WorldHit.Time);
             if (!bUseEntity && !bWorldHit)
             {
@@ -239,7 +295,7 @@ void UBBBProjectileCollisionProcessor::Execute(FMassEntityManager&, FMassExecuti
                 Impacts.Add(Impact);
                 if (Data.WorldBurst && Impact.Surface != SurfaceType2)
                 {
-                    // 破片命中硬表面时追加一次金属火星批次，零额外组件开销
+                    // 同一批次一起提交金属表面的火星效果
                     FBBBProjectileImpact Spark = Impact;
                     Spark.Surface = SurfaceType1;
                     Impacts.Add(Spark);
@@ -368,6 +424,7 @@ void UBBBProjectileCollisionProcessor::Execute(FMassEntityManager&, FMassExecuti
                 continue;
             }
 
+            // 本机负责结算的实体检查本轮移动 镜像只按显示需要检查
             if (Data.bCanCauseDamage)
             {
                 TraceSegment(Transforms[Index], Velocity[Index], Motion[Index], Data, Life[Index], Presentation[Index],
@@ -414,6 +471,7 @@ void UBBBProjectileCollisionProcessor::Execute(FMassEntityManager&, FMassExecuti
                 continue;
             }
 
+            // 镜像可能跳过了几轮检查 从上次查到的位置接着算 只还原画面效果
             TraceSegment(Transforms[Index], Velocity[Index], Motion[Index], Data, Life[Index], Presentation[Index],
                 Motion[Index].LastCheckLocation, End, false);
             Motion[Index].LastCheckLocation = End;
@@ -427,6 +485,7 @@ void UBBBProjectileCollisionProcessor::Execute(FMassEntityManager&, FMassExecuti
         }
     });
 
+    // 同一批里可能有多条记录指向一个对象 按接收对象分别交付
     for (auto* Burst : WorldBursts)
     {
         for (auto& Entry : Burst->EntityHits)

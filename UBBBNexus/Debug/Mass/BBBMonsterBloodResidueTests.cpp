@@ -49,7 +49,7 @@ bool FBBBMonsterBloodResidueTest::RunTest(const FString& Parameters)
 
     auto* Settings = NewObject<UBBBMonsterBloodPresentationDefinition>(World);
     auto* Material = LoadObject<UMaterialInterface>(nullptr,
-        TEXT("/Game/_ThirdParty/VFX/RealisticBloodVFX/BloodPack/_Commons/Materials/Decals/M_LiquidDecalBase.M_LiquidDecalBase"));
+        TEXT("/Game/_ThirdParty/Effect/RealisticBloodVFX/BloodPack/_Commons/Materials/Decals/M_LiquidDecalBase.M_LiquidDecalBase"));
     if (!TestNotNull(TEXT("真实贴花材质"), Material))
     {
         return false;

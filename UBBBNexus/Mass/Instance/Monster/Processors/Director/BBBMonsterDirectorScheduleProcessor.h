@@ -27,4 +27,5 @@ protected:
 private:
     FMassEntityQuery DirectorQuery;
     FMassEntityQuery MonsterQuery;
+    uint8 ReclaimSlice = 0;
 };

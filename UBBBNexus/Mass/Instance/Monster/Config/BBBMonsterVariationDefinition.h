@@ -20,11 +20,11 @@ public:
 
     /** 最低感染度的跑尸概率 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "小怪|出生差异", meta = (ClampMin = "0.0", ClampMax = "1.0", DisplayName = "低感染跑尸概率"))
-    float LowInfectionRunnerChance = 0.38f;
+    float LowInfectionRunnerChance = 0.68f;
 
     /** 最高感染度的跑尸概率 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "小怪|出生差异", meta = (ClampMin = "0.0", ClampMax = "1.0", DisplayName = "高感染跑尸概率"))
-    float HighInfectionRunnerChance = 0.02f;
+    float HighInfectionRunnerChance = 0.35f;
 
     /** 三种步态共享一次出生速度偏差 保持速度顺序 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "小怪|出生差异", meta = (ClampMin = "0.0", ClampMax = "0.3", DisplayName = "速度偏差幅度"))

@@ -24,8 +24,7 @@ struct FBBBCharacterItemRestoreLocalControlPacket final
     {
         if (SlotIndices.Num() != InstanceIds.Num()
             || SlotIndices.Num() != ItemIds.Num()
-            || SlotIndices.Num() != Quantities.Num()
-            || SlotIndices.Num() > 256)
+            || SlotIndices.Num() != Quantities.Num())
         {
             return false;
         }

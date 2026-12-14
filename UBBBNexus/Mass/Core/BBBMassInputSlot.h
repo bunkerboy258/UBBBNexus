@@ -1,12 +1,12 @@
 #pragma once
 
-/** 每目标每种输入的覆盖槽 */
+/** 每个实体为同一种输入留一个槽 包里的记录可以有多条 */
 template<typename TPacket>
 struct TBBBMassInputSlot
 {
-    /** 是否等待固定阶段消费 */
+    /** 是否有尚未处理的输入 */
     bool bActive = false;
 
-    /** 最近一次提交的输入 */
+    /** 等待解析的内容 普通状态保留最新值 独立命中保留先后顺序 */
     TPacket Packet;
 };

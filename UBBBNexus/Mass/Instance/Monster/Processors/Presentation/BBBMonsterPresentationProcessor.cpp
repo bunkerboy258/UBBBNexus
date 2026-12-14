@@ -1,15 +1,19 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Presentation/BBBMonsterPresentationProcessor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterTraversalFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Combat/BBBMonsterSpecialFragment.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterSpecialDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterPresentationDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassProcessingGroups.h"
 
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterBehavior.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterAuraFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Tags/BBBMonsterTag.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterAvoidanceFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Presentation/BBBMonsterPresentationStateFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Presentation/BBBMonsterPresentationSmoothingFragment.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "IAnimationBudgetAllocator.h"
+#include "SkeletalMeshComponentBudgeted.h"
 #include "Engine/World.h"
 #include "Math/RandomStream.h"
 #include "Misc/App.h"
@@ -70,6 +74,7 @@ void UBBBMonsterPresentationProcessor::ConfigureQueries(const TSharedRef<FMassEn
     MonsterQuery.AddRequirement<FBBBMonsterGoreFragment>(EMassFragmentAccess::ReadOnly);
     MonsterQuery.AddRequirement<FBBBMonsterTraversalFragment>(EMassFragmentAccess::ReadOnly);
     MonsterQuery.AddRequirement<FBBBMonsterSpecialFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
+    MonsterQuery.AddRequirement<FBBBMonsterAuraFragment>(EMassFragmentAccess::ReadOnly);
     MonsterQuery.AddRequirement<FBBBMonsterGroundFragment>(EMassFragmentAccess::ReadOnly);
     MonsterQuery.AddRequirement<FTransformFragment>(EMassFragmentAccess::ReadOnly);
     MonsterQuery.AddRequirement<FMassVelocityFragment>(EMassFragmentAccess::ReadOnly);
@@ -94,7 +99,7 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
 
     const bool bRemote = World->GetNetMode() == NM_Client;
     const float Alpha = 1.0f - FMath::Exp(-DeltaTime / 0.1f);
-    // 本机与主机也应用轻量阻尼滤除 RVO/墙体滑移/NavMesh-Chaos 高度差引起的高频视觉抖动
+    // 小怪转向或切换地面计算方式时位置可能轻微跳动 这里只平滑模型
     const float LocalAlphaXY = 1.0f - FMath::Exp(-DeltaTime / 0.032f);
     const float LocalAlphaZ = 1.0f - FMath::Exp(-DeltaTime / 0.06f);
     const float LocalAlphaRot = 1.0f - FMath::Exp(-DeltaTime / 0.055f);
@@ -106,14 +111,18 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
     const uint32 WorldIdentity = World->GetUniqueID();
     int32 ActiveCorpses = 0;
     int32 BodyActors = 0;
-    int32 PreparationBudget = World->GetNetMode() != NM_DedicatedServer && FApp::CanEverRender() ? 2 : 0;
-    int32 CorpseActivationsRemaining = 2;
-    // 合并尸体推进、计数统计与高优先伤口预热为一趟遍历
-    MonsterQuery.ForEachEntityChunk(Context, [Now, &ActiveCorpses, &BodyActors, &PreparationBudget](FMassExecutionContext& Chunk)
+    const bool bCanRenderGore = World->GetNetMode() != NM_DedicatedServer && FApp::CanEverRender();
+    int32 RequiredGoreBudget = bCanRenderGore ? 8 : 0;
+    int32 PrewarmGoreBudget = bCanRenderGore ? 1 : 0;
+    int32 CorpseActivationsRemaining = 4;
+    IAnimationBudgetAllocator* const AnimBudget = IAnimationBudgetAllocator::Get(const_cast<UWorld*>(World));
+    // 更新尸体时顺便统计当前数量 优先准备需要立即显示的部件
+    MonsterQuery.ForEachEntityChunk(Context, [Now, &ActiveCorpses, &BodyActors, &RequiredGoreBudget](FMassExecutionContext& Chunk)
     {
         const auto Actors = Chunk.GetFragmentView<FMassActorFragment>();
         const auto Network = Chunk.GetFragmentView<FBBBMonsterNetworkFragment>();
         const auto Facts = Chunk.GetFragmentView<FBBBMonsterGoreFragment>();
+        const auto Viewers = Chunk.GetFragmentView<FMassViewerInfoFragment>();
         for (int32 Index = 0; Index < Chunk.GetNumEntities(); ++Index)
         {
             const AActor* RawActor = Actors[Index].Get();
@@ -134,18 +143,23 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
                 Presentation->UpdateCorpsePresentation(Now, Definition->Presentation->Animation.CorpseSimulationDuration);
                 ActiveCorpses += Presentation->IsCorpseSimulating() ? 1 : 0;
             }
-            if (PreparationBudget > 0 && Definition && Definition->Presentation && Definition->Presentation->Gore
-                && Actor->GetMonsterMesh()->WasRecentlyRendered(0.2f)
-                && Actor->GetMonsterMesh()->GetPredictedLODLevel() <= 2
-                && Actor->GetMonsterGore()->PrepareNext(*Definition->Presentation->Gore, Facts[Index], true))
+            const bool bCloseGoreDetail = Viewers.IsEmpty()
+                || Viewers[Index].ClosestViewerDistanceSq <= FMath::Square(1600.0f);
+            if (RequiredGoreBudget > 0 && Definition && Definition->Presentation && Definition->Presentation->Gore
+                && (bCloseGoreDetail || (Actor->GetMonsterMesh()->WasRecentlyRendered(0.2f)
+                    && Actor->GetMonsterMesh()->GetPredictedLODLevel() <= 2)))
             {
-                --PreparationBudget;
+                while (RequiredGoreBudget > 0
+                    && Actor->GetMonsterGore()->PrepareNext(*Definition->Presentation->Gore, Facts[Index], true))
+                {
+                    --RequiredGoreBudget;
+                }
             }
         }
     });
     TRACE_COUNTER_SET(BBBMonsterBodyActors, BodyActors);
     TRACE_COUNTER_SET(BBBMonsterSimulatingCorpses, ActiveCorpses);
-    MonsterQuery.ForEachEntityChunk(Context, [bRemote, Alpha, LocalAlphaXY, LocalAlphaZ, LocalAlphaRot, Now, bStandalone, WorldIdentity, BurningSubsystem, &ActiveCorpses, &PreparationBudget, &CorpseActivationsRemaining](FMassExecutionContext& ChunkContext)
+    MonsterQuery.ForEachEntityChunk(Context, [bRemote, DeltaTime, Alpha, LocalAlphaXY, LocalAlphaZ, LocalAlphaRot, Now, bStandalone, WorldIdentity, BurningSubsystem, AnimBudget, &ActiveCorpses, &RequiredGoreBudget, &PrewarmGoreBudget, &CorpseActivationsRemaining](FMassExecutionContext& ChunkContext)
     {
         // 表现层只读取逻辑结果 不参与决策
         TArrayView<FMassActorFragment> Actors = ChunkContext.GetMutableFragmentView<FMassActorFragment>();
@@ -155,6 +169,7 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
         const TConstArrayView<FBBBMonsterPresentationStateFragment> PresentationStates = ChunkContext.GetFragmentView<FBBBMonsterPresentationStateFragment>();
         auto SmoothingStates = ChunkContext.GetMutableFragmentView<FBBBMonsterPresentationSmoothingFragment>();
         const auto Specials = ChunkContext.GetFragmentView<FBBBMonsterSpecialFragment>();
+        const auto Auras = ChunkContext.GetFragmentView<FBBBMonsterAuraFragment>();
         const auto MobilityStates = ChunkContext.GetFragmentView<FBBBMonsterMobilityFragment>();
         const auto NetworkStates = ChunkContext.GetFragmentView<FBBBMonsterNetworkFragment>();
         const auto GoreStates = ChunkContext.GetFragmentView<FBBBMonsterGoreFragment>();
@@ -175,7 +190,7 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
                 Smoothing.LastActor.Reset();
                 continue;
             }
-            // 取得实体对应的表现演员
+            // 找到这只小怪当前使用的身体 Actor
             ABBBMonsterPresentationActor* MonsterActor = Cast<ABBBMonsterPresentationActor>(RawActor);
 
             if (!IsValid(MonsterActor))
@@ -219,7 +234,7 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
             }
             else if (bRemote || bTransferCrowd)
             {
-                // 客机与 Crowd 切换时追靠最新已成立结果 不使用速度外推 不回写逻辑位置
+                // 从群体显示切回独立模型时逐渐靠近最新位置 不把显示位置写回实体
                 Smoothing.DisplayTransform.SetLocation(FMath::Lerp(
                     Smoothing.DisplayTransform.GetLocation(), MonsterTransform.GetLocation(), Alpha));
                 Smoothing.DisplayTransform.SetRotation(FQuat::Slerp(
@@ -227,12 +242,13 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
             }
             else
             {
-                // 单机与主机端应用紧跟随抗抖滤波：XY 极低延迟滤除微抖，小幅 Z 落差平滑吸收体素/Chaos 高度差，自由落体直接跟随
+                // 单机和房主也要处理地面高度的小幅跳变 下落时另算
                 const FVector CurLoc = Smoothing.DisplayTransform.GetLocation();
                 const FVector DstLoc = MonsterTransform.GetLocation();
                 const double DeltaZ = FMath::Abs(DstLoc.Z - CurLoc.Z);
                 const bool bAirborne = !Grounds[Index].bGrounded;
-                const double NextZ = (bAirborne || DeltaZ > 35.0)
+                const bool bCrawling = MobilityStates[Index].bCrawling;
+                const double NextZ = (bAirborne || bCrawling || DeltaZ > 35.0)
                     ? DstLoc.Z
                     : FMath::Lerp(CurLoc.Z, DstLoc.Z, static_cast<double>(LocalAlphaZ));
                 Smoothing.DisplayTransform.SetLocation(FVector(
@@ -278,21 +294,28 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
                 continue;
             }
 
+            const auto* Definition = NetworkStates[Index].Definition.Get();
+            const bool bTank = Definition && Definition->Special && Definition->Special->Kind == EBBBMonsterSpecialKind::Tank;
             const FBBBMonsterSpecialFact CurrentSpecialFact = !Specials.IsEmpty() ? Specials[Index].Fact : FBBBMonsterSpecialFact{};
+            FBBBMonsterSpecialFact AnimSpecialFact = CurrentSpecialFact;
+            if (bTank && AnimSpecialFact.Phase == 6)
+            {
+                // Tank 集体强化复用 Phase 6 做网络同步，但不触发 Stalker 狂攻奔跑动画
+                AnimSpecialFact.Phase = 0;
+            }
             float RushDisplayDistanceCm = 0;
-            if (CurrentSpecialFact.Phase == 2)
+            if (AnimSpecialFact.Phase == 2)
             {
                 // 远端冲撞的步相与已平滑的表现位置同步，始终限制在已确认的路程内。
                 const FVector Forward = MonsterTransform.GetRotation().GetForwardVector().GetSafeNormal2D();
                 const FVector DisplayOffset = Smoothing.DisplayTransform.GetLocation() - MonsterTransform.GetLocation();
-                RushDisplayDistanceCm = FMath::Clamp(CurrentSpecialFact.RushDistanceCm + static_cast<float>(DisplayOffset | Forward),
-                    0.0f, CurrentSpecialFact.RushDistanceCm);
+                RushDisplayDistanceCm = FMath::Clamp(AnimSpecialFact.RushDistanceCm + static_cast<float>(DisplayOffset | Forward),
+                    0.0f, AnimSpecialFact.RushDistanceCm);
             }
-            Presentation->ApplySpecialFact(CurrentSpecialFact, Velocities[Index].Value, RushDisplayDistanceCm);
+            Presentation->ApplySpecialFact(AnimSpecialFact, Velocities[Index].Value, RushDisplayDistanceCm);
 
             const FBBBMonsterPresentationStateFragment& PresentationState = PresentationStates[Index];
             const auto& Mobility = MobilityStates[Index];
-            const auto* Definition = NetworkStates[Index].Definition.Get();
             if (!Definition || !MonsterActor->ConfigurePresentation(Definition->Presentation))
             {
                 continue;
@@ -303,6 +326,7 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
                 || Behavior == EBBBMonsterBehavior::Patrol || Behavior == EBBBMonsterBehavior::Chase;
             if (Behavior != EBBBMonsterBehavior::Dead)
             {
+                BodyMesh->bEnableUpdateRateOptimizations = true;
                 const float ViewerDistSq = !Viewers.IsEmpty() ? Viewers[Index].ClosestViewerDistanceSq : 0.0f;
                 // 超过 16m 的僵尸关闭动态 CSM 投影，带 15m/19m 滞回避免边界反复触发 MarkRenderStateDirty 重建代理
                 const float ShadowThresholdSq = BodyMesh->CastShadow ? FMath::Square(1900.0f) : FMath::Square(1500.0f);
@@ -321,11 +345,26 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
                     ? EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered
                     : EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
             }
-            if (Behavior == EBBBMonsterBehavior::Dead && BodyMesh->bUseScreenRenderStateForUpdate)
+            if (Behavior == EBBBMonsterBehavior::Dead)
             {
-                // 死亡首次采样需要完整骨骼姿态 布娃娃仍由原有生命周期管理
-                BodyMesh->bUseScreenRenderStateForUpdate = false;
-                BodyMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+                if (BodyMesh->bUseScreenRenderStateForUpdate)
+                {
+                    // 死亡首次采样需要完整骨骼姿态 布娃娃仍由原有生命周期管理
+                    BodyMesh->bUseScreenRenderStateForUpdate = false;
+                    BodyMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+                }
+                if (!Presentation->IsCorpseActive())
+                {
+                    // 未进入布娃娃而播放死亡动画期间禁止动画预算器/URO 降频停更，防止远中距死亡站桩、走近才倒下
+                    BodyMesh->bEnableUpdateRateOptimizations = false;
+                    if (AnimBudget)
+                    {
+                        if (auto* BudgetMesh = Cast<USkeletalMeshComponentBudgeted>(BodyMesh))
+                        {
+                            AnimBudget->ForceNextTickThisFrame(BudgetMesh);
+                        }
+                    }
+                }
             }
             if (BurningSubsystem && Health[Index].bBurning && !MonsterActor->IsHidden()
                 && BodyMesh->WasRecentlyRendered(0.35f) && BodyMesh->GetPredictedLODLevel() <= 2)
@@ -336,10 +375,20 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
             if (Definition && Definition->Presentation->Gore)
             {
                 auto *Mesh = MonsterActor->GetMonsterMesh();
-                if (PreparationBudget > 0 && Mesh->WasRecentlyRendered(0.2f) && Mesh->GetPredictedLODLevel() <= 2
+                const bool bCloseGoreDetail = Viewers.IsEmpty()
+                    || Viewers[Index].ClosestViewerDistanceSq <= FMath::Square(1600.0f);
+                if (RequiredGoreBudget > 0 && (bCloseGoreDetail || (Mesh->WasRecentlyRendered(0.2f) && Mesh->GetPredictedLODLevel() <= 2)))
+                {
+                    while (RequiredGoreBudget > 0
+                        && MonsterActor->GetMonsterGore()->PrepareNext(*Definition->Presentation->Gore, GoreStates[Index], true))
+                    {
+                        --RequiredGoreBudget;
+                    }
+                }
+                if (PrewarmGoreBudget > 0 && Mesh->WasRecentlyRendered(0.2f) && Mesh->GetPredictedLODLevel() <= 2
                     && MonsterActor->GetMonsterGore()->PrepareNext(*Definition->Presentation->Gore, GoreStates[Index], false))
                 {
-                    --PreparationBudget;
+                    --PrewarmGoreBudget;
                 }
                 MonsterActor->GetMonsterGore()->Apply(
                     *Definition->Presentation->Gore, GoreStates[Index],
@@ -347,7 +396,8 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
                     PresentationState.State == EBBBMonsterBehavior::Dead
                         ? DeathStates[Index].InitialVelocity : Velocities[Index].Value,
                     Variations[Index].Seed,
-                    bNewActor);
+                    bNewActor,
+                    bCloseGoreDetail);
             }
             Presentation->ApplyTraversalFact(
                 Traversals[Index].Fact, Definition->Presentation);
@@ -403,6 +453,19 @@ void UBBBMonsterPresentationProcessor::Execute(FMassEntityManager& EntityManager
 
             Presentation->ApplyStaggerState(bShowStagger, StaggerProgress, StaggerRegion);
             Presentation->ApplyHitReaction(HitReactions[Index]);
+            uint8 BuffGlowTier = 0;
+            if (Health[Index].CurrentHealth > 0.0f)
+            {
+                if (bTank && CurrentSpecialFact.Phase == 6)
+                {
+                    BuffGlowTier = 2;
+                }
+                else if (Auras[Index].FrenzyEndsAt > Now)
+                {
+                    BuffGlowTier = 1;
+                }
+            }
+            MonsterActor->ApplyBuffGlowVisual(BuffGlowTier, DeltaTime, bNewActor);
             if (bShocked || Mobility.ShockStartedAt > 0.0f)
             {
                 if (auto* Reaction = MonsterActor->GetMonsterHitReaction())

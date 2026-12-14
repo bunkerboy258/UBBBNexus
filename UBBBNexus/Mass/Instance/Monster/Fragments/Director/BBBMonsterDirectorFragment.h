@@ -8,6 +8,13 @@ class UBBBMonsterDirectorDefinition;
 class UBBBMonsterSpawnDefinition;
 class ABBBMonsterDirectorPresentationActor;
 
+/** 单轮内每个区域分别结算，总额度不因轮换重复发放。 */
+struct FBBBMonsterDirectorRegionProgress final
+{
+    int32 Spawned = 0;
+    int32 EmptyAttempts = 0;
+};
+
 /** 导演内正在运行的单个预制事件波次状态 */
 struct FBBBMonsterDirectorActiveEvent final
 {
@@ -15,11 +22,11 @@ struct FBBBMonsterDirectorActiveEvent final
     int32 Spawned = 0;
     double NextSpawnTime = 0.0;
     int32 InitialTargetPlayerId = INDEX_NONE;
-    /** 当前轮次及区内已结算数量 */
+    /** 本轮每区目标在开始时按有效玩家数确定 */
+    int32 RoundTarget = 0;
     int32 RoundIndex = 0;
-    int32 RegionIndex = 0;
-    int32 RegionSpawned = 0;
-    double RegionStartedAt = -1.0;
+    int32 RegionIndex = INDEX_NONE;
+    TArray<FBBBMonsterDirectorRegionProgress> RegionProgress;
 };
 
 /** 导演内部等待提交给刷怪机的请求项 */
@@ -50,10 +57,48 @@ struct ABBB_EVAC_API FBBBMonsterDirectorFragment final : public FMassFragment
     TArray<FBBBMonsterSpawnRegionDefinition> ExcludeRegions;
     /** 已触发过的固有刷怪区标识 防止重复铺怪 */
     TSet<FName> ActivatedPopulationRegionIds;
+    /** 固有区没有取得合法出生点时的下次尝试时间 */
+    TMap<FName, double> PopulationRetryAt;
+    /** 一次性人口区尚未成功生成的额度，不因死亡补种。 */
+    TMap<FName, int32> PopulationRemaining;
+
+    void FinishPopulationRequest(FName Id, int32 Created, double Now)
+    {
+        if (int32* Remaining = PopulationRemaining.Find(Id))
+        {
+            *Remaining -= Created;
+            if (*Remaining > 0)
+            {
+                ActivatedPopulationRegionIds.Remove(Id);
+                PopulationRetryAt.Add(Id, Now + 5.0);
+            }
+            else
+            {
+                PopulationRemaining.Remove(Id);
+            }
+        }
+    }
     /** 本局已经触发过的模块事件 */
     TSet<FName> TriggeredModuleEvents;
     /** 当前正在运行的预制事件波次 */
     TArray<FBBBMonsterDirectorActiveEvent> ActiveEvents;
+
+    void FinishModuleRequest(FName Id, int32 Created)
+    {
+        if (Id.IsNone())
+        {
+            return;
+        }
+        for (auto& Event : ActiveEvents)
+        {
+            if (Event.EventId == Id && Event.RegionProgress.IsValidIndex(Event.RegionIndex))
+            {
+                auto& Progress = Event.RegionProgress[Event.RegionIndex];
+                Progress.EmptyAttempts = Created > 0 ? 0 : Progress.EmptyAttempts + 1;
+                break;
+            }
+        }
+    }
     /** 导演内部短队列 按优先级依次喂给刷怪机 */
     TArray<FBBBMonsterDirectorQueuedRequest> Queue;
     /** 当前地图导演实例身份 */

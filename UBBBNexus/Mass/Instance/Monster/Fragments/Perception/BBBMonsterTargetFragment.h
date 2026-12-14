@@ -4,7 +4,7 @@
 #include "MassEntityTypes.h"
 #include "BBBMonsterTargetFragment.generated.h"
 
-/** 小怪当前追踪目标请求 */
+/** 记住上次看到目标的位置 另外记录现在还能不能看见它 */
 USTRUCT(BlueprintType)
 struct ABBB_EVAC_API FBBBMonsterTargetFragment final : public FMassFragment
 {

@@ -37,6 +37,8 @@ bool FBBBMonsterSpecialContractTest::RunTest(const FString&)
     Rule->RushSpeed = 1000;
     Rule->Kind = EBBBMonsterSpecialKind::Spitter;
     TestFalse(TEXT("喷吐缺少粘液规则时拒绝"), Rule->IsValid());
+    Rule->Kind = EBBBMonsterSpecialKind::Tank;
+    TestTrue(TEXT("Tank 规则有效"), Rule->IsValid());
     FBBBHitContribution Hit;
     Hit.AddVelocity = FVector(900, 0, 350);
     Hit.AddHoldSeconds = 2;

@@ -11,7 +11,7 @@ class UPhysicalAnimationComponent;
 class UBBBCharacterHitReactionComponent;
 struct FBBBCharacterRuntimeData;
 
-/** 只装配并调度角色物理表现 */
+/** 移动前决定是否让物理接管身体 物理模拟结束后再读刚体位置 */
 class FBBBCharacterPhysicalPresentationSystem final
 {
   private:
@@ -43,7 +43,7 @@ class FBBBCharacterPhysicalPresentationSystem final
     UBBBCharacterHitReactionComponent *Reaction = nullptr;
     /** 物理动画组件 */
     UPhysicalAnimationComponent *PhysicalAnimation = nullptr;
-    /** 固定调度的表现处理器 */
+    /** 处理角色的物理表现 */
     FBBBCharacterPhysicalPresentationProcessor Processor;
     /** 已成立冲击与自动起身请求 */
     FBBBCharacterKnockdownProcessor KnockdownProcessor;

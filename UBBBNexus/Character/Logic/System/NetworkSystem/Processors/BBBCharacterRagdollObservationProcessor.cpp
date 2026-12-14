@@ -19,6 +19,7 @@ void FBBBCharacterRagdollObservationProcessor::Update(FBBBCharacterNetworkUpdate
     const double Now = Context.WorldState.WorldTimeSeconds;
     // 当前结果最多每秒二十次 丢失后由后续快照收敛 不排队重演物理过程
     const bool bTransition = Snapshot.Transition > Observation.Transition;
+    // 身体还在移动时按间隔更新 刚切换物理阶段时无需等满这个间隔
     if (!bTransition && Identity.bLocallyControlled && Observation.LastSendTime >= 0.0
         && Now - Observation.LastSendTime < 0.05)
     {

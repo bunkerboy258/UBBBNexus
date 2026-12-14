@@ -14,6 +14,7 @@ void FBBBCharacterWeaponHandlingProcessor::Update(FBBBCharacterAnimationUpdateCo
     State.MinTargetDistance = 120.0f;
     State.RecoilAnimation.Reset();
     auto *Source = Context.AnimationInstance.TryGetWeaponAnimInstance();
+    // 没有对应的装备动画实例时 清掉上一件装备留下的姿势数据
     if (!Source)
     {
         State.RecoilSource.Reset();

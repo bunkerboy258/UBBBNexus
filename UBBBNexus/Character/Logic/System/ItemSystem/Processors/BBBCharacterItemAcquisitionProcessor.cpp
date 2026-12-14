@@ -146,6 +146,8 @@ void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContex
     for (int32 First = 0; First < Operations.PendingItemIds.Num();)
     {
         const int32 Count = FMath::Max(1, Operations.AtomicAcquisitionGroups.FindRef(First));
+        // 一起发放的几件物品先试着放进副本
+        // 比如第二件已经放不下 第一件也不该留在真实背包里
         TArray<FBBBCharacterItem> Staged;
         if (Count > 1)
         {
@@ -167,6 +169,7 @@ void FBBBCharacterItemAcquisitionProcessor::Update(FBBBCharacterItemUpdateContex
         }
         else if (Count > 1)
         {
+            // 只清理试放时新建的实例 原背包里的对象还要继续用
             for (int32 Slot = 0; Slot < Staged.Num(); ++Slot)
             {
                 if (!Inventory.Slots[Slot].HeldInstance && IsValid(Staged[Slot].HeldInstance))

@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/NetworkSystem/DomainData/States/BBBRevolverNetworkObservationState.h"
 
-/** 左轮网络领域状态的唯一持有者 */
+/** 记录这一次持有期间各类消息发到了哪个版本 */
 struct FBBBRevolverNetworkDomainState final
 {
     /** @return 当前事实发送基准 */

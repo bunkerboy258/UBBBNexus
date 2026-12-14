@@ -2,10 +2,10 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/ParseSystem/DomainData/States/BBBRevolverInputState.h"
 
-/** 左轮Parse领域状态的唯一持有者 */
+/** 保留各类输入 直到解析处理器读取并清空 */
 struct FBBBRevolverParseDomainState final
 {
-    /** @return 本领域持久状态 */
+    /** @return 等待解析的输入槽 */
     const FBBBRevolverInputState &ReadRevolverInputState() const
     {
         return InputState;
@@ -13,6 +13,6 @@ struct FBBBRevolverParseDomainState final
 
 private:
     friend class FBBBRevolverParseProcessor;
-    /** 本领域处理器维护的状态 */
+    /** 等待本次解析的输入槽 */
     FBBBRevolverInputState InputState;
 };

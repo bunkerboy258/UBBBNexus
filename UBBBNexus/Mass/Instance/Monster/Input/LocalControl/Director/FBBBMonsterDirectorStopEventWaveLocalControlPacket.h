@@ -4,17 +4,16 @@
 
 struct FBBBMonsterDirectorInputFragment;
 
-/** 停止指定预制事件波次 EventId 为 None 时停止全部运行中的预制波次 */
+/** 停止同一帧汇入的一组预制波次 None 表示停止全部 */
 struct FBBBMonsterDirectorStopEventWaveLocalControlPacket final
 {
     using FInputFragment = FBBBMonsterDirectorInputFragment;
 
-    /** 要停止的事件标识 None 表示全部停止 */
-    FName EventId;
+    TSet<FName> EventIds;
 
     bool IsValid() const
     {
-        return true;
+        return !EventIds.IsEmpty();
     }
 
     bool CanApply(const FBBBMonsterDirectorFragment& State, const FBBBMonsterDirectorSpawnFragment&) const
@@ -24,7 +23,7 @@ struct FBBBMonsterDirectorStopEventWaveLocalControlPacket final
 
     void Apply(FBBBMonsterDirectorFragment& State, FBBBMonsterDirectorSpawnFragment&) const
     {
-        if (EventId.IsNone())
+        if (EventIds.Contains(NAME_None))
         {
             State.ActiveEvents.Reset();
             State.Queue.RemoveAll([](const FBBBMonsterDirectorQueuedRequest& Item)
@@ -34,14 +33,14 @@ struct FBBBMonsterDirectorStopEventWaveLocalControlPacket final
             State.Reason = TEXT("已停止全部预制波次");
             return;
         }
-        State.ActiveEvents.RemoveAll([Id = EventId](const FBBBMonsterDirectorActiveEvent& Event)
+        State.ActiveEvents.RemoveAll([this](const FBBBMonsterDirectorActiveEvent& Event)
         {
-            return Event.EventId == Id;
+            return EventIds.Contains(Event.EventId);
         });
-        State.Queue.RemoveAll([Id = EventId](const FBBBMonsterDirectorQueuedRequest& Item)
+        State.Queue.RemoveAll([this](const FBBBMonsterDirectorQueuedRequest& Item)
         {
-            return Item.Source == EBBBMonsterSpawnSource::EventWave && Item.EventId == Id;
+            return Item.Source == EBBBMonsterSpawnSource::EventWave && EventIds.Contains(Item.EventId);
         });
-        State.Reason = FString::Printf(TEXT("已停止预制波次 %s"), *EventId.ToString());
+        State.Reason = FString::Printf(TEXT("已处理 %d 个预制波次停止请求"), EventIds.Num());
     }
 };

@@ -7,11 +7,12 @@
 #include "MassEntityConfigAsset.h"
 #include "Misc/App.h"
 #include "RHI.h"
+#include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterGoreDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterPresentationDefinition.h"
 
-bool UBBBMonsterSpawnPreparationSubsystem::BeginPreparation(const TArray<TObjectPtr<UBBBMonsterDefinition>>& Definitions)
+bool UBBBMonsterSpawnPreparationSubsystem::InitializePool(const TArray<TObjectPtr<UBBBMonsterDefinition>>& Definitions)
 {
     if (bRequested)
     {
@@ -19,28 +20,122 @@ bool UBBBMonsterSpawnPreparationSubsystem::BeginPreparation(const TArray<TObject
     }
 
     bRequested = true;
+    bInitialized = false;
+    NextType = 0;
+    Failure.Reset();
     Types = Definitions;
     RequestedAt = FPlatformTime::Seconds();
+
     if (Types.IsEmpty())
     {
-        Reject(TEXT("关卡缺少已烘焙的僵尸类型"));
+        Reject(TEXT("关卡缺少编辑器导演烘焙的僵尸类型清单"));
+        return false;
+    }
+    // 类型编号用一个字节传输 先检查整张表能不能放下
+    if (Types.Num() > MAX_uint8)
+    {
+        Reject(FString::Printf(TEXT("关卡僵尸类型数 %d 超过单字节索引上限 %d"), Types.Num(), static_cast<int32>(MAX_uint8)));
         return false;
     }
 
-    return true;
+    UWorld* World = GetWorld();
+    if (!World)
+    {
+        Reject(TEXT("预加载阶段缺少有效世界"));
+        return false;
+    }
+
+    // 先检查本关需要的类型并准备实体模板 显示资源还没就绪时留到后面继续
+    TSet<const UBBBMonsterDefinition*> Seen;
+    for (const TObjectPtr<UBBBMonsterDefinition>& Entry : Types)
+    {
+        const auto* Monster = Entry.Get();
+        const auto* Presentation = Monster ? Monster->Presentation.Get() : nullptr;
+        if (!Monster || Seen.Contains(Monster) || !Monster->IsValid() || !Presentation || !Presentation->IsValid()
+            || !Presentation->Gore || !Presentation->Gore->Body
+            || !Monster->EntityConfig || !Monster->EntityConfig->GetOrCreateEntityTemplate(*World).IsValid())
+        {
+            Reject(FString::Printf(TEXT("预加载遇到无效或重复的僵尸配置 %s"), *GetPathNameSafe(Monster)));
+            return false;
+        }
+        Seen.Add(Monster);
+    }
+
+    TryPrepareRemaining(*World, 0.016f);
+    return Failure.IsEmpty();
 }
 
 bool UBBBMonsterSpawnPreparationSubsystem::Allows(const UBBBMonsterDefinition& Definition) const
 {
-    return !bRequested || Types.ContainsByPredicate([&Definition](const UBBBMonsterDefinition* Item)
+    return bInitialized && Failure.IsEmpty() && FindTypeIndex(Definition) != INDEX_NONE;
+}
+
+int32 UBBBMonsterSpawnPreparationSubsystem::FindTypeIndex(const UBBBMonsterDefinition& Definition) const
+{
+    if (!bInitialized || !Failure.IsEmpty())
     {
-        return Item == &Definition;
-    });
+        return INDEX_NONE;
+    }
+    for (int32 Index = 0; Index < Types.Num(); ++Index)
+    {
+        if (Types[Index].Get() == &Definition)
+        {
+            return Index;
+        }
+    }
+    return INDEX_NONE;
+}
+
+UBBBMonsterDefinition* UBBBMonsterSpawnPreparationSubsystem::ResolveType(const uint8 TypeIndex) const
+{
+    if (!bInitialized || !Failure.IsEmpty() || !Types.IsValidIndex(TypeIndex))
+    {
+        return nullptr;
+    }
+    return Types[TypeIndex].Get();
+}
+
+bool UBBBMonsterSpawnPreparationSubsystem::CreateMonsters(const UBBBMonsterDefinition& Definition, const int32 Count,
+    const FConstStructView SpawnData, const TSubclassOf<UMassProcessor> Initializer, TArray<FMassEntityHandle>& OutCreated)
+{
+    OutCreated.Reset();
+    if (!Allows(Definition))
+    {
+        UE_LOG(LogTemp, Error, TEXT("[BBBMonsterPool] 拒绝创建未初始化的僵尸类型 %s（Initialized=%d Failure=%s）"),
+            *Definition.GetPathName(), bInitialized ? 1 : 0, *Failure);
+        return false;
+    }
+    UWorld* World = GetWorld();
+    auto* Mass = World ? World->GetSubsystem<UBBBMassSubsystem>() : nullptr;
+    if (!Mass || !Definition.EntityConfig)
+    {
+        return false;
+    }
+    return Mass->CreateMonsterEntitiesInternal(*Definition.EntityConfig, Count, SpawnData, Initializer, OutCreated);
+}
+
+FMassEntityHandle UBBBMonsterSpawnPreparationSubsystem::CreateMirrorMonster(const uint8 TypeIndex,
+    const UBBBMonsterDefinition*& OutDefinition)
+{
+    OutDefinition = ResolveType(TypeIndex);
+    if (!OutDefinition || !OutDefinition->EntityConfig)
+    {
+        UE_LOG(LogTemp, Error, TEXT("[BBBMonsterPool] 拒绝镜像创建未初始化的僵尸索引 %u（Initialized=%d Types=%d Failure=%s）"),
+            static_cast<uint32>(TypeIndex), bInitialized ? 1 : 0, Types.Num(), *Failure);
+        return {};
+    }
+    UWorld* World = GetWorld();
+    auto* Mass = World ? World->GetSubsystem<UBBBMassSubsystem>() : nullptr;
+    if (!Mass)
+    {
+        return {};
+    }
+    return Mass->CreateMonsterEntityInternal(*OutDefinition->EntityConfig);
 }
 
 bool UBBBMonsterSpawnPreparationSubsystem::IsTickable() const
 {
-    return Super::IsTickable() && IsBlocking() && Failure.IsEmpty();
+    return Super::IsTickable() && bRequested && !bInitialized && Failure.IsEmpty();
 }
 
 TStatId UBBBMonsterSpawnPreparationSubsystem::GetStatId() const
@@ -51,65 +146,73 @@ TStatId UBBBMonsterSpawnPreparationSubsystem::GetStatId() const
 void UBBBMonsterSpawnPreparationSubsystem::Reject(const FString& Reason)
 {
     Failure = Reason;
-    UE_LOG(LogTemp, Error, TEXT("[BBBMonsterPreparation] %s %s"), *GetPathNameSafe(GetWorld()), *Reason);
+    bInitialized = false;
+    UE_LOG(LogTemp, Error, TEXT("[BBBMonsterPool] %s %s"), *GetPathNameSafe(GetWorld()), *Reason);
 }
 
-void UBBBMonsterSpawnPreparationSubsystem::Tick(float DeltaSeconds)
+bool UBBBMonsterSpawnPreparationSubsystem::TryPrepareRemaining(UWorld& World, const float DeltaSeconds)
 {
-    UWorld* World = GetWorld();
-    const bool bHasRendering = World->GetNetMode() != NM_DedicatedServer && FApp::CanEverRender() && !GUsingNullRHI;
-    auto* Gibs = World->GetSubsystem<UBBBMonsterGibPresentationSubsystem>();
-    auto* Blood = World->GetSubsystem<UBBBMonsterBloodPresentationSubsystem>();
-    if (FPlatformTime::Seconds() - RequestedAt > 30.0)
-    {
-        Reject(FString::Printf(TEXT("准备超时 已准备类型 %d/%d"), NextType, Types.Num()));
-        return;
-    }
+    const bool bHasRendering = World.GetNetMode() != NM_DedicatedServer && FApp::CanEverRender() && !GUsingNullRHI;
+    auto* Crowd = bHasRendering ? World.GetSubsystem<UBBBMonsterCrowdPresentationSubsystem>() : nullptr;
+    auto* Gibs = bHasRendering ? World.GetSubsystem<UBBBMonsterGibPresentationSubsystem>() : nullptr;
+    auto* Blood = bHasRendering ? World.GetSubsystem<UBBBMonsterBloodPresentationSubsystem>() : nullptr;
 
-    if (Types.IsValidIndex(NextType))
+    while (Types.IsValidIndex(NextType))
     {
         const auto* Monster = Types[NextType].Get();
         const auto* Presentation = Monster ? Monster->Presentation.Get() : nullptr;
-        if (!Monster || !Monster->IsValid() || !Presentation || !Presentation->IsValid()
-            || !Presentation->Gore || !Presentation->Gore->Body
-            || !Monster->EntityConfig->GetOrCreateEntityTemplate(*World).IsValid())
-        {
-            Reject(FString::Printf(TEXT("无效的僵尸配置 %s"), *GetPathNameSafe(Monster)));
-            return;
-        }
-
-        if (bHasRendering)
+        if (bHasRendering && Presentation && Presentation->Gore && Presentation->Gore->Body)
         {
             auto& Body = *Presentation->Gore->Body;
             if (Body.IsCompiling() || !Body.GetResourceForRendering())
             {
-                return;
+                return false;
             }
-
-            World->GetSubsystem<UBBBMonsterCrowdPresentationSubsystem>()->Prewarm(Body);
-            Gibs->Prepare(*Presentation);
-            if (Presentation->Blood)
+            if (Crowd)
+            {
+                Crowd->Prewarm(Body);
+            }
+            if (Gibs)
+            {
+                Gibs->Prepare(*Presentation);
+            }
+            if (Blood && Presentation->Blood)
             {
                 Blood->Prepare(*Presentation->Blood);
             }
         }
-
         ++NextType;
     }
 
-    if (bHasRendering)
+    if (bHasRendering && Gibs && Blood)
     {
-        Gibs->AdvancePresentation(World->GetTimeSeconds());
-        Blood->AdvancePresentation(DeltaSeconds);
+        for (int32 Step = 0; Step < 8 && (!Gibs->HasPreparedSlots() || !Blood->HasPreparedSlots()); ++Step)
+        {
+            Gibs->AdvancePresentation(World.GetTimeSeconds());
+            Blood->AdvancePresentation(DeltaSeconds);
+        }
         if (!Gibs->HasPreparedSlots() || !Blood->HasPreparedSlots())
         {
-            return;
+            return false;
         }
     }
 
-    if (NextType == Types.Num())
+    bInitialized = true;
+    OnReady.Broadcast();
+    return true;
+}
+
+void UBBBMonsterSpawnPreparationSubsystem::Tick(const float DeltaSeconds)
+{
+    UWorld* World = GetWorld();
+    if (!World)
     {
-        bReady = true;
-        OnReady.Broadcast();
+        return;
     }
+    if (FPlatformTime::Seconds() - RequestedAt > 30.0)
+    {
+        Reject(FString::Printf(TEXT("预加载等待渲染资源超时 已准备类型 %d/%d"), NextType, Types.Num()));
+        return;
+    }
+    TryPrepareRemaining(*World, DeltaSeconds);
 }

@@ -7,7 +7,7 @@
 
 class FBBBCharacterUpdatePipeline;
 
-/** 角色外部世界与网络身份快照的唯一状态持有者 */
+/** 保存本轮各系统共用的时间和角色身份 由角色主管线更新 */
 USTRUCT()
 struct FBBBCharacterExternalDomainState final
 {

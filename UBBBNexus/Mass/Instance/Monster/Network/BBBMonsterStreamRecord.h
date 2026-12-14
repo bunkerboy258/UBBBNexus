@@ -16,7 +16,8 @@ struct FBBBMonsterStreamRecord final
 
     FBBBMonsterReplicationItem Action;
     FBBBMonsterDamageTotals Damage;
-    FString DefinitionPath;
+    /** 本关地图预加载烘焙清单中的 1 字节僵尸类型索引（MAX_uint8 表示未初始化/非法） */
+    uint8 MonsterTypeIndex = MAX_uint8;
     EKind Kind = EKind::Motion;
 
     bool Serialize(FArchive& Ar, UPackageMap* PackageMap);

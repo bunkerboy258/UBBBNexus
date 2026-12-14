@@ -29,6 +29,7 @@ bool FBBBMinigunInitializer::InitializeInstance(ABBBEquipment &BaseEquipment) co
         *Equipment.GetName(), *MinigunDefinition->GetPathName(), MinigunDefinition->FireInterval);
 
     FBBBMinigunActionProcessor::Initialize(Equipment.RuntimeData, *MinigunDefinition);
+    // 装备初始化时先让当前世界准备好共用的显示资源
     if (MinigunDefinition->ProjectileDefinition && Equipment.GetWorld())
     {
         if (auto *Display = Equipment.GetWorld()->GetSubsystem<UBBBProjectilePresentationSubsystem>())

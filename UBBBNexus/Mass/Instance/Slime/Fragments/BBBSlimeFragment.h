@@ -17,7 +17,7 @@ struct ABBB_EVAC_API FBBBSlimeFragment final : public FMassFragment
     FBBBSlimeFact Fact;
     /** 仅供过滤喷吐时自己的身体 */
     TWeakObjectPtr<AActor> SourceActor;
-    /** 当前机械显示载体 */
+    /** 当前用来显示这片粘液的对象 */
     TWeakObjectPtr<ABBBSlimePresentationActor> Presentation;
 };
 

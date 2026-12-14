@@ -152,6 +152,7 @@ bool UBBBMonsterPresentationDefinition::IsValid() const
     {
         return false;
     }
+    // 同一块骨骼只能配一份参数 否则按名字查找时只会取到第一份
     TSet<FName> Bones;
     for (const auto& Part : Gibs.Parts)
     {

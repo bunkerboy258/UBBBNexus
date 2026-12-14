@@ -139,12 +139,12 @@ public:
     void ResetCorpsePresentation();
 
 private:
-    /** 当前特感技能的机械显示副本 */
+    /** 复制当前特殊动作供动画读取 */
     FBBBMonsterSpecialFact SpecialFact;
     float DisplayRushDistanceCm = 0;
     /** 世界空间移动向量 用于选择侧移与后退动画 */
     FVector MovementVelocity = FVector::ZeroVector;
-    /** Mass 当前上台事实的机械显示副本 */
+    /** 复制小怪爬上平台的动作数据供动画读取 */
     FBBBMonsterTraversalFact TraversalFact;
 
     UPROPERTY(Transient)

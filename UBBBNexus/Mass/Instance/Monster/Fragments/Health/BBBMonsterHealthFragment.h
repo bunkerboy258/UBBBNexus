@@ -6,7 +6,7 @@
 
 #include "BBBMonsterHealthFragment.generated.h"
 
-/** 小怪生命值状态 */
+/** 从累计贡献和部位配置算出的当前生命值和损毁情况 供行为和表现读取 */
 USTRUCT(BlueprintType)
 struct ABBB_EVAC_API FBBBMonsterHealthFragment final : public FMassFragment
 {

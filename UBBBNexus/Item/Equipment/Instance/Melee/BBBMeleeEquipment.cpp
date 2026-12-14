@@ -36,6 +36,7 @@ void ABBBMeleeEquipment::Tick(const float DeltaSeconds)
 
 void ABBBMeleeEquipment::QueueInput(FBBBEquipmentEquipLocalControlPacket<> Packet)
 {
+    // 角色只认识装备通用的输入 这里转成近战自己的包再交给解析器
     QueueInput(FBBBMeleeEquipLocalControlPacket{});
 }
 

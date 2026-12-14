@@ -9,6 +9,7 @@
 
 void FBBBShotgunParseSystem::Update(ABBBShotgunEquipment &Equipment)
 {
+    // 这件装备跟随持有角色的控制权 解析时据此选择要读的输入
     FBBBShotgunParseUpdateContext Context{Equipment.RuntimeData, !Equipment.IsMirror()};
 
     FBBBShotgunParseProcessor::Update(Context);

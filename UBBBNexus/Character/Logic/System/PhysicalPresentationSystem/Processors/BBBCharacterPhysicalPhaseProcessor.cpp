@@ -20,6 +20,7 @@ void FBBBCharacterPhysicalPhaseProcessor::Update(FBBBCharacterPhysicalPresentati
     {
         return;
     }
+    // 由控制角色的一方决定何时倒下和起身 镜像跟随收到的阶段
     if (!bMirror)
     {
         if (Life.Phase == EBBBCharacterLifePhase::Downed)
@@ -87,6 +88,9 @@ void FBBBCharacterPhysicalPhaseProcessor::Update(FBBBCharacterPhysicalPresentati
             Result.GetUpMontage = Animation.SelectedMontage;
             Result.GetUpPosition = Animation.SelectedTime;
             State.bGetUpRequested = false;
+            State.GetUpWaitSince = -1.0;
+            State.RagdollEnteredAt = 0.0;
+            State.KnockdownImmuneUntil = Context.Data.External.ReadWorldState().WorldTimeSeconds + 1.8;
             ++Result.Transition;
             ++Result.Revision;
         }

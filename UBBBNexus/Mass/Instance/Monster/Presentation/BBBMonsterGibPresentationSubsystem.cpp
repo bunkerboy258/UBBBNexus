@@ -26,6 +26,7 @@ bool UBBBMonsterGibPresentationSubsystem::BuildDetachedPose(const FReferenceSkel
         return false;
     }
     LocalPose.Reserve(PartSkeleton.GetNum());
+    // 用骨骼对应关系从当前身体取姿势 不能假定精简模型和原骨架下标一致
     for (int32 Index = 0; Index < PartSkeleton.GetNum(); ++Index)
     {
         const int32 SourceIndex = SourceSkeleton.FindBoneIndex(PartSkeleton.GetBoneName(Index));
@@ -152,7 +153,7 @@ void UBBBMonsterGibPresentationSubsystem::Prepare(const UBBBMonsterPresentationD
         return;
     }
     PreparationSettings = &Settings;
-    DesiredSlots = FMath::Max(DesiredSlots, 4);
+    DesiredSlots = FMath::Max(DesiredSlots, 12);
     if (GetWorld()->WorldType == EWorldType::EditorPreview)
     {
         while (Pieces.Num() < DesiredSlots)
@@ -240,6 +241,7 @@ int32 UBBBMonsterGibPresentationSubsystem::AcquireSlot(const UStaticMesh &Mesh)
     {
         return INDEX_NONE;
     }
+    // 池中有同一模型的空位时优先复用 找不到再看其他空位
     for (int32 Index = 0; Index < Pieces.Num(); ++Index)
     {
         if (BornAt[Index] < 0 && Pieces[Index]->GetStaticMesh() == &Mesh)
@@ -248,6 +250,7 @@ int32 UBBBMonsterGibPresentationSubsystem::AcquireSlot(const UStaticMesh &Mesh)
         }
     }
     int32 Slot = BornAt.IndexOfByPredicate([](float Time) { return Time < 0; });
+    // 总数到上限时尝试回收已经停下的部件 不抢正在模拟的对象
     if (Slot == INDEX_NONE && Pieces.Num() >= MaximumSimulating + MaximumSettled)
     {
         Slot = FindSettledRecycleSlot();

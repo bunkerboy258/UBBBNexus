@@ -3,12 +3,14 @@
 #include "MassExecutionContext.h"
 #include "MassCommonFragments.h"
 #include "MassCommands.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "NavigationSystem.h"
 #include "NavigationData.h"
 #include "NavigationPath.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Components/PrimitiveComponent.h"
 #include "GameFramework/Pawn.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassProcessingGroups.h"
@@ -24,24 +26,71 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterGroundFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Spawn/BBBMonsterSpawnInitializationProcessor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Tags/BBBMonsterTag.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Core/BBBMonsterFrameSnapshotSubsystem.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Presentation/BBBMonsterSpawnPreparationSubsystem.h"
 
 namespace
 {
-    void ReadObservers(UWorld& World, TArray<FVector>& Observers, TArray<FVector>& Directions)
+    TAutoConsoleVariable<int32> CVarMonsterSpawnAudit(TEXT("bbb.Monster.Spawn.Audit"), 0,
+        TEXT("记录出生区域、拒绝原因、实际位置与首次表现，供短时关卡验收。"));
+    TAutoConsoleVariable<int32> CVarMonsterSpawnMaxCreatePerFrame(
+        TEXT("bbb.Monster.Spawn.MaxCreatePerFrame"), 8,
+        TEXT("单帧允许创建的僵尸上限，用于平滑 300 只高频死亡刷新时的帧耗时毛刺"));
+
+    TAutoConsoleVariable<float> CVarMonsterSpawnTimeBudgetMs(
+        TEXT("bbb.Monster.Spawn.TimeBudgetMs"), 2.0f,
+        TEXT("单帧出生选点时间预算（毫秒）"));
+
+    void ReadObservers(UWorld& World, TArray<FVector>& Observers, TArray<FVector>& Directions,
+        TArray<FVector>* PathTargets = nullptr)
     {
         for (auto It = World.GetPlayerControllerIterator(); It; ++It)
         {
             auto* Controller = It->Get();
-            if (Controller && Controller->GetPawn() && Controller->GetPawn()->CanBeDamaged())
+            if (Controller && Controller->GetViewTarget())
             {
                 FVector Position;
                 FRotator Rotation;
                 Controller->GetPlayerViewPoint(Position, Rotation);
                 Observers.Add(Position);
                 Directions.Add(Rotation.Vector());
+                const APawn* Pawn = Controller->GetPawn();
+                if (PathTargets && Pawn)
+                {
+                    PathTargets->Add(Pawn->GetActorLocation());
+                }
             }
         }
+    }
+
+    FCollisionQueryParams SpawnVisibilityParams()
+    {
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBMonsterSpawnVisibility), false);
+        // 移动车辆和角色随时可能离开 不把它们算作出生点的固定遮挡
+        Params.MobilityType = EQueryMobilityType::Static;
+        return Params;
+    }
+
+    bool HasUnobstructedSpawnView(const UWorld& World, const FVector& Eye, const FVector& ViewDirection, const FVector& Center,
+        float Radius, float HalfHeight, const FCollisionQueryParams& Params, const bool bRequireStaticCover)
+    {
+        const FVector ToCenter = Center - Eye;
+        // 使用包含宽屏对角与身体厚度的保守视锥 同时避免从玩家身后重复发遮挡射线
+        const double BodyMargin = FMath::Max(Radius, HalfHeight) / FMath::Max(ToCenter.Size(), 1.0);
+        if (!bRequireStaticCover && FVector::DotProduct(ToCenter.GetSafeNormal(), ViewDirection) + BodyMargin < 0.42)
+        {
+            return false;
+        }
+        const FVector Side = FVector::CrossProduct(ToCenter.GetSafeNormal2D(), FVector::UpVector) * Radius;
+        const FVector Top = FVector::UpVector * (HalfHeight * 0.9f);
+        for (const FVector& Point : {Center, Center + Top, Center - Top, Center + Side, Center - Side})
+        {
+            if (!World.LineTraceTestByChannel(Eye, Point, ECC_Visibility, Params))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     void ReadLivePositions(FMassEntityManager& Manager, TArray<FVector>& Occupied)
@@ -112,6 +161,8 @@ namespace
         {
             return false;
         }
+        const auto Visibility = SpawnVisibilityParams();
+        const bool bRequireStaticCover = Definition.CoveredSpawnBounds.IsValid && Definition.CoveredSpawnBounds.IsInsideOrOn(Feet);
         bool bWithinMaxDistance = Definition.MaxPlayerDistance <= 0.0f || Observers.IsEmpty();
         for (int32 Index = 0; Index < Observers.Num(); ++Index)
         {
@@ -124,10 +175,9 @@ namespace
             {
                 bWithinMaxDistance = true;
             }
-            FHitResult Blocker;
-            if (Definition.bAvoidVisible && Directions.IsValidIndex(Index)
-                && FVector::DotProduct((Center - Observers[Index]).GetSafeNormal(), Directions[Index]) >= 0.5f
-                && !World.LineTraceSingleByChannel(Blocker, Observers[Index], Center, ECC_Visibility, Params))
+            if ((Definition.bAvoidVisible || bRequireStaticCover) && Directions.IsValidIndex(Index)
+                && HasUnobstructedSpawnView(World, Observers[Index], Directions[Index], Center,
+                    Monster.CollisionRadius, Monster.CapsuleHalfHeight, Visibility, bRequireStaticCover))
             {
                 return false;
             }
@@ -355,16 +405,18 @@ void UBBBMonsterSpawnProcessor::Filter(UWorld& World, const UBBBMonsterSpawnDefi
                 Reason = TEXT("同批出生间距不足");
             }
         }
-        if (Reason.IsEmpty() && Definition.bAvoidVisible)
+        const bool bRequireStaticCover = Definition.CoveredSpawnBounds.IsValid && Definition.CoveredSpawnBounds.IsInsideOrOn(Location);
+        if (Reason.IsEmpty() && (Definition.bAvoidVisible || bRequireStaticCover))
         {
+            const auto Visibility = SpawnVisibilityParams();
             for (int32 Index = 0; Index < Observers.Num(); ++Index)
             {
-                if (!Directions.IsValidIndex(Index) || FVector::DotProduct((Center - Observers[Index]).GetSafeNormal(), Directions[Index]) < 0.5f)
+                if (!Directions.IsValidIndex(Index))
                 {
                     continue;
                 }
-                FHitResult Hit;
-                if (!World.LineTraceSingleByChannel(Hit, Observers[Index], Center, ECC_Visibility, Params))
+                if (HasUnobstructedSpawnView(World, Observers[Index], Directions[Index], Center, Radius, Height, Visibility,
+                    bRequireStaticCover))
                 {
                     Reason = TEXT("出生位置位于玩家可见范围");
                     break;
@@ -414,9 +466,11 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
     {
         return;
     }
+    FBBBMonsterProfileScope ProfileScope(World, EBBBMonsterProfileSlot::Spawn);
     TArray<FVector> Observers;
     TArray<FVector> Directions;
-    ReadObservers(*World, Observers, Directions);
+    TArray<FVector> PathTargets;
+    ReadObservers(*World, Observers, Directions, &PathTargets);
     TArray<FVector> Occupied;
     MonsterQuery.ForEachEntityChunk(Context, [&Occupied](FMassExecutionContext& Chunk)
     {
@@ -437,6 +491,13 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
     int32 CandidateBudget = 64;
     int32 CreateBudget = 64;
     const int32 WorldAlive = Occupied.Num();
+    if (UBBBMonsterFrameSnapshotSubsystem::IsProfilingEnabled() && World)
+    {
+        if (auto* Prof = World->GetSubsystem<UBBBMonsterFrameSnapshotSubsystem>())
+        {
+            Prof->RecordCombatTurnover(WorldAlive, 0, 0, -1);
+        }
+    }
     int32 WorldLimit = MAX_int32;
     int32 PendingPoints = 0;
     float TimeBudgetMs = 16.0f;
@@ -524,11 +585,11 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
             && Request->Path->IsValid() && Request->Path->IsUpToDate() && !Request->Path->IsPartial()
             && !Request->Path->GetPathPoints().IsEmpty()
             && FVector::DistSquared(Request->Path->GetPathPoints().Last().Location, Request->Goal) <= FMath::Square(15.0f);
-        const bool bObserverCurrent = Request->Observers.IsValidIndex(Request->ObserverIndex)
-            && Observers.ContainsByPredicate([Request](const FVector &Observer)
+        const bool bObserverCurrent = Request->bFixedAnchor || (Request->Observers.IsValidIndex(Request->ObserverIndex)
+            && PathTargets.ContainsByPredicate([Request](const FVector &Observer)
             {
-                return FVector::DistSquared(Observer, Request->Observers[Request->ObserverIndex]) <= FMath::Square(300.0f);
-            });
+                return FVector::DistSquared(Observer, Request->Observers[Request->ObserverIndex]) <= FMath::Square(600.0f);
+            }));
         if (bReachable && bObserverCurrent)
         {
             if (WorldAlive + PendingPoints < WorldLimit && State->Accepted < State->Requested)
@@ -561,7 +622,9 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
     CandidateBudget = FMath::Max(0, CandidateBudget - PathSubmissions);
     PendingPoints += PendingPaths.Num();
     int32 SelectionSlots = FMath::Max(0, WorldLimit - WorldAlive - PendingPoints);
-    CreateBudget = FMath::Min(CreateBudget, FMath::Max(0, WorldLimit - WorldAlive));
+    CreateBudget = FMath::Min3(CreateBudget, FMath::Max(1, CVarMonsterSpawnMaxCreatePerFrame.GetValueOnGameThread()),
+        FMath::Max(0, WorldLimit - WorldAlive));
+    TimeBudgetMs = FMath::Min(TimeBudgetMs, FMath::Max(0.25f, CVarMonsterSpawnTimeBudgetMs.GetValueOnGameThread()));
     const double StartedAt = FPlatformTime::Seconds();
     const int32 FirstJob = SpawnOrder.IsEmpty() ? 0 : NextSpawnIndex % SpawnOrder.Num();
     for (int32 Offset = 0; Offset < SpawnOrder.Num(); ++Offset)
@@ -574,6 +637,7 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
         {
             continue;
         }
+        const bool bUseLocalNavigationAnchor = State.Regions.Num() == 1 && State.Regions[0].bUseLocalNavigationAnchor;
         int32 PendingForEntry = 0;
         for (const auto &Request : PendingPaths)
         {
@@ -612,6 +676,12 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
             --SelectionSlots;
             if (Definition->bRequirePath && NavData && !Observers.IsEmpty())
             {
+                if (!bUseLocalNavigationAnchor && PathTargets.IsEmpty())
+                {
+                    ++State.Rejections.FindOrAdd(TEXT("没有可达的玩家位置"));
+                    continue;
+                }
+                // 选到候选位置还不能立即生成 先异步检查有没有路可走
                 auto *Request = NewObject<UBBBMonsterSpawnPathRequest>(this);
                 Request->Entity = Entity;
                 Request->OwnerId = State.OwnerId;
@@ -620,7 +690,9 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
                 Request->Definition = State.Definition;
                 Request->Point = Point;
                 Request->Location = Selected[0];
-                Request->Observers = Observers;
+                Request->bFixedAnchor = bUseLocalNavigationAnchor;
+                Request->Observers = bUseLocalNavigationAnchor
+                    ? TArray<FVector>{State.Regions[0].Transform.GetLocation()} : PathTargets;
                 PendingPaths.Add(Request);
                 ++PendingForEntry;
                 Request->Start(*Navigation, *NavData);
@@ -637,6 +709,12 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
             for (const auto& Reason : State.Rejections)
             {
                 State.Reason += FString::Printf(TEXT(" %s:%d"), *Reason.Key, Reason.Value);
+            }
+            if (CVarMonsterSpawnAudit.GetValueOnGameThread() != 0 && !State.Regions.IsEmpty())
+            {
+                UE_LOG(LogTemp, Display, TEXT("[BBBSpawnAudit] Region=%s Origin=%s Requested=%d %s"),
+                    *State.Regions[0].Id.ToString(), *State.Regions[0].Transform.GetLocation().ToCompactString(),
+                    State.Requested, *State.Reason);
             }
             continue;
         }
@@ -661,6 +739,7 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
         const FName EventId = State.EventId;
         const bool bAlertOnSpawn = State.bAlertOnSpawn;
         const TWeakObjectPtr<UWorld> WeakWorld = World;
+        // 创建实体会改变存放数据的块 先把这批请求交给 Mass 的延迟命令
         Context.Defer().PushCommand<FMassDeferredCreateCommand>([WeakWorld, Entity, OwnerId, RequestId, Generation, Source, EventId, bAlertOnSpawn, Points, WorldLimit](FMassEntityManager& Manager)
         {
             UWorld* CurrentWorld = WeakWorld.Get();
@@ -668,6 +747,7 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
             {
                 return;
             }
+            // 等命令执行时导演可能已经换了任务 重新取当前数据并核对请求编号
             auto* Current = Manager.GetFragmentDataPtr<FBBBMonsterSpawnFragment>(Entity);
             if (!Current || Current->OwnerId != OwnerId || Current->RequestId != RequestId)
             {
@@ -695,53 +775,84 @@ void UBBBMonsterSpawnProcessor::Execute(FMassEntityManager& EntityManager, FMass
                 return;
             }
             TMap<UBBBMonsterDefinition*, FBBBMonsterSpawnData> Batches;
-            const auto* Preparation = CurrentWorld->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
-            for (const auto& Point : Points)
+            auto* Preparation = CurrentWorld->GetSubsystem<UBBBMonsterSpawnPreparationSubsystem>();
+            if (!Preparation || !Preparation->IsInitialized())
             {
-                auto* Monster = Point.Definition.Get();
-                if (Monster && !Preparation->Allows(*Monster))
-                {
-                    UE_LOG(LogTemp, Error, TEXT("[BBBMonsterSpawn] 类型未登记 %s 地图 %s 事件 %s"),
-                        *Monster->GetPathName(), *CurrentWorld->GetMapName(), *EventId.ToString());
-                    ++RejectedCount;
-                    continue;
-                }
-                if (!Monster || !Monster->EntityConfig || !CanCreateNow(*CurrentWorld, *SpawnDefinition, *Monster,
-                    Point.Transform, Current->Regions, Current->ExcludeRegions, CurrentObservers, CurrentDirections, CurrentOccupied))
-                {
-                    ++RejectedCount;
-                    continue;
-                }
-                if (Capacity <= 0)
-                {
-                    Current->Points.Add(Point);
-                    continue;
-                }
-                --Capacity;
-                CurrentOccupied.Add(Point.Transform.GetLocation() - FVector::UpVector * Monster->CapsuleHalfHeight);
-                auto& Batch = Batches.FindOrAdd(Monster);
-                Batch.DirectorId = OwnerId;
-                Batch.Generation = Generation;
-                Batch.Source = Source;
-                Batch.EventId = EventId;
-                Batch.InitialTargetPlayerId = Current->InitialTargetPlayerId;
-                Batch.bAlertOnSpawn = bAlertOnSpawn;
-                Batch.Transforms.Add(Point.Transform);
-                Batch.Seeds.Add(Point.Seed);
+                UE_LOG(LogTemp, Error, TEXT("[BBBMonsterSpawn] 僵尸池未初始化，拒绝本次生成请求 地图 %s 事件 %s"),
+                    *CurrentWorld->GetMapName(), *EventId.ToString());
+                RejectedCount += Points.Num();
             }
-            for (const auto& Batch : Batches)
+            else
             {
-                TArray<FMassEntityHandle> Created;
-                CurrentWorld->GetSubsystem<UBBBMassSubsystem>()->CreateEntities(*Batch.Key->EntityConfig,
-                    Batch.Value.Transforms.Num(), FConstStructView::Make(Batch.Value),
-                    UBBBMonsterSpawnInitializationProcessor::StaticClass(), Created);
-                CreatedCount += Created.Num();
-                RejectedCount += FMath::Max(0, Batch.Value.Transforms.Num() - Created.Num());
+                for (const auto& Point : Points)
+                {
+                    auto* Monster = Point.Definition.Get();
+                    if (Monster && !Preparation->Allows(*Monster))
+                    {
+                        UE_LOG(LogTemp, Error, TEXT("[BBBMonsterSpawn] 类型未初始化，拒绝创建 %s 地图 %s 事件 %s"),
+                            *Monster->GetPathName(), *CurrentWorld->GetMapName(), *EventId.ToString());
+                        ++RejectedCount;
+                        continue;
+                    }
+                    if (!Monster || !Monster->EntityConfig || !CanCreateNow(*CurrentWorld, *SpawnDefinition, *Monster,
+                        Point.Transform, Current->Regions, Current->ExcludeRegions, CurrentObservers, CurrentDirections, CurrentOccupied))
+                    {
+                        ++RejectedCount;
+                        continue;
+                    }
+                    if (Capacity <= 0)
+                    {
+                        Current->Points.Add(Point);
+                        continue;
+                    }
+                    --Capacity;
+                    CurrentOccupied.Add(Point.Transform.GetLocation() - FVector::UpVector * Monster->CapsuleHalfHeight);
+                    auto& Batch = Batches.FindOrAdd(Monster);
+                    Batch.DirectorId = OwnerId;
+                    Batch.Generation = Generation;
+                    Batch.Source = Source;
+                    Batch.EventId = EventId;
+                    if (Source == EBBBMonsterSpawnSource::Population && SpawnDefinition->bAvoidVisible
+                        && Current->Regions.Num() == 1 && Current->Regions[0].Role == EBBBMonsterSpawnRegionRole::Placed)
+                    {
+                        Batch.StreamedPlacementId = Current->Regions[0].Id;
+                    }
+                    Batch.InitialTargetPlayerId = Current->InitialTargetPlayerId;
+                    Batch.bAlertOnSpawn = bAlertOnSpawn;
+                    Batch.Transforms.Add(Point.Transform);
+                    Batch.Seeds.Add(Point.Seed);
+                }
+                for (const auto& Batch : Batches)
+                {
+                    TArray<FMassEntityHandle> Created;
+                    // 按模板成批创建 出生位置和种子交给 SpawnInitializationProcessor
+                    Preparation->CreateMonsters(*Batch.Key, Batch.Value.Transforms.Num(),
+                        FConstStructView::Make(Batch.Value),
+                        UBBBMonsterSpawnInitializationProcessor::StaticClass(), Created);
+                    if (CVarMonsterSpawnAudit.GetValueOnGameThread() != 0)
+                    {
+                        for (int32 Index = 0; Index < Created.Num(); ++Index)
+                        {
+                            UE_LOG(LogTemp, Display, TEXT("[BBBSpawnAudit] Created=%d:%d Position=%s Type=%s"),
+                                Created[Index].Index, Created[Index].SerialNumber,
+                                *Batch.Value.Transforms[Index].GetLocation().ToCompactString(), *Batch.Key->GetName());
+                        }
+                    }
+                    CreatedCount += Created.Num();
+                    RejectedCount += FMath::Max(0, Batch.Value.Transforms.Num() - Created.Num());
+                }
             }
             Current = Manager.GetFragmentDataPtr<FBBBMonsterSpawnFragment>(Entity);
             if (Current && Current->OwnerId == OwnerId && Current->RequestId == RequestId)
             {
                 Current->Created += CreatedCount;
+                if (CreatedCount > 0 && UBBBMonsterFrameSnapshotSubsystem::IsProfilingEnabled())
+                {
+                    if (auto* Prof = CurrentWorld->GetSubsystem<UBBBMonsterFrameSnapshotSubsystem>())
+                    {
+                        Prof->RecordCombatTurnover(-1, 0, CreatedCount, -1);
+                    }
+                }
                 Current->Accepted = FMath::Max(Current->Created, Current->Accepted - RejectedCount);
                 if (RejectedCount > 0)
                 {

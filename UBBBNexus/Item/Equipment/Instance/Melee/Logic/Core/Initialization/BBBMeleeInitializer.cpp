@@ -37,6 +37,7 @@ bool FBBBMeleeInitializer::InitializeInstance(ABBBEquipment &BaseEquipment) cons
     }
     bool bHasLifecycle = false;
     bool bHasContact = false;
+    // 动作开始和结束是一对通知 真正检查接触的区间由另一对通知决定
     for (const auto &Notify : Definition->AttackMontage->Notifies)
     {
         bHasLifecycle |= Notify.NotifyStateClass && Notify.NotifyStateClass->IsA<UBBBCharacterEquipmentActionLifecycleLogicAnimNotifyState>();

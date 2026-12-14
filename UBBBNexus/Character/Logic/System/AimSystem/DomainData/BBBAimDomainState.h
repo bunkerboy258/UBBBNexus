@@ -10,7 +10,7 @@ class FBBBCharacterAimTargetProcessor;
 class FBBBCharacterParseSystem;
 
 USTRUCT(BlueprintType)
-/** 角色瞄准状态的唯一持有者 */
+/** 保存角色的瞄准结果 其他系统从这里读取 */
 struct FBBBAimDomainState final
 {
     GENERATED_BODY()

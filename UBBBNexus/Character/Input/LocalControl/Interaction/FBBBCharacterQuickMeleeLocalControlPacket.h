@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/States/BBBCharacterInteractionUseState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/States/BBBCharacterInteractionInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ItemSystem/DomainData/States/BBBCharacterItemOperationState.h"
-/** 角色快速近战的离散输入 */
+/** 请求角色执行一次快速近战 */
 struct FBBBCharacterQuickMeleeLocalControlPacket final
 {
 

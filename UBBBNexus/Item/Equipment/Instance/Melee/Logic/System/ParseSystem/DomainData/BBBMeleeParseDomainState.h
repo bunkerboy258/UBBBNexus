@@ -1,6 +1,6 @@
 #pragma once
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ParseSystem/DomainData/States/BBBMeleeInputState.h"
-/** 近战Parse领域状态的唯一持有者 */
+/** 保留各类输入 直到解析处理器读取并清空 */
 struct FBBBMeleeParseDomainState final
 {
     /** @return Parse领域的Input状态 */

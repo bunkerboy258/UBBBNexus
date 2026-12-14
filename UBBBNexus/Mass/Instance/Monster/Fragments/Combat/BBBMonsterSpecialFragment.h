@@ -22,6 +22,12 @@ struct ABBB_EVAC_API FBBBMonsterSpecialFragment final : public FMassFragment
     TWeakObjectPtr<AActor> HitPlayers[32];
     /** 本轮接触的有效数量 */
     uint8 HitPlayerCount = 0;
+    /** 同一次冲撞已经弹开的普通僵尸 */
+    FMassEntityHandle FlungZombies[16];
+    /** 本轮已经弹开的数量 */
+    uint8 FlungCount = 0;
+    /** 喷吐者死亡爆浆只生成一次 */
+    bool bDeathSlimeReleased = false;
 };
 
 /** 弱引用使用引擎复制语义 不持有每实体堆分配 */

@@ -4,7 +4,7 @@
 
 class ABBBMinigunEquipment;
 
-/** 收束转管机枪卸下时的运行状态 */
+/** 卸下时停止动作和动画 再清理尚未解析的输入 */
 class FBBBMinigunShutdown final : public FBBBEquipmentShutdown
 {
 private:

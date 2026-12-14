@@ -46,6 +46,7 @@ public:
             {
                 continue;
             }
+            // 目标编号从 1 开始 每个目标占一位 已发现的目标不需要再做视线检查
             const uint16 Bit = uint16(1u << (Index - 1));
             if ((State.DiscoveredMask & Bit) != 0
                 || FVector::DistSquared(Character->GetActorLocation(), Target.GetActorLocation()) > FMath::Square(Config.DetectionRadius))

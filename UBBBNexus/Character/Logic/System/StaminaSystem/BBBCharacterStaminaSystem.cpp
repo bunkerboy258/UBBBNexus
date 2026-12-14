@@ -16,6 +16,7 @@ void FBBBCharacterStaminaSystem::Update()
     {
         return;
     }
+    // 用这名角色自己的体力记录和配置计算本轮变化
     FBBBCharacterStaminaUpdateContext Context{*Character, *Data, *Config};
     Processor.Update(Context);
 }

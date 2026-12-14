@@ -65,6 +65,7 @@ void FBBBCharacterAppearanceLoadProcessor::Update(FBBBCharacterAppearanceUpdateC
     const bool bRetry = Display.PreparedRevision == Snapshot.Revision && !Display.bApplied
         && Display.RetryAfterTime > 0 && Display.RetryAfterTime != Load.RequestedRetryTime && Now >= Display.RetryAfterTime
         && (!Load.Handle || Load.Handle->HasLoadCompleted());
+    // 请求还没结束时玩家也可能换衣服 先核对加载的是哪一版外观
     if (Load.RequestedRevision != Snapshot.Revision || bRetry)
     {
         if (Load.Handle)

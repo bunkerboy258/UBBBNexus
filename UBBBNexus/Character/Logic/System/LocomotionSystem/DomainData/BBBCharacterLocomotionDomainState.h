@@ -8,7 +8,7 @@ class FBBBCharacterLocomotionSystem;
 class FBBBCharacterLocomotionProcessor;
 class FBBBCharacterParseSystem;
 
-/** 角色移动状态的唯一持有者 */
+/** 保存角色跨帧使用的移动状态 */
 USTRUCT()
 struct FBBBCharacterLocomotionDomainState final
 {

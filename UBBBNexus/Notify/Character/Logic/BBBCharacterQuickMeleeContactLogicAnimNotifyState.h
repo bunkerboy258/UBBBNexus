@@ -1,7 +1,7 @@
 #pragma once
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBCharacterQuickMeleeContactLogicAnimNotifyState.generated.h"
-/** 快速近战有效命中窗口 */
+/** 告诉角色快速近战动作中哪一段要检查接触 */
 UCLASS(meta = (DisplayName = "角色快速近战命中窗口"))
 class ABBB_EVAC_API UBBBCharacterQuickMeleeContactLogicAnimNotifyState final : public UAnimNotifyState
 {

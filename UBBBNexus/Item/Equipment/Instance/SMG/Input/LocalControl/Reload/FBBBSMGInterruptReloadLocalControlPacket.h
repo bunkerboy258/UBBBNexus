@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Logic/System/ActionSystem/DomainData/States/BBBSMGActionInputState.h"
 
-/** 冲锋枪结束换弹输入 */
+/** 收到换弹结束通知 动作是否正常完成还要看本轮的装入结果 */
 struct FBBBSMGInterruptReloadLocalControlPacket final : public FBBBEquipmentInterruptReloadLocalControlPacket<FBBBSMGInterruptReloadLocalControlPacket>
 {
     /** @return 输入数据是否有效 */

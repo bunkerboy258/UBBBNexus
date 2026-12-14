@@ -16,6 +16,7 @@ void UBBBEquipmentBoneVisibilityDisplayAnimNotifyState::NotifyBegin(
         return;
     }
 
+    // 临时物体接替显示时只隐藏这根骨骼 通知结束再恢复
     MeshComp->HideBoneByName(BoneName, EPhysBodyOp::PBO_None);
 }
 

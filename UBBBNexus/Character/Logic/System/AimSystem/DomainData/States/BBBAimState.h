@@ -4,7 +4,7 @@
 #include "BBBAimState.generated.h"
 
 USTRUCT(BlueprintType)
-//角色运行时瞄准状态数据
+/** 瞄准是否生效以及本轮使用的世界空间目标点 */
 struct FBBBAimState final
 {
     GENERATED_BODY()

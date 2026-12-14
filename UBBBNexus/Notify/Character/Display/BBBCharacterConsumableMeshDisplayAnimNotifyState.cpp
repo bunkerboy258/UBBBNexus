@@ -19,15 +19,16 @@ void UBBBCharacterConsumableMeshDisplayAnimNotifyState::NotifyBegin(USkeletalMes
     {
         return;
     }
+    // 新一次动作开始时 清理同一个角色网格上次留下的临时物体
     if (auto *Previous = Displays.FindRef(Mesh).Get())
     {
         Previous->DestroyComponent();
     }
     auto *Display = NewObject<UStaticMeshComponent>(Character);
-    Display->SetStaticMesh(Definition->Mesh);
+    Display->SetCanEverAffectNavigation(false);
     Display->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Display->SetGenerateOverlapEvents(false);
-    Display->SetCanEverAffectNavigation(false);
+    Display->SetStaticMesh(Definition->Mesh);
     Display->SetupAttachment(Mesh, Definition->HandSocketName);
     Display->SetRelativeTransform(Definition->SpawnOffset);
     Display->RegisterComponent();

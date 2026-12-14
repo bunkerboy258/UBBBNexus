@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Logic/System/ActionSystem/DomainData/States/BBBMinigunActionState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentEndContactLocalControlPacket.h"
 
-/** 本类装备不支持的公共操作 明确拒绝且不贡献状态 */
+/** 接触结束属于公共接口 这类装备忽略该通知 */
 struct FBBBMinigunEndContactLocalControlPacket final : public FBBBEquipmentEndContactLocalControlPacket<FBBBMinigunEndContactLocalControlPacket>
 {
     /** @return 请求格式有效 */

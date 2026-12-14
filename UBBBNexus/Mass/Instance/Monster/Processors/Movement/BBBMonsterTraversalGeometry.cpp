@@ -35,6 +35,7 @@ bool FBBBMonsterTraversalGeometry::IsPathClear(UWorld& World, const FVector& Sta
     const auto Capsule = FCollisionShape::MakeCapsule(Body.CapsuleRadius - 0.5f, Body.CapsuleHalfHeight - 0.5f);
     FVector Last = Start + Offset;
     FHitResult Hit;
+    // 只看终点还不够 沿途也要留得下整个身体
     for (int32 Sample = 1; Sample <= 30; ++Sample)
     {
         const FVector Next = EvaluateFeet(Start, Ledge, End, Body.CapsuleRadius, Sample / 30.0f) + Offset;

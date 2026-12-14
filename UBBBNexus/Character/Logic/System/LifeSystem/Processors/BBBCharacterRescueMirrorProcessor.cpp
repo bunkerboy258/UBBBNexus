@@ -18,6 +18,7 @@ void FBBBCharacterRescueMirrorProcessor::Update(FBBBCharacterLifeUpdateContext &
             State.Partner = Input.SnapshotPartners[Index];
             State.OperationId = Input.SnapshotOperations[Index];
             State.DownedRevision = Input.SnapshotRounds[Index];
+            // 直接恢复对方发来的救援进度 不在这台机器上再发起一次请求
             State.Revision = Input.SnapshotRevisions[Index];
             State.bHelping = Input.SnapshotHelping[Index];
             State.bReceiving = Input.SnapshotReceiving[Index];

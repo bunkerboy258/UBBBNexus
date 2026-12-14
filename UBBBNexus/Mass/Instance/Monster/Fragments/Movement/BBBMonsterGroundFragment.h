@@ -21,10 +21,10 @@ struct ABBB_EVAC_API FBBBMonsterGroundFragment final : public FMassFragment
     /** 移动求解器上次使用的胶囊半高 首帧由静态配置初始化 */
     float CapsuleHalfHeight = 0.0f;
 
-    /** 当前地面求解收到的水平移动意图长度 */
+    /** 本轮原本打算在水平方向走多远 */
     float RequestedDistance = 0.0f;
 
-    /** 当前地面求解完成的水平位移长度 */
+    /** 地面和阻挡处理完之后实际走了多远 */
     float MovedDistance = 0.0f;
 
     /** 有限积累的未模拟时间 防止长帧触发无限补算 */
@@ -53,6 +53,18 @@ struct ABBB_EVAC_API FBBBMonsterGroundFragment final : public FMassFragment
     /** 按最近玩家距离维持的远处判定 */
     bool bFarFromPlayers = false;
 
+    /** 当前是否处于中远距导航网格贴地快路径 */
+    bool bNavMeshGround = false;
+
     /** 静态导航走廊中等待合并执行的地面求解时间 */
     float DeferredMovementSeconds = 0.0f;
+
+    /** 主动走下中低落差悬崖的维持截止时刻 */
+    float DropOffUntil = -1.0f;
+
+    /** 下次检测前方可走下悬崖的时刻 */
+    float NextDropOffCheckTime = 0.0f;
+
+    /** 走下悬崖期间保持的水平前进方向 */
+    FVector DropOffDirection = FVector::ZeroVector;
 };

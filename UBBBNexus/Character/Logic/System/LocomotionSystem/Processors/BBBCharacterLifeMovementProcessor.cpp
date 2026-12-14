@@ -23,6 +23,7 @@ void FBBBCharacterLifeMovementProcessor::Update(FBBBCharacterLocomotionUpdateCon
     }
     const auto Phase = Context.Life.Phase;
     const auto &Config = Context.Config;
+    // 阶段没变就沿用之前的设置 避免每帧重新切换碰撞和移动模式
     if (Phase != State.AppliedLifePhase)
     {
         Character.StopJumping();

@@ -2,7 +2,7 @@
 
 class FBBBCharacterInitializer;
 
-/** 本版本不提供攀爬行为的系统预留位置 */
+/** 角色主管线保留了攀爬的调用位置 当前 Update 为空 */
 class ABBB_EVAC_API FBBBCharacterTraversalSystem final
 {
 public:

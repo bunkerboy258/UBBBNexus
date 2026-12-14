@@ -14,6 +14,7 @@ void FBBBMeleeAnimationSystem::Update(ABBBMeleeEquipment &Equipment)
     {
         return;
     }
+    // 镜像也要播放动作 这里把控制权传给动画处理器供它区分
     FBBBMeleeAnimationUpdateContext Context{Equipment, *Character, *Definition, Equipment.RuntimeData, !Equipment.IsMirror()};
 
     FBBBMeleeAnimationProcessor::Update(Context);

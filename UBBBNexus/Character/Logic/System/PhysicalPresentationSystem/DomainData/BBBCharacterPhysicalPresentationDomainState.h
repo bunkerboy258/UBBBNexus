@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/DomainData/States/BBBCharacterPhysicalPresentationState.h"
 #include "BBBCharacterPhysicalPresentationDomainState.generated.h"
 
-/** 角色物理表现状态的唯一持有者 */
+/** 记录角色当前的物理表现 包括布偶状态和起身时要用的快照 */
 USTRUCT()
 struct FBBBCharacterPhysicalPresentationDomainState final
 {

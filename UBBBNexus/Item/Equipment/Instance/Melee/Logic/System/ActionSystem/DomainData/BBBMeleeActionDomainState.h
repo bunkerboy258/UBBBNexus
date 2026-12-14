@@ -1,7 +1,7 @@
 #pragma once
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ActionSystem/DomainData/States/BBBMeleeActionState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ActionSystem/DomainData/States/BBBMeleeActionInputState.h"
-/** 近战Action领域状态的唯一持有者 */
+/** 保存待处理的请求和处理后的动作状态 */
 struct FBBBMeleeActionDomainState final
 {
     /** @return Action领域的Action状态 */

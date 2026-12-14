@@ -76,5 +76,6 @@ void FBBBCharacterReadabilityProcessor::Shutdown(FBBBCharacterAppearanceUpdateCo
         }
     }
 
+    // 恢复组件原来的显示设置后再清掉记录
     State.Primitives.Reset();
 }

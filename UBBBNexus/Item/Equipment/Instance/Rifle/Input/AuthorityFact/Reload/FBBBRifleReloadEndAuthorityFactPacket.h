@@ -2,13 +2,13 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionState.h"
 
-/** 已成立的步枪ReloadEnd结果 */
+/** 房主分发的换弹结束状态 */
 struct FBBBRifleReloadEndAuthorityFactPacket final
 {
     /** 本帧收到的动作序号 */
     TArray<int32> Sequences;
 
-    /** 同一次持有期间的事实顺序 */
+    /** 这次持有期间的消息版本 相同下标对应同一条动作记录 */
     TArray<uint64> Revisions;
 
     /** 是否自然装填完成 */
@@ -39,6 +39,7 @@ struct FBBBRifleReloadEndAuthorityFactPacket final
     {
         for (int32 Index = 0; Index < Sequences.Num(); ++Index)
         {
+            // 同一批里也可能混有旧消息 逐条和最新应用的版本比较
             if (Revisions[Index] <= State.ActionRevision)
             {
                 continue;

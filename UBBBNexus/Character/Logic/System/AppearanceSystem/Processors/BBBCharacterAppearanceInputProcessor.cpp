@@ -15,6 +15,7 @@ void FBBBCharacterAppearanceInputProcessor::Update(FBBBCharacterAppearanceUpdate
         Style.Weathering = Context.Config.Weathering;
         ++Style.Revision;
     }
+    // 镜像直接使用收到的搭配 不根据本地背包重新选择
     if (Context.bIsMirror)
     {
         for (const FBBBCharacterAppearanceSnapshot &Received : Input.PendingSelections)
@@ -66,6 +67,7 @@ void FBBBCharacterAppearanceInputProcessor::Update(FBBBCharacterAppearanceUpdate
         }
         return Stored;
     };
+    // 同款衣服可以有不同颜色 这里按物品实例区分
     for (int32 Index = 0; Index < Input.PendingColors.Num(); ++Index)
     {
         FBBBCharacterAppearanceStyle *Stored = FindStyle(Input.PendingColorInstances[Index], Input.PendingColorSlots[Index]);

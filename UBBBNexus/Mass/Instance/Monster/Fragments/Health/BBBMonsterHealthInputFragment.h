@@ -6,7 +6,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/RemoteMessage/Health/FBBBMonsterDamageTotalsRemoteMessagePacket.h"
 #include "BBBMonsterHealthInputFragment.generated.h"
 
-/** 健康领域输入覆盖槽 */
+/** 分开存放本机的逐次命中和远端发来的累计值 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBMonsterHealthInputFragment final : public FMassFragment
 {

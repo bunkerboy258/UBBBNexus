@@ -32,6 +32,8 @@ public:
     FVector Location = FVector::ZeroVector;
     /** 本候选冻结的观察位置 */
     TArray<FVector> Observers;
+    /** 固定道路锚点不随观察者移动 */
+    bool bFixedAnchor = false;
     /** 当前正在查询的观察位置 */
     int32 ObserverIndex = 0;
     /** 当前投影终点 */

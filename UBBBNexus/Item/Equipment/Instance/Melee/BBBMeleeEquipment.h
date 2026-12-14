@@ -28,7 +28,7 @@ struct FBBBMeleeAttackEndRemoteMessagePacket;
 struct FBBBMeleeAttackStartAuthorityFactPacket;
 struct FBBBMeleeAttackEndAuthorityFactPacket;
 
-/** 近战装备唯一运行时根 */
+/** 近战装备自己保存运行数据 收到角色的通用请求后转成自己的输入包 */
 UCLASS(Blueprintable, meta = (DisplayName = "近战装备"))
 class ABBB_EVAC_API ABBBMeleeEquipment final : public ABBBEquipment
 {
@@ -39,7 +39,7 @@ public:
     virtual bool CanSwitch() const override;
     /** @return 无 构造近战装备并建立更新时序 */
     ABBBMeleeEquipment();
-    /** @param Packet	输入数据 @return 无 仅贡献输入 */
+    /** @param Packet	输入数据 @return 无 先记录输入 等解析时处理 */
     template<typename TPacket>
     void SubmitInput(TPacket &&Packet)
     {

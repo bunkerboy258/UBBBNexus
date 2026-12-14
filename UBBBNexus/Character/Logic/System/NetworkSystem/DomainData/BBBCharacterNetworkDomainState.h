@@ -23,7 +23,7 @@ class FBBBSlideObservationProcessor;
 class FBBBStaminaObservationProcessor;
 class FBBBCharacterNetworkSystem;
 
-/** 角色网络领域全部观察状态的唯一直接持有者 */
+/** 记录哪些变化已经发过 也暂存收到后还没处理的拾取和伤害消息 */
 USTRUCT()
 struct FBBBCharacterNetworkDomainState final
 {

@@ -37,6 +37,7 @@ void FBBBAimObservationProcessor::Update(FBBBCharacterNetworkUpdateContext &Cont
     }
 
     // 只在发送条件成立时推进快照和时间 保证间隔从上次实际提交计算
+    // 本地每帧都能转动视角 这里只在达到发送条件时把新朝向交给网络组件
     if (!bShouldTransmit)
     {
         return;

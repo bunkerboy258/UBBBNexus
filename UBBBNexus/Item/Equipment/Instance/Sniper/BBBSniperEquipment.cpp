@@ -167,7 +167,7 @@ void ABBBSniperEquipment::QueueInput(FBBBSniperReloadEndAuthorityFactPacket Pack
 
 void ABBBSniperEquipment::EmitShot_Implementation(const FTransform &MuzzleTransform)
 {
-    // 默认不产生弹丸 此处是本次保留的唯一发射扩展
+    // 这个回调默认留空 实体的创建另由动作处理器提交
 }
 
 void ABBBSniperEquipment::QueueInput(FBBBEquipmentBlockFireLocalControlPacket<> Packet)

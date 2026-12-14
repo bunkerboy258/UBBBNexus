@@ -68,9 +68,11 @@ void UBBBCharacterNewMagazineDisplayAnimNotifyState::NotifyBegin(
     }
 
     Magazine->ComponentTags.Add(NewMagazineTag);
-    Magazine->SetStaticMesh(MagazineMesh);
-    Magazine->SetMobility(EComponentMobility::Movable);
+    Magazine->SetCanEverAffectNavigation(false);
     Magazine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Magazine->SetGenerateOverlapEvents(false);
+    Magazine->SetMobility(EComponentMobility::Movable);
+    Magazine->SetStaticMesh(MagazineMesh);
 
 #if WITH_EDITOR
     // 实例组件注册使详情面板开放变换编辑 销毁时引擎同步移除实例列表 不写回通知资产

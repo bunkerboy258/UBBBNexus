@@ -4,14 +4,14 @@
 #include "MassEntityQuery.h"
 #include "BBBProjectileLifetimeProcessor.generated.h"
 
-/** 安全回收结束的子弹实体 */
+/** 碰撞和显示都处理完以后 回收已经结束的弹丸 */
 UCLASS()
 class ABBB_EVAC_API UBBBProjectileLifetimeProcessor final : public UMassProcessor
 {
     GENERATED_BODY()
 
 public:
-    /** 创建批量处理器 */
+    /** 在 FrameEnd 的 Lifetime 组检查回收请求 */
     UBBBProjectileLifetimeProcessor();
 
 protected:

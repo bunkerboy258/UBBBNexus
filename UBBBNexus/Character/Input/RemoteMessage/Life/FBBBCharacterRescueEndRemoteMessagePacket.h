@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 救援离散输入 */
+/** 通过角色连接转交取消消息 保留原操作编号和倒地轮次 */
 struct FBBBCharacterRescueEndRemoteMessagePacket final
 {
     /** 取消来源 */

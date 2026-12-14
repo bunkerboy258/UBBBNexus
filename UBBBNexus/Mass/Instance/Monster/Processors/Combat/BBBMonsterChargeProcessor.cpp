@@ -24,6 +24,10 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Movement/BBBMonsterLocomotionProcessor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Movement/BBBMonsterNavigation.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterNavigationFragment.h"
+#include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
+#include "BBBWork/UBBBNexus/Mass/Core/BBBMassCollisionBody.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/LocalControl/Health/FBBBMonsterDamageLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Combat/FBBBHitContribution.h"
 #include "BBBWork/UBBBNexus/Combat/BBBHitReceiver.h"
 
 UBBBMonsterChargeProcessor::UBBBMonsterChargeProcessor() : MonsterQuery(*this)
@@ -34,6 +38,7 @@ UBBBMonsterChargeProcessor::UBBBMonsterChargeProcessor() : MonsterQuery(*this)
     ExecutionFlags = static_cast<uint8>(EProcessorExecutionFlags::Server | EProcessorExecutionFlags::Standalone);
     ExecutionOrder.ExecuteInGroup = BBBMassProcessingGroups::Decision;
     ExecutionOrder.ExecuteAfter.Add(UBBBMonsterBehaviorProcessor::StaticClass()->GetFName());
+    // 行为已经排在伤害之后 冲撞提交的震荡由下一帧解析消费
     ExecutionOrder.ExecuteBefore.Add(BBBMassProcessingGroups::Movement);
 }
 
@@ -54,7 +59,7 @@ void UBBBMonsterChargeProcessor::ConfigureQueries(const TSharedRef<FMassEntityMa
     MonsterQuery.AddRequirement<FMassActorFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
 }
 
-void UBBBMonsterChargeProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Context)
+void UBBBMonsterChargeProcessor::Execute(FMassEntityManager& Manager, FMassExecutionContext& Context)
 {
     UWorld* World = Context.GetWorld();
     if (!World || Context.GetDeltaTimeSeconds() <= 0)
@@ -63,6 +68,18 @@ void UBBBMonsterChargeProcessor::Execute(FMassEntityManager&, FMassExecutionCont
     }
     const float Now = World->GetTimeSeconds();
     const float Delta = FMath::Min(Context.GetDeltaTimeSeconds(), 0.25f);
+    struct FBBBChargeFlingRequest
+    {
+        FMassEntityHandle Charger;
+        FMassEntityHandle Target;
+        FVector Center = FVector::ZeroVector;
+        FVector Direction = FVector::ForwardVector;
+        FVector SegmentStart = FVector::ZeroVector;
+        float SegmentLength = 0.0f;
+        uint32 Serial = 0;
+        FGuid SourceId;
+    };
+    TArray<FBBBChargeFlingRequest, TInlineAllocator<32>> FlingRequests;
     MonsterQuery.ForEachEntityChunk(Context, [&](FMassExecutionContext& Chunk)
     {
         auto Transforms = Chunk.GetMutableFragmentView<FTransformFragment>();
@@ -93,6 +110,7 @@ void UBBBMonsterChargeProcessor::Execute(FMassEntityManager&, FMassExecutionCont
             {
                 if (Fact.Phase == 2 || Phase == 2)
                 {
+                    // 进入或离开冲撞时清掉旧路线 让导航按现在的位置重新找路
                     FBBBMonsterNavigation::Reset(Paths[I]);
                     Paths[I].NextPathRefreshTime = Now;
                 }
@@ -138,6 +156,7 @@ void UBBBMonsterChargeProcessor::Execute(FMassEntityManager&, FMassExecutionCont
                 ++Fact.Serial;
                 Fact.Goal = Location + Direction * Rule->RushDistance;
                 Special.HitPlayerCount = 0;
+                Special.FlungCount = 0;
                 for (auto& Player : Special.HitPlayers)
                 {
                     Player.Reset();
@@ -225,6 +244,30 @@ void UBBBMonsterChargeProcessor::Execute(FMassEntityManager&, FMassExecutionCont
                     }
                 }
             }
+            if (auto* Mass = World->GetSubsystem<UBBBMassSubsystem>())
+            {
+                TArray<FBBBMassCollisionBody> Bodies;
+                const FVector Mid = (Location + End) * 0.5f;
+                const float Reach = FVector::Dist(Location, End) * 0.5f + Definition->CollisionRadius + 40.0f;
+                Mass->OverlapEntities(Mid, Reach, Bodies);
+                for (const FBBBMassCollisionBody& Body : Bodies)
+                {
+                    if (Body.Entity == Chunk.GetEntity(I) || FlingRequests.Num() >= 32)
+                    {
+                        continue;
+                    }
+                    FBBBChargeFlingRequest Request;
+                    Request.Charger = Chunk.GetEntity(I);
+                    Request.Target = Body.Entity;
+                    Request.Center = Body.Center;
+                    Request.Direction = Direction;
+                    Request.SegmentStart = Location;
+                    Request.SegmentLength = FVector::Dist2D(Location, End);
+                    Request.Serial = Fact.Serial;
+                    Request.SourceId = Network[I].InstanceId;
+                    FlingRequests.Add(Request);
+                }
+            }
             Fact.RushDistanceCm += FVector::Dist2D(Location, End);
             Transform.SetLocation(End);
             Ground[I].RequestedDistance = Length;
@@ -236,10 +279,113 @@ void UBBBMonsterChargeProcessor::Execute(FMassEntityManager&, FMassExecutionCont
             Speeds[I].Value = (End - Location) / FMath::Max(Delta, 0.001f);
             if (bStopped || Fact.RushDistanceCm >= Rule->RushDistance - 1 || Now >= Fact.StartedAt + Fact.Duration)
             {
+                if (bStopped)
+                {
+                    for (APawn* Pawn : Players)
+                    {
+                        if (!Pawn->CanBeDamaged() || Special.HitPlayerCount >= 32
+                            || FVector::DistSquared(Pawn->GetActorLocation(), End) > FMath::Square(450.0f)
+                            || MakeArrayView(Special.HitPlayers, Special.HitPlayerCount).Contains(Pawn))
+                        {
+                            continue;
+                        }
+                        Special.HitPlayers[Special.HitPlayerCount++] = Pawn;
+                        const FVector Away = (Pawn->GetActorLocation() - End).GetSafeNormal2D();
+                        const FVector Push = Away.IsNearlyZero() ? Direction : Away;
+                        FBBBHitContribution Value{Rule->RushDamage * 0.65f, NAME_None, End, Push};
+                        Value.SourceId = Network[I].InstanceId;
+                        Value.AttackId = FGuid(7, 0, 0, Fact.Serial);
+                        Value.AddVelocity = Push * Rule->ImpactSpeed + FVector::UpVector * Rule->ImpactLift;
+                        Value.AddHoldSeconds = FMath::Min(Rule->KnockdownDuration, 1.6f);
+                        BBBHitReceiver::Submit(Pawn, Value);
+                    }
+                }
                 SetPhase(bStopped ? 7 : 3, Rule->Recovery);
                 Special.ReadyAt = Now + Rule->Recovery + Rule->Cooldown;
                 Speeds[I].Value = FVector::ZeroVector;
             }
         }
     });
+    if (auto* Mass = World->GetSubsystem<UBBBMassSubsystem>())
+    {
+        for (const FBBBChargeFlingRequest& Request : FlingRequests)
+        {
+            if (!Manager.IsEntityValid(Request.Charger) || !Manager.IsEntityValid(Request.Target))
+            {
+                continue;
+            }
+            auto* Special = Manager.GetFragmentDataPtr<FBBBMonsterSpecialFragment>(Request.Charger);
+            auto* TargetNetwork = Manager.GetFragmentDataPtr<FBBBMonsterNetworkFragment>(Request.Target);
+            auto* TargetHealth = Manager.GetFragmentDataPtr<FBBBMonsterHealthFragment>(Request.Target);
+            auto* TargetTransform = Manager.GetFragmentDataPtr<FTransformFragment>(Request.Target);
+            const auto* TargetDefinition = TargetNetwork ? TargetNetwork->Definition.Get() : nullptr;
+            const auto* TargetRule = TargetDefinition ? TargetDefinition->Special.Get() : nullptr;
+            if (!Special || !TargetHealth || !TargetTransform || !TargetDefinition || TargetHealth->CurrentHealth <= 0.0f
+                || (TargetRule && TargetRule->Kind != EBBBMonsterSpecialKind::None) || Special->FlungCount >= 16)
+            {
+                continue;
+            }
+            bool bAlready = false;
+            for (uint8 FlungIndex = 0; FlungIndex < Special->FlungCount; ++FlungIndex)
+            {
+                if (Special->FlungZombies[FlungIndex] == Request.Target)
+                {
+                    bAlready = true;
+                    break;
+                }
+            }
+            if (bAlready)
+            {
+                continue;
+            }
+            const FVector Right = FVector::CrossProduct(FVector::UpVector, Request.Direction).GetSafeNormal();
+            const float Along = FVector::DotProduct(Request.Center - Request.SegmentStart, Request.Direction);
+            if (Along < -40.0f || Along > Request.SegmentLength + 80.0f || Right.IsNearlyZero())
+            {
+                continue;
+            }
+            const float Side = FVector::DotProduct(Request.Center - Request.SegmentStart, Right);
+            const FVector FlungDirection = Right * (Side >= 0.0f ? 1.0f : -1.0f);
+            float SafeLateralDistance = 220.0f;
+            FHitResult WallHit;
+            const FVector TraceStart = TargetTransform->GetTransform().GetLocation() + FVector::UpVector * 30.0f;
+            const FVector TraceEnd = TraceStart + FlungDirection * (SafeLateralDistance + TargetDefinition->CollisionRadius + 10.0f);
+            if (World->LineTraceSingleByChannel(WallHit, TraceStart, TraceEnd, ECC_WorldStatic))
+            {
+                SafeLateralDistance = FMath::Max(0.0f, WallHit.Distance - TargetDefinition->CollisionRadius - 10.0f);
+            }
+            TargetTransform->GetMutableTransform().AddToTranslation(FlungDirection * SafeLateralDistance + FVector::UpVector * 40.0f);
+            if (auto* Ground = Manager.GetFragmentDataPtr<FBBBMonsterGroundFragment>(Request.Target))
+            {
+                Ground->bGrounded = false;
+            }
+            if (auto* Speed = Manager.GetFragmentDataPtr<FMassVelocityFragment>(Request.Target))
+            {
+                Speed->Value = FlungDirection * 780.0f + FVector::UpVector * 160.0f;
+            }
+            if (auto* Path = Manager.GetFragmentDataPtr<FBBBMonsterNavigationFragment>(Request.Target))
+            {
+                FBBBMonsterNavigation::Reset(*Path);
+            }
+            FBBBHitContribution Hit;
+            Hit.AddVelocity = FlungDirection * 780.0f + FVector::UpVector * 160.0f;
+            Hit.MonsterShockSeconds = 0.55f;
+            Hit.bWorldSource = true;
+            Hit.AttackId = FGuid(Request.Serial, 0, 0, Special->FlungCount + 1);
+            Hit.SourceId = Request.SourceId;
+            Hit.AttackTime = Now;
+            Hit.Part = static_cast<uint8>(EBBBMonsterHitRegion::Torso);
+            Hit.Position = Request.Center;
+            Hit.Direction = FlungDirection;
+            Hit.Normal = FVector::UpVector;
+            Hit.PlayerId = INDEX_NONE;
+            FBBBMonsterDamageLocalControlPacket Packet;
+            Packet.Hits.Add(Hit);
+            if (Packet.IsValid())
+            {
+                Mass->SubmitInput(Request.Target, MoveTemp(Packet));
+            }
+            Special->FlungZombies[Special->FlungCount++] = Request.Target;
+        }
+    }
 }

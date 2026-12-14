@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/ActionSystem/DomainData/States/BBBRevolverActionInputState.h"
 
-/** 左轮结束换弹输入 */
+/** 收到换弹结束通知 动作是否正常完成还要看本轮的装入结果 */
 struct FBBBRevolverInterruptReloadLocalControlPacket final : public FBBBEquipmentInterruptReloadLocalControlPacket<FBBBRevolverInterruptReloadLocalControlPacket>
 {
     /** @return 输入数据是否有效 */

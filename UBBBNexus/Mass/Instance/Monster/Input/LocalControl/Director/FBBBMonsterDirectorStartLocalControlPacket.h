@@ -25,6 +25,8 @@ struct FBBBMonsterDirectorStartLocalControlPacket final
         State.bRunning = true;
         State.TotalSpawned = 0;
         State.ActivatedPopulationRegionIds.Reset();
+        State.PopulationRetryAt.Reset();
+        State.PopulationRemaining.Reset();
         State.ActiveEvents.Reset();
         State.Queue.Reset();
         State.NextDynamicHordeTime = 0.0;

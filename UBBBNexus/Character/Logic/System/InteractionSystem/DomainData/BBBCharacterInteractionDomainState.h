@@ -11,7 +11,7 @@ class FBBBCharacterInteractionSelectionProcessor;
 class FBBBCharacterInteractionLifecycleProcessor;
 class FBBBCharacterParseSystem;
 
-/** 角色装备领域状态的唯一持有者 */
+/** 记录角色选中了什么 手里正在用什么 还有哪些操作等着处理 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterInteractionDomainState final
 {

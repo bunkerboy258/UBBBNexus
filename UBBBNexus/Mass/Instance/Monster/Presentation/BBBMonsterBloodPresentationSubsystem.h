@@ -21,7 +21,7 @@ class ABBB_EVAC_API UBBBMonsterBloodPresentationSubsystem final : public UWorldS
     GENERATED_BODY()
 
 public:
-    /** @param WorldType\t实际世界类型 @return 正式世界和隔离的编辑预览均使用同一血迹池 */
+    /** @param WorldType	实际世界类型 @return 正式世界和隔离的编辑预览均使用同一血迹池 */
     virtual bool DoesSupportWorldType(EWorldType::Type WorldType) const override
     {
         return WorldType == EWorldType::EditorPreview || Super::DoesSupportWorldType(WorldType);
@@ -48,7 +48,7 @@ public:
     void AdvancePresentation(float DeltaSeconds);
 
     /**
-     * @param Source\t仅清除此来源的当前飞行和残留表现
+     * @param Source	仅清除此来源的当前飞行和残留表现
      * @return 无返回值
      */
     void ClearForSource(const AActor& Source);

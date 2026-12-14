@@ -8,5 +8,6 @@ void FBBBCharacterAimStateProcessor::Update(
     FBBBAimState &State,
     const FBBBCharacterLifeState &Life) const
 {
+    // 玩家按住瞄准时也要看角色当前是否允许做动作
     State.bIsAiming = Life.bActionsAllowed && ControlData.bAim;
 }

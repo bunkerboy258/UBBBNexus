@@ -26,16 +26,16 @@ UBBBPlayerItemView::UBBBPlayerItemView(const FObjectInitializer &ObjectInitializ
     SetIsFocusable(true);
     SetVisibility(ESlateVisibility::SelfHitTestInvisible);
     static ConstructorHelpers::FObjectFinder<UFontFace> Font(
-        TEXT("/Game/_Project/Customization/UI/Fonts/NotoSansCJKsc_Regular.NotoSansCJKsc_Regular"));
+        TEXT("/Game/_ThirdParty/Font/NotoSansCJKsc/NotoSansCJKsc_Regular.NotoSansCJKsc_Regular"));
     InterfaceFont = Font.Object;
     static ConstructorHelpers::FObjectFinder<UFontFace> ArtFont(
-        TEXT("/Game/_ThirdParty/Fonts/NotoSansCJKsc/NotoSansCJKsc_Bold.NotoSansCJKsc_Bold"));
+        TEXT("/Game/_ThirdParty/Font/NotoSansCJKsc/NotoSansCJKsc_Bold.NotoSansCJKsc_Bold"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> ArtMaterial(
-        TEXT("/Game/_Project/UI/Bag/Materials/M_BagChineseArt.M_BagChineseArt"));
+        TEXT("/Game/_Project/UI/Inventory/Materials/M_BagChineseArt.M_BagChineseArt"));
     InterfaceArtFont = ArtFont.Object;
     InterfaceArtMaterial = ArtMaterial.Object;
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> FrameMaterial(
-        TEXT("/Game/_Project/UI/Bag/M_SlotFrame.M_SlotFrame"));
+        TEXT("/Game/_Project/UI/Inventory/M_SlotFrame.M_SlotFrame"));
     SlotFrameMaterial = FrameMaterial.Object;
     static ConstructorHelpers::FClassFinder<UBBBCombatHudWidget> CombatHudBlueprint(
         TEXT("/Game/_Project/UI/Gameplay/WBP_CombatHUD"));
@@ -46,7 +46,7 @@ UBBBPlayerItemView::UBBBPlayerItemView(const FObjectInitializer &ObjectInitializ
     const TCHAR* Names[] = {TEXT("Open"), TEXT("Close"), TEXT("Tab"), TEXT("Lift"), TEXT("Place"), TEXT("Reject"), TEXT("Equip")};
     for (const TCHAR* Name : Names)
     {
-        const FString Path = FString::Printf(TEXT("/Game/_Project/UI/Bag/Audio/SW_Inventory_%s.SW_Inventory_%s"), Name, Name);
+        const FString Path = FString::Printf(TEXT("/Game/_Project/UI/Inventory/Audio/SW_Inventory_%s.SW_Inventory_%s"), Name, Name);
         InventorySounds.Add(LoadObject<USoundBase>(nullptr, *Path));
     }
 }

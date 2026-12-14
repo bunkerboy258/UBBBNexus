@@ -11,14 +11,14 @@ class UDecalComponent;
 class UMaterialInstanceDynamic;
 class UBBBSlimeDefinition;
 
-/** 粘液的无碰撞机械显示载体 */
+/** 根据粘液当前状态显示飞行和落地效果 这个对象不参与碰撞 */
 UCLASS(NotBlueprintable)
 class ABBB_EVAC_API ABBBSlimePresentationActor final : public AActor
 {
     GENERATED_BODY()
 public:
     ABBBSlimePresentationActor();
-    /** @param Fact 当前飞行或地面结果 @return 只更新机械显示 */
+    /** @param Fact	粘液当前的位置和阶段 @return 无 更新模型和特效 */
     UFUNCTION(BlueprintCallable, Category = "Presentation")
     void ApplyFact(const FBBBSlimeFact& Fact);
 private:

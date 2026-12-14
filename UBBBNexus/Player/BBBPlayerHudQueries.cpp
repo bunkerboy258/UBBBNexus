@@ -197,6 +197,7 @@ bool ABBBPlayerController::CheckHudCharacterLineOfSight(const ABBBCharacter *Tar
     FRotator ViewRotation = FRotator::ZeroRotator;
     GetPlayerViewPoint(ViewLocation, ViewRotation);
 
+    // 检查视线时忽略双方和手持物品 避免它们自己的网格挡住队友标记
     FCollisionQueryParams Query(SCENE_QUERY_STAT(BBBHudTeammateLos), false, GetPawn());
     Query.AddIgnoredActor(Target);
     if (const ABBBCharacter *LocalCharacter = GetItemCharacter())

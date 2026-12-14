@@ -11,6 +11,7 @@ void UBBBCharacterItemReleaseUseLogicAnimNotifyState::NotifyBegin(USkeletalMeshC
     if (Character && !Character->IsNetworkMirror() && Character->GetActiveConsumable() &&
         Character->GetCharacterUseSerial() > 0)
     {
+        // 一并提交物品对象和这次使用的编号 角色稍后再核对
         Character->SubmitInput(
             FBBBCharacterInteractionReleaseLocalControlPacket{{Character->GetActiveConsumable()},
                                                               {static_cast<uint64>(Character->GetCharacterUseSerial())},

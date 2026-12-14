@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 角色外观的独立输入 */
+/** 记录哪件物品的哪个材质槽要切换迷彩 */
 struct FBBBCharacterAppearanceCamouflageLocalControlPacket final
 {
     /** 物品实例 为空时调整基础部件 */

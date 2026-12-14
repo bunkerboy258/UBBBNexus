@@ -7,7 +7,7 @@ void UBBBCharacterPhysicalAnimationComponent::TickComponent(float DeltaTime, ELe
 {
     if (USkeletalMeshComponent* SkeletalMesh = GetSkeletalMesh(); IsValid(SkeletalMesh))
     {
-        // 在引擎物理动画进入场景写锁前收束并行骨骼任务
+        // 后面的物理动画更新要拿场景写锁 先等骨骼任务结束 避免双方互相等
         SkeletalMesh->GetBoneSpaceTransformsView();
     }
 

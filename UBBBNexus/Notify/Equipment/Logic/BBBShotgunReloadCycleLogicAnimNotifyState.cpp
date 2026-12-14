@@ -14,6 +14,7 @@ void UBBBShotgunReloadCycleLogicAnimNotifyState::NotifyEnd(USkeletalMeshComponen
         return;
     }
 
+    // 收尾段和正常播完的一轮都交给循环处理 其余情况按中途打断通知
     if (bFinishing || UAnimNotifyLibrary::NotifyStateReachedEnd(EventReference))
     {
         Equipment->SubmitInput(FBBBShotgunReloadCycleEndLocalControlPacket{bFinishing});

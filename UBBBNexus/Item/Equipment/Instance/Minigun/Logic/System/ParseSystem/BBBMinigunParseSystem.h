@@ -2,10 +2,10 @@
 
 class ABBBMinigunEquipment;
 
-/** 转管机枪Parse系统的固定调度入口 */
+/** 把本轮收到的输入分给对应的动作和显示状态 */
 class FBBBMinigunParseSystem final
 {
 public:
-    /** @param Context	本次装备更新上下文 @return 无 */
+    /** @param Equipment	等待解析输入的装备 @return 无 */
     static void Update(ABBBMinigunEquipment &Equipment);
 };

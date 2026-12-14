@@ -24,6 +24,7 @@ void FBBBMeleeActionProcessor::Update(FBBBMeleeActionUpdateContext &Context)
 {
     auto &State = Context.RuntimeData.Action.ActionState;
     const auto &Input = Context.RuntimeData.Action.ReadMeleeActionInputState();
+    // 镜像使用收到的动作状态 不再按本机玩家的输入推进同一动作
     if (!Context.bCausal)
     {
         State.bContactOpen = false;
@@ -37,6 +38,7 @@ void FBBBMeleeActionProcessor::Update(FBBBMeleeActionUpdateContext &Context)
         State.bHide = Context.Definition.bHideOnEquip;
     }
 
+    // 动作和接触区间各有自己的编号 结束通知只能结束对应的那一次
     for (int32 Token : Input.BeginActions)
     {
         if (State.bAttacking && State.ActionToken == INDEX_NONE)

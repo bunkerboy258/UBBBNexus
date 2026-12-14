@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/Definitions/BBBCharacterAppearancePart.h"
 #include "BBBCharacterAppearanceSnapshot.generated.h"
 
-/** 可以发送与还原的完整外观事实 同时是本领域的选择状态 */
+/** 这份外观选择可以发给其他玩家 对方按同一份数据还原 */
 USTRUCT(BlueprintType)
 struct ABBB_EVAC_API FBBBCharacterAppearanceSnapshot final
 {

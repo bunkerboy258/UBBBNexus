@@ -97,7 +97,7 @@ public:
 
     /** 过期命中编号被消费但不发声 */
     UPROPERTY(EditAnywhere, Category = "小怪|声音", meta = (ClampMin = "0.01", Units = "s", DisplayName = "命中表现有效时间"))
-    float HitMaxAge = 0.25f;
+    float HitMaxAge = 0.45f;
 
     /** 单体固定音调下界 */
     UPROPERTY(EditAnywhere, Category = "小怪|声音", meta = (ClampMin = "0.5", ClampMax = "2.0", DisplayName = "最低音调"))

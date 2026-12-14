@@ -27,6 +27,7 @@ private:
     /** 查询全部小怪实体的 Mass 查询器 */
     FMassEntityQuery MonsterQuery;
 
-    /** 射线预算不足时从上轮结束位置继续检查 防止固定顺序饥饿 */
-    int32 NextSenseEntityIndex = 0;
+    /** 跨帧复用的活跃烟雾遮挡区缓存 按 0.25s 周期刷新 避免每帧全图扫描投掷物 */
+    TArray<TPair<FVector, FVector2D>> CachedSmokeAreas;
+    double NextSmokeRefreshTime = -1.0;
 };

@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Logic/System/ActionSystem/DomainData/States/BBBShotgunActionState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentBeginActionLocalControlPacket.h"
 
-/** 本类装备不支持的公共操作 明确拒绝且不贡献状态 */
+/** 动作开始属于公共接口 这类装备忽略该通知 */
 struct FBBBShotgunBeginActionLocalControlPacket final : public FBBBEquipmentBeginActionLocalControlPacket<FBBBShotgunBeginActionLocalControlPacket>
 {
     /** @return 请求格式有效 */

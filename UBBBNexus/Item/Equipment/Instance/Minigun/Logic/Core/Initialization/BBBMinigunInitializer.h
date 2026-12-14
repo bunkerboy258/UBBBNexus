@@ -8,11 +8,6 @@ class ABBBMinigunEquipment;
 class FBBBMinigunInitializer final : public FBBBEquipmentInitializer
 {
 private:
-    /**
-     * 配置转管机枪 Actor 的 Tick 时序
-     * @param Equipment	目标转管机枪
-     * @return 无
-     */
 
     /**
      * 初始化转管机枪运行时数据

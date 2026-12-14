@@ -34,9 +34,9 @@ void FBBBMaodieTestInitializer::Construct(ABBBMaodieTest &Actor)
     Actor.GetMesh()->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
     Actor.GetMesh()->SetRelativeScale3D(FVector(100.0f));
     Actor.GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Actor.GetMesh()->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/_Project/Test/Maodie/Source/Model/Meshes/MaoDie.MaoDie")));
-    Actor.Config.WalkAnimation = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/_Project/Test/Maodie/Source/Model/Animations/AN_Monster_Chase_Anim.AN_Monster_Chase_Anim"));
-    Actor.Config.IdleAnimation = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/_Project/Test/Maodie/Source/Model/Animations/AN_Monster_Idle_Anim.AN_Monster_Idle_Anim"));
+    Actor.GetMesh()->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/_Project/Characters/Maodie/Mesh/MaoDie.MaoDie")));
+    Actor.Config.WalkAnimation = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/_Project/Characters/Maodie/Animation/AN_Monster_Chase_Anim.AN_Monster_Chase_Anim"));
+    Actor.Config.IdleAnimation = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/_Project/Characters/Maodie/Animation/AN_Monster_Idle_Anim.AN_Monster_Idle_Anim"));
     Actor.Network = Actor.CreateDefaultSubobject<UBBBMaodieTestNetworkComponent>(TEXT("MaodieNetwork"));
 }
 void FBBBMaodieTestInitializer::Initialize(ABBBMaodieTest &Actor)

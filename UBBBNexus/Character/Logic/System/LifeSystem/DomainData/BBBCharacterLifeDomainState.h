@@ -12,7 +12,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/LifeSystem/DomainData/States/BBBCharacterRescueDeliveryState.h"
 #include "BBBCharacterLifeDomainState.generated.h"
 
-/** 角色生命领域全部状态的唯一持有者 */
+/** 保存生命状态和本次倒地的救援进度 受伤和救援请求各自保留 */
 USTRUCT()
 struct FBBBCharacterLifeDomainState final
 {

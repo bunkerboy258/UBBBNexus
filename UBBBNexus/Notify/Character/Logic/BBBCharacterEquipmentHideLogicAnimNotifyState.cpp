@@ -11,5 +11,6 @@ void UBBBCharacterEquipmentHideLogicAnimNotifyState::NotifyBegin(USkeletalMeshCo
     {
         return;
     }
+    // 带上这次拿起装备的编号 避免旧动画把新装备藏起来
     Character->SubmitInput(FBBBCharacterEquipmentHideLocalControlPacket{{Character->GetItemGeneration()}});
 }

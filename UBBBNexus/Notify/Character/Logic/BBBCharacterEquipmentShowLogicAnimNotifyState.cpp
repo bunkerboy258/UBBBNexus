@@ -11,5 +11,6 @@ void UBBBCharacterEquipmentShowLogicAnimNotifyState::NotifyBegin(USkeletalMeshCo
     {
         return;
     }
+    // 只显示这一轮持有的装备 换手后旧通知不再生效
     Character->SubmitInput(FBBBCharacterEquipmentShowLocalControlPacket{{Character->GetItemGeneration()}});
 }

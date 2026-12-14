@@ -30,6 +30,7 @@ void UBBBCharacterHitReactionComponent::OnBodyContact(UPrimitiveComponent *HitCo
     UPrimitiveComponent *OtherComponent, FVector NormalImpulse, const FHitResult &Hit)
 {
     auto *Character = Cast<ABBBCharacter>(GetOwner());
+    // 同一处碰撞可能在多台机器上出现 只让控制角色的一端把它送去处理
     if (!Character || !Character->IsLocallyControlled() || OtherActor == Character)
     {
         return;

@@ -21,7 +21,7 @@ bool FBBBMonsterDestructionAssetTest::RunTest(const FString&)
         const bool bFemale = Name == TEXT("Alice") || Name == TEXT("Kiyo") || Name == TEXT("Setsuko") || Name == TEXT("Yuina") || Name == TEXT("Female");
         const bool bBase = Name == TEXT("Male") || Name == TEXT("Female");
         const FString Path = Name == TEXT("TargetConnor")
-            ? TEXT("/Game/_Project/Debug/ZombieHitReaction/DA_TargetPresentation.DA_TargetPresentation")
+            ? TEXT("/Game/_Project/Mass/Monster/Zombie/Shared/HitReaction/DA_TargetPresentation.DA_TargetPresentation")
             : bBase ? FString::Printf(TEXT("/Game/_Project/Mass/Monster/Zombie/%s/DA_BBBZombie%sPresentation.DA_BBBZombie%sPresentation"), *Name, *Name, *Name)
             : FString::Printf(TEXT("/Game/_Project/Mass/Monster/Zombie/%s/Variants/%s/DA_BBBZombie%sPresentation.DA_BBBZombie%sPresentation"),
                 bFemale ? TEXT("Female") : TEXT("Male"), *Name, *Name, *Name);

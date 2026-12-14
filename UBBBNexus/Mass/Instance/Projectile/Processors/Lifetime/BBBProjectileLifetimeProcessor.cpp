@@ -36,6 +36,7 @@ void UBBBProjectileLifetimeProcessor::Execute(FMassEntityManager&, FMassExecutio
         const auto Motion = Chunk.GetFragmentView<FBBBProjectileMotionFragment>();
         for (int32 Index = 0; Index < Chunk.GetNumEntities(); ++Index)
         {
+            // 已经回池的实体仍有这些 Fragment 没重新初始化就不推进寿命
             if (!Motion[Index].bInitialized)
             {
                 continue;
@@ -48,6 +49,7 @@ void UBBBProjectileLifetimeProcessor::Execute(FMassEntityManager&, FMassExecutio
             }
             if (Lives[Index].bPendingDestroy || Lives[Index].RemainingSeconds <= 0.0f)
             {
+                // 交还给子系统决定复用还是销毁 当前查询不直接移除实体
                 Mass->ReleaseProjectile(Chunk.GetEntity(Index));
             }
         }

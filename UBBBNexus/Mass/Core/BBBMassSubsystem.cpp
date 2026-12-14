@@ -2,6 +2,7 @@
 
 #include "MassEntityConfigAsset.h"
 #include "MassEntityTemplate.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Traits/BBBMonsterTrait.h"
 #include "MassSpawnerSubsystem.h"
 #include "MassCommands.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Spawn/BBBMonsterSpawnInputFragment.h"
@@ -38,11 +39,13 @@ namespace
         }
 
         FMassEntityManager& Manager = Entities->GetMutableEntityManager();
+        // 从交出句柄到这里接收输入之间 实体可能已经回收 先检查是不是原来那一个
         if (!Manager.IsEntityValid(Entity))
         {
             return false;
         }
 
+        // 包声明了要写哪种 Fragment 从目标身上取到对应的数据再选槽
         auto* Slots = Manager.GetFragmentDataPtr<typename TPacket::FInputFragment>(Entity);
         if (!ensureMsgf(Slots != nullptr, TEXT("Mass 目标缺少对应输入片段")))
         {
@@ -50,6 +53,7 @@ namespace
         }
 
         auto& Slot = Slots->template GetSlot<TPacket>();
+        // 两次命中可能赶在同一轮解析之前到达 后一次不能把前一次挤掉
         if constexpr (std::is_same_v<TPacket, FBBBMonsterDamageLocalControlPacket>)
         {
             if (Slot.bActive)
@@ -58,6 +62,7 @@ namespace
                 return true;
             }
         }
+        // 远端发来的是累计值 同一个实例收到多份时要按来源合并
         if constexpr (std::is_same_v<TPacket, FBBBMonsterDamageTotalsRemoteMessagePacket>)
         {
             if (Slot.bActive && Slot.Packet.InstanceId == Packet.InstanceId)
@@ -74,6 +79,7 @@ namespace
                 return true;
             }
         }
+        // 第一次收到输入或只需要最新状态时 直接保存这一份包
         Slot.Packet = Packet;
         Slot.bActive = true;
         return true;
@@ -157,8 +163,21 @@ bool UBBBMassSubsystem::RouteInput(FMassEntityHandle Entity, const FBBBMonsterDi
 bool UBBBMassSubsystem::CreateEntities(const UMassEntityConfigAsset& Config, const int32 Count, FConstStructView SpawnData,
     TSubclassOf<UMassProcessor> Initializer, TArray<FMassEntityHandle>& Result)
 {
+    if (!ensureMsgf(!Config.GetConfig().FindTrait(UBBBMonsterTrait::StaticClass(), true),
+        TEXT("[BBBMass] 禁止绕过导演与僵尸池网关直接批量创建僵尸模板 %s"), *Config.GetPathName()))
+    {
+        Result.Reset();
+        return false;
+    }
+    return CreateMonsterEntitiesInternal(Config, Count, SpawnData, Initializer, Result);
+}
+
+bool UBBBMassSubsystem::CreateMonsterEntitiesInternal(const UMassEntityConfigAsset& Config, const int32 Count, FConstStructView SpawnData,
+    TSubclassOf<UMassProcessor> Initializer, TArray<FMassEntityHandle>& Result)
+{
     Result.Reset();
     UMassSpawnerSubsystem* Spawner = GetWorld()->GetSubsystem<UMassSpawnerSubsystem>();
+    // 这里要立即分配实体 得等管理器遍历完才能在游戏线程创建
     if (!IsInGameThread() || !Spawner || Count <= 0 || Spawner->GetEntityManagerChecked().IsProcessing())
     {
         ensureMsgf(false, TEXT("Mass 批量创建必须位于游戏线程安全时机"));
@@ -183,6 +202,7 @@ bool UBBBMassSubsystem::CreateEntities(const UMassEntityConfigAsset& Config, con
 void UBBBMassSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
+    // 世界结束本轮 Tick 时再检查排队的批次 直接申请实体走 AcquireProjectiles
     ProjectileSpawnTickHandle = FWorldDelegates::OnWorldTickEnd.AddUObject(this, &UBBBMassSubsystem::FlushProjectileSpawnBatches);
 }
 
@@ -190,6 +210,8 @@ void UBBBMassSubsystem::Deinitialize()
 {
     FWorldDelegates::OnWorldTickEnd.Remove(ProjectileSpawnTickHandle);
     PendingProjectileSpawnBatches.Reset();
+    CollisionCells.Reset();
+    ActiveCollisionCellKeys.Reset();
     Super::Deinitialize();
 }
 
@@ -210,11 +232,13 @@ void UBBBMassSubsystem::FlushProjectileSpawnBatches(UWorld* World, ELevelTick, f
         return;
     }
     auto* Spawner = World->GetSubsystem<UMassSpawnerSubsystem>();
+    // 管理器还在处理实体时保留队列 下一次世界帧尾再试
     if (!Spawner || Spawner->GetEntityManagerChecked().IsProcessing())
     {
         return;
     }
 
+    // 只取走目前排队的批次 处理期间新来的请求仍放在原队列
     auto Batches = MoveTemp(PendingProjectileSpawnBatches);
     PendingProjectileSpawnBatches.Reset();
     TArray<FMassEntityHandle> Entities;
@@ -232,6 +256,7 @@ void UBBBMassSubsystem::FlushProjectileSpawnBatches(UWorld* World, ELevelTick, f
                 }
             }
         }
+        // 整批没有交付成功时 已经取出的实体也要一起归还
         if (!ensureMsgf(bSubmitted, TEXT("无法提交完整 Mass 弹丸出生批次")))
         {
             for (const auto Entity : Entities)
@@ -257,6 +282,7 @@ bool UBBBMassSubsystem::AcquireProjectiles(const UMassEntityConfigAsset& Config,
         return false;
     }
     FMassEntityManager& Manager = Entities->GetMutableEntityManager();
+    // 不同配置各用自己的池 复用前仍要确认句柄有效
     TArray<FMassEntityHandle>& Pool = ProjectilePool.FindOrAdd(&Config);
     while (Result.Num() < Count && Pool.Num() > 0)
     {
@@ -270,6 +296,7 @@ bool UBBBMassSubsystem::AcquireProjectiles(const UMassEntityConfigAsset& Config,
         Result.Add(Entity);
     }
 
+    // 池里能拿多少先拿多少 只为缺少的数量创建实体
     const int32 Need = Count - Result.Num();
     if (Need <= 0)
     {
@@ -299,6 +326,7 @@ void UBBBMassSubsystem::ReleaseProjectile(const FMassEntityHandle Entity)
     }
 
     FMassEntityManager& Manager = Entities->GetMutableEntityManager();
+    // 回池后实体还存在 清掉上一轮的运动和显示状态 同时撤掉未读的出生输入
     const auto ResetDormant = [&Manager](const FMassEntityHandle Handle)
     {
         if (auto* Motion = Manager.GetFragmentDataPtr<FBBBProjectileMotionFragment>(Handle))
@@ -365,6 +393,7 @@ void UBBBMassSubsystem::DestroyEntity(const FMassEntityHandle Entity)
         return;
     }
     auto& Manager = Entities->GetMutableEntityManager();
+    // 删除会改变 Chunk 里的排列 遍历期间先记下命令 结束后由 Mass 执行
     if (Manager.IsProcessing())
     {
         Manager.Defer().DestroyEntity(Entity);
@@ -417,7 +446,19 @@ bool UBBBMassSubsystem::RouteInput(FMassEntityHandle Entity, const FBBBMonsterSt
 
 void UBBBMassSubsystem::BeginCollisionFrame()
 {
-    CollisionCells.Reset();
+    // 只清上轮装过数据的格子 桶里的数组下次还可以继续用
+    for (const FIntPoint& Key : ActiveCollisionCellKeys)
+    {
+        if (auto* Bucket = CollisionCells.Find(Key))
+        {
+            Bucket->Reset();
+        }
+    }
+    ActiveCollisionCellKeys.Reset();
+    if (CollisionCells.Num() > 1024)
+    {
+        CollisionCells.Reset();
+    }
 }
 
 bool UBBBMassSubsystem::RouteInput(FMassEntityHandle Entity, const FBBBMonsterSoundLocalControlPacket& Packet)
@@ -433,11 +474,18 @@ void UBBBMassSubsystem::AddCollisionBody(const FBBBMassCollisionBody& Body)
 {
     const FIntPoint Min = CollisionCell(Body.Center - FVector(Body.Radius));
     const FIntPoint Max = CollisionCell(Body.Center + FVector(Body.Radius));
+    // 一个形状可能跨过格子边界 所有覆盖到的格子都要能查到它
     for (int32 X = Min.X; X <= Max.X; ++X)
     {
         for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
         {
-            CollisionCells.FindOrAdd(FIntPoint(X, Y)).Add(Body);
+            const FIntPoint Key(X, Y);
+            auto& Bucket = CollisionCells.FindOrAdd(Key);
+            if (Bucket.IsEmpty())
+            {
+                ActiveCollisionCellKeys.Add(Key);
+            }
+            Bucket.Add(Body);
         }
     }
 }
@@ -462,22 +510,26 @@ bool UBBBMassSubsystem::TraceEntities(const FVector& Start, const FVector& End, 
     // 按线段穿过的采样单元查询邻近桶 避免斜向长线段遍历整个包围盒体积
     const int32 Steps = FMath::Max(1, FMath::CeilToInt(FMath::Max(FMath::Abs(Delta.X), FMath::Abs(Delta.Y)) / CollisionCellSize));
     const int32 Expansion = FMath::Max(1, FMath::CeilToInt(Radius / CollisionCellSize));
-    TSet<FIntPoint> Visited;
-    TSet<FMassEntityHandle> CompoundCandidates;
+    FIntPoint Previous = CollisionCell(Start);
+    TSet<FMassEntityHandle, DefaultKeyFuncs<FMassEntityHandle>, TInlineSetAllocator<8>> CompoundCandidates;
     for (int32 Step = 0; Step <= Steps; ++Step)
     {
         const FIntPoint Cell = CollisionCell(Start + Delta * (static_cast<double>(Step) / Steps));
+        if (Step > 0 && Cell == Previous)
+        {
+            continue;
+        }
         for (int32 X = -Expansion; X <= Expansion; ++X)
         {
             for (int32 Y = -Expansion; Y <= Expansion; ++Y)
             {
                 const FIntPoint Key = Cell + FIntPoint(X, Y);
-                if (Visited.Contains(Key))
+                // 直线采样沿两轴单调前进 当前窗口与先前窗口重复的格子都在前一窗口内
+                if (Step > 0 && FMath::Abs(Key.X - Previous.X) <= Expansion && FMath::Abs(Key.Y - Previous.Y) <= Expansion)
                 {
                     continue;
                 }
 
-                Visited.Add(Key);
                 const auto* Bodies = CollisionCells.Find(Key);
                 if (Bodies == nullptr)
                 {
@@ -536,6 +588,7 @@ bool UBBBMassSubsystem::TraceEntities(const FVector& Start, const FVector& End, 
                 }
             }
         }
+        Previous = Cell;
     }
 
     return HitEntity.IsSet();
@@ -608,6 +661,16 @@ void UBBBMassSubsystem::OverlapEntities(const FVector& Center, const float Radiu
 }
 
 FMassEntityHandle UBBBMassSubsystem::CreateEntity(const UMassEntityConfigAsset& Config)
+{
+    if (!ensureMsgf(!Config.GetConfig().FindTrait(UBBBMonsterTrait::StaticClass(), true),
+        TEXT("[BBBMass] 禁止绕过导演与僵尸池网关直接创建僵尸模板 %s"), *Config.GetPathName()))
+    {
+        return {};
+    }
+    return CreateMonsterEntityInternal(Config);
+}
+
+FMassEntityHandle UBBBMassSubsystem::CreateMonsterEntityInternal(const UMassEntityConfigAsset& Config)
 {
     UMassSpawnerSubsystem* Spawner = GetWorld()->GetSubsystem<UMassSpawnerSubsystem>();
     if (!ensureMsgf(IsInGameThread() && Spawner != nullptr, TEXT("Mass 创建需要游戏线程与生成子系统")))

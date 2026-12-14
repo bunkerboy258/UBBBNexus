@@ -1,4 +1,5 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Health/BBBMonsterDamageProcessor.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Core/BBBMonsterFrameSnapshotSubsystem.h"
 #include "MassExecutionContext.h"
 #include "MassCommonFragments.h"
 #include "MassMovementFragments.h"
@@ -15,7 +16,9 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterSpecialDefinition.h"
 #include "BBBWork/UBBBNexus/Player/BBBPlayerState.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterMobilityFragment.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterAuraFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterBehaviorFragment.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Combat/BBBMonsterSpecialFragment.h"
 
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
 
@@ -62,7 +65,7 @@ namespace
     /** 把本批命中解释为僵尸自身的部位与行动结果 */
     void ResolveHits(UWorld& World, FMassEntityHandle Entity, const UBBBMonsterDefinition& Definition,
         const TArray<FBBBHitContribution>& Hits, TMap<int64, FBBBMonsterDamageTotals>& Ledger, double Time,
-        FKillCreditContext* Credit = nullptr)
+        FKillCreditContext* Credit = nullptr, const bool bSuppressStagger = false, const float DamageMultiplier = 1.0f)
     {
         TMap<TPair<int64, FGuid>, FBBBMonsterStaggerContribution> Candidates;
         auto* Mass = World.GetSubsystem<UBBBMassSubsystem>();
@@ -137,7 +140,7 @@ namespace
                 const auto Region = static_cast<EBBBMonsterHitRegion>(Part);
                 const auto& Rule = Definition.GetBodyPart(Region);
                 const float Share = Hit.bRadial ? Rule.RadialWeight / Weight : 1.0f;
-                const double Amount = Share * Rule.ResolveDamage(Hit.AddDamage, Hit.AddDurableDamage);
+                const double Amount = Share * Rule.ResolveDamage(Hit.AddDamage, Hit.AddDurableDamage) * static_cast<double>(DamageMultiplier);
                 Value.Parts.Add(Region, Amount);
                 if (Credit && !Credit->Killer.IsSet())
                 {
@@ -147,7 +150,7 @@ namespace
                 {
                     Mass->QueryMonsterDestruction(Entity, Hit.Position, Hit.Direction, Hit.AddWound, Value.Destruction);
                 }
-                if (!Hit.AttackId.IsValid() || (Value.Stagger.AttackId == Hit.AttackId && Value.Stagger.bEvaluated)
+                if (bSuppressStagger || !Hit.AttackId.IsValid() || (Value.Stagger.AttackId == Hit.AttackId && Value.Stagger.bEvaluated)
                     || Hit.AttackTime < Value.Stagger.AttackTime)
                 {
                     continue;
@@ -270,6 +273,7 @@ UBBBMonsterDamageProcessor::UBBBMonsterDamageProcessor()
     bRequiresGameThreadExecution = true;
     ProcessingPhase = EMassProcessingPhase::PrePhysics;
     ExecutionFlags = static_cast<uint8>(EProcessorExecutionFlags::AllNetModes);
+    // 生命计算放在 Decision 里 后面的感知和行为要知道这只小怪还可不可以行动
     ExecutionOrder.ExecuteInGroup = BBBMassProcessingGroups::Decision;
     ExecutionOrder.ExecuteAfter.Add(BBBMassProcessingGroups::Parse);
 }
@@ -303,11 +307,14 @@ void UBBBMonsterDamageProcessor::ConfigureQueries(const TSharedRef<FMassEntityMa
     EntityQuery.AddRequirement<FBBBMonsterHealthInputFragment>(EMassFragmentAccess::ReadWrite);
     EntityQuery.AddRequirement<FBBBMonsterNetworkFragment>(EMassFragmentAccess::ReadOnly);
     EntityQuery.AddRequirement<FBBBMonsterMobilityFragment>(EMassFragmentAccess::ReadWrite);
+    EntityQuery.AddRequirement<FBBBMonsterAuraFragment>(EMassFragmentAccess::ReadWrite);
+    EntityQuery.AddRequirement<FBBBMonsterSpecialFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
 }
 
 void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Context)
 {
     UWorld* World = Context.GetWorld();
+    FBBBMonsterProfileScope ProfileScope(World, EBBBMonsterProfileSlot::Damage);
     const float Now = World->GetTimeSeconds();
     const AGameStateBase* GameState = World->GetGameState();
     const double ServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : Now;
@@ -320,11 +327,45 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
         auto HealthInputs = Chunk.GetMutableFragmentView<FBBBMonsterHealthInputFragment>();
         auto Mobility = Chunk.GetMutableFragmentView<FBBBMonsterMobilityFragment>();
         const auto Network = Chunk.GetFragmentView<FBBBMonsterNetworkFragment>();
+        auto Auras = Chunk.GetMutableFragmentView<FBBBMonsterAuraFragment>();
+        const auto Specials = Chunk.GetFragmentView<FBBBMonsterSpecialFragment>();
         for (int32 Index = 0; Index < Chunk.GetNumEntities(); ++Index)
         {
             auto& Pending = Damage[Index].PendingHits;
             auto& Remote = HealthInputs[Index].RemoteDamage;
             const auto* Settings = Network[Index].Definition.Get();
+            const bool bAura = Auras[Index].FrenzyEndsAt > Now;
+            bool bSuppressStagger = bAura;
+            const auto* SpecialRule = Settings ? Settings->Special.Get() : nullptr;
+            const uint8 SpecialPhase = Specials.IsEmpty() ? 0 : Specials[Index].Fact.Phase;
+            if (SpecialRule)
+            {
+                switch (SpecialRule->Kind)
+                {
+                case EBBBMonsterSpecialKind::Tank:
+                    bSuppressStagger = true;
+                    break;
+                case EBBBMonsterSpecialKind::Charger:
+                    bSuppressStagger = bSuppressStagger || SpecialPhase == 1 || SpecialPhase == 2;
+                    break;
+                case EBBBMonsterSpecialKind::Stalker:
+                    bSuppressStagger = bSuppressStagger || SpecialPhase == 6;
+                    break;
+                default:
+                    break;
+                }
+            }
+            if (bAura)
+            {
+                Mobility[Index].SlowMinimumRatio = 1.0f;
+                Mobility[Index].SlowRecoveryStartedAt = Now;
+                Mobility[Index].SlowEndsAt = Now;
+            }
+            if (bSuppressStagger && !Mobility[Index].IsShocked(Now) && Mobility[Index].IsStaggering(Now))
+            {
+                Mobility[Index].StaggerEndsAt = Now;
+                Mobility[Index].HitStopEndsAt = Now;
+            }
             const bool bApplyRemote = Remote.bActive;
             Remote.bActive = false;
             if (bHost && Settings && Health[Index].CurrentHealth > 0.0f)
@@ -372,6 +413,20 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
                     }
                 }
             }
+            // 没有新输入也要检查治疗和持续状态 都没变化才沿用上次结果
+            const bool bHealedChanged = Auras[Index].HealedHealth > Auras[Index].ResolvedHealedHealth + UE_SMALL_NUMBER;
+            if (Pending.IsEmpty() && !bApplyRemote && !bHealedChanged && Damage[Index].bResolvedClean
+                && Damage[Index].NextBurnDamageAt <= 0.0 && !Health[Index].bBurning
+                && !Mobility[Index].IsShocked(Now) && !Mobility[Index].IsStaggering(Now))
+            {
+                Damage[Index].bReceivedDamage = false;
+                continue;
+            }
+            if (bApplyRemote || !Pending.IsEmpty())
+            {
+                ++Damage[Index].ContributionsVersion;
+                Damage[Index].bResolvedClean = false;
+            }
             TOptional<FKillCreditContext> Credit;
             if (bHost && Health[Index].CurrentHealth > 0.0f && Settings && (bApplyRemote || !Pending.IsEmpty()))
             {
@@ -385,6 +440,7 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
                     }
                 }
             }
+            // 先和原来的累计值比较 只给新增的部分记一次贡献 再合并远端结果
             if (bApplyRemote)
             {
                 if (Credit.IsSet())
@@ -406,8 +462,10 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
             }
             if (!Pending.IsEmpty() && Settings)
             {
+                // 在强化范围内时按当前倍率处理这批本地命中
+                const float AuraDamageScale = bAura ? 0.65f : 1.0f;
                 ResolveHits(*World, Chunk.GetEntity(Index), *Settings, Pending, Damage[Index].Contributions, ServerTime,
-                    Credit.IsSet() ? &Credit.GetValue() : nullptr);
+                    Credit.IsSet() ? &Credit.GetValue() : nullptr, bSuppressStagger, AuraDamageScale);
                 Pending.Reset();
             }
             auto Reactions = Chunk.GetMutableFragmentView<FBBBMonsterHitReactionFragment>();
@@ -491,11 +549,19 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
             uint8 Destroyed = 0;
             bool bFatal = false;
             FBBBMonsterPartDamage Ratios;
+            const double TotalHealed = FMath::Max(0.0, static_cast<double>(Auras[Index].HealedHealth));
+            double TorsoMainHealed = 0.0;
             for (uint8 Part = 0; Part <= static_cast<uint8>(EBBBMonsterHitRegion::RightLeg); ++Part)
             {
                 const auto Region = static_cast<EBBBMonsterHitRegion>(Part);
                 const auto& Definition = Settings->GetBodyPart(Region);
-                const double Amount = Totals.Get(Region);
+                double Amount = Totals.Get(Region);
+                if (Region == EBBBMonsterHitRegion::Torso && TotalHealed > 0.0)
+                {
+                    const double TorsoHealUsed = FMath::Min(Amount, TotalHealed);
+                    Amount -= TorsoHealUsed;
+                    TorsoMainHealed = TorsoHealUsed * Definition.MainTransfer;
+                }
                 Ratios.Add(Region, FMath::Clamp(Amount / Definition.GetHealthThreshold(Health[Index].MaxHealth), 0.0, 1.0));
                 MainDamage += Amount * Definition.MainTransfer;
                 if (Definition.HasReachedHealthThreshold(Amount, Health[Index].MaxHealth))
@@ -504,8 +570,12 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
                     bFatal |= Definition.bFatal;
                 }
             }
+            const double ExtraMainHeal = FMath::Max(0.0, TotalHealed - TorsoMainHealed);
+            MainDamage = FMath::Max(0.0, MainDamage - ExtraMainHeal);
+            Auras[Index].ResolvedHealedHealth = Auras[Index].HealedHealth;
             const double Added = FMath::Max(0.0, Totals.Sum() - Health[Index].ResolvedDamage);
             Health[Index].MainHealth = static_cast<float>(FMath::Max(0.0, Health[Index].MaxHealth - MainDamage));
+            // 整体还有剩余生命时也可能因为致死部位损毁而死亡 两个值要分开保留
             Health[Index].CurrentHealth = bFatal ? 0.0f : Health[Index].MainHealth;
             Health[Index].DestroyedParts = Destroyed;
             Health[Index].PartDamageRatios = Ratios;
@@ -541,6 +611,7 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
                 Motion.StaggerStartedAt = Now;
                 Motion.ShockStartedAt = Now;
                 Motion.ShockEndsAt = Now;
+                Damage[Index].bResolvedClean = true;
                 continue;
             }
             const uint8 LegMask = (1 << static_cast<uint8>(EBBBMonsterHitRegion::LeftLeg))
@@ -569,7 +640,12 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
                 Motion.SlowRecoveryStartedAt = Motion.ShockEndsAt;
                 Motion.SlowEndsAt = FMath::Max(Motion.SlowEndsAt, Motion.ShockEndsAt + 2.5f);
             }
-            if (!Motion.IsShocked(Now) && !Motion.bCrawling && ActiveStagger != nullptr
+            if (bSuppressStagger && !Motion.IsShocked(Now))
+            {
+                Motion.StaggerEndsAt = Now;
+                Motion.HitStopEndsAt = Now;
+            }
+            if (!bSuppressStagger && !Motion.IsShocked(Now) && !Motion.bCrawling && ActiveStagger != nullptr
                 && ActiveStagger->ActiveAttackId != Motion.StaggerAttackId)
             {
                 const bool bMayStart = !Motion.IsStaggering(Now)
@@ -590,7 +666,9 @@ void UBBBMonsterDamageProcessor::Execute(FMassEntityManager&, FMassExecutionCont
                     }
                 }
             }
-            if (!Damage[Index].bReceivedDamage || !Latest)
+            Damage[Index].bResolvedClean = !Health[Index].bBurning && ShockEnd <= ServerTime
+                && (ActiveStagger == nullptr || ActiveStagger->ActiveAttackId == Motion.StaggerAttackId);
+            if (!Damage[Index].bReceivedDamage || !Latest || bAura)
             {
                 continue;
             }

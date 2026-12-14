@@ -13,7 +13,7 @@ class ABBB_EVAC_API UBBBMonsterSpawnProcessor final : public UMassProcessor
 {
     GENERATED_BODY()
 public:
-    /** @return 构造统一出生查询 无返回值 */
+    /** 在物理模拟前检查待处理的出生请求 */
     UBBBMonsterSpawnProcessor();
 
     /**

@@ -10,6 +10,6 @@ void FBBBCharacterRagdollFollowProcessor::Update(FBBBCharacterMovementFactContex
     {
         return;
     }
-    // 胶囊已无碰撞 网格已脱离 父组件移动不会拖拽刚体
+    // 布偶的网格已经和胶囊分开 这里只把角色位置跟到骨盆 刚体仍然由物理模拟
     Context.Character.SetActorLocation(Physical.PelvisLocation, false, nullptr, ETeleportType::TeleportPhysics);
 }

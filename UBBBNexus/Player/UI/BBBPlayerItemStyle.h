@@ -49,7 +49,7 @@ inline TSharedPtr<const FCompositeFont> Typeface(const TCHAR *Path)
     {
         UFontFace *Face = LoadObject<UFontFace>(nullptr, Path);
         UFontFace *Chinese = LoadObject<UFontFace>(nullptr,
-            TEXT("/Game/_Project/Customization/UI/Fonts/NotoSansCJKsc_Regular.NotoSansCJKsc_Regular"));
+            TEXT("/Game/_ThirdParty/Font/NotoSansCJKsc/NotoSansCJKsc_Regular.NotoSansCJKsc_Regular"));
         checkf(Face && Chinese, TEXT("E01 界面字体缺失 禁止回退到默认字体 %s"), Path);
         Faces.Emplace(Face);
         Faces.Emplace(Chinese);
@@ -69,16 +69,16 @@ inline TSharedPtr<const FCompositeFont> Typeface(const TCHAR *Path)
 /** @param Size 字号 @return 项目字体 避免原生控件默认字体 */
 inline FSlateFontInfo Font(int32 Size)
 {
-    return FSlateFontInfo(Typeface(TEXT("/Game/_ThirdParty/Fonts/BebasNeue/BebasNeue_Bold.BebasNeue_Bold")), Size);
+    return FSlateFontInfo(Typeface(TEXT("/Game/_ThirdParty/Font/BebasNeue/BebasNeue_Bold.BebasNeue_Bold")), Size);
 }
 
 /** @param Size 字号 @return 白色字心与内收暗边的中文艺术字 */
 inline FSlateFontInfo ChineseArtFont(int32 Size)
 {
     static TStrongObjectPtr<UFontFace> Face(LoadObject<UFontFace>(nullptr,
-        TEXT("/Game/_ThirdParty/Fonts/NotoSansCJKsc/NotoSansCJKsc_Bold.NotoSansCJKsc_Bold")));
+        TEXT("/Game/_ThirdParty/Font/NotoSansCJKsc/NotoSansCJKsc_Bold.NotoSansCJKsc_Bold")));
     static TStrongObjectPtr<UMaterialInterface> Material(LoadObject<UMaterialInterface>(nullptr,
-        TEXT("/Game/_Project/UI/Bag/Materials/M_BagChineseArt.M_BagChineseArt")));
+        TEXT("/Game/_Project/UI/Inventory/Materials/M_BagChineseArt.M_BagChineseArt")));
     checkf(Face.IsValid() && Material.IsValid(), TEXT("背包中文艺术字字体或材质缺失"));
     static const TSharedPtr<const FCompositeFont> Chinese = []()
     {

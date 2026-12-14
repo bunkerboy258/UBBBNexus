@@ -60,6 +60,7 @@ namespace
             return !bApplyOverrides || Resource.MaterialOverrides.IsEmpty();
         }
         const bool bPatchEnabled = Parameters && Parameters->bPatchEnabled;
+        // 材质槽按当前模型的顺序排列 换模型后槽位数量也可能变
         const auto &Slots = Mesh->GetMaterials();
         Materials.SetNum(Slots.Num());
         bool bReady = true;

@@ -6,7 +6,7 @@
 class FBBBCharacterInitializer;
 struct FBBBCharacterRuntimeData;
 
-/** 角色包解析系统 负责将输入转换为领域黑板事实 */
+/** 先解析角色收到的输入 本轮各系统随后读取更新后的状态 */
 class ABBB_EVAC_API FBBBCharacterParseSystem final
 {
 public:

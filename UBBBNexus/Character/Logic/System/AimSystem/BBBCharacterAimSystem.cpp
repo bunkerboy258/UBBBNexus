@@ -21,7 +21,7 @@ void FBBBCharacterAimSystem::Update()
         return;
     }
 
-    // 在局部状态中完成本帧计算后再统一提交
+    // 把本轮需要读的控制输入和要写的瞄准状态交给两个处理器
     FBBBAimUpdateContext Context{AimData->AimState, *ControlData};
 
     // 先根据角色意图更新瞄准状态

@@ -29,10 +29,11 @@ public:
      * @param Velocity 已成立速度
      * @param Seed 稳定出生种子
      * @param bRestore 是否只还原当前外观
+     * @param bForceCloseDetail 近距离是否强制补齐可见组织
      * @return 无
      */
     void Apply(const UBBBMonsterGoreDefinition& Definition, const FBBBMonsterGoreFragment& Facts,
-        const FBBBMonsterHitReactionFragment& Hit, const FVector& Velocity, uint32 Seed, bool bRestore);
+        const FBBBMonsterHitReactionFragment& Hit, const FVector& Velocity, uint32 Seed, bool bRestore, bool bForceCloseDetail = false);
 
     /** @param Definition 当前身体资源 @param Facts 当前毁伤 @param bOnlyRequired 只准备已有伤口需要的组织 @return 本次是否执行了一个准备步骤 */
     bool PrepareNext(const UBBBMonsterGoreDefinition &Definition, const FBBBMonsterGoreFragment &Facts, bool bOnlyRequired);
@@ -61,6 +62,14 @@ private:
 
     /** 仅去重短时掉落 不作为损毁事实 */
     uint8 AppliedPresets[5] = {};
+    /** 上次提交到身体材质的八区毁伤强度 */
+    uint8 AppliedDestructionStrengths[8] = {};
+    /** 上次组织显示所使用的身体细节档位 */
+    int32 AppliedBodyLOD = INDEX_NONE;
+    /** 上次组织显示是否使用近距离细节 */
+    bool bAppliedCloseDetail = false;
+    /** 绑定重置或新建组织后需要完整提交 */
+    bool bNeedsGoreRefresh = true;
     bool bUsingDamageMaterials = false;
     /** 当前身体的毁伤材质已经提交原生 PSO 准备 */
     bool bDamagePSORequested = false;

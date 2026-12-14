@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/States/BBBCharacterInteractionUseState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/States/BBBCharacterInteractionInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/ItemSystem/DomainData/States/BBBCharacterItemOperationState.h"
-/** 角色快速近战的离散输入 */
+/** 记录近战接触区间的开始通知 使用序号用来核对当前动作 */
 struct FBBBCharacterMeleeBeginLocalControlPacket final
 {
     /** 通知捕获的使用序号 */

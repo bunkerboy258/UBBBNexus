@@ -11,6 +11,7 @@ void UBBBEquipmentAllowFireLogicAnimNotify::Notify(USkeletalMeshComponent* MeshC
         return;
     }
     ABBBEquipment* Equipment = Cast<ABBBEquipment>(MeshComp->GetOwner());
+    // 镜像也会播放同一段动画 只让持有者这一端把通知送入装备
     if (IsValid(Equipment) && Equipment->IsEquipped() && !Equipment->IsMirror())
     {
         Equipment->SubmitInput(FBBBEquipmentAllowFireLocalControlPacket<>{});

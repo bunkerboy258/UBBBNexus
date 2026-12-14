@@ -1,18 +1,21 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "MassEntityTypes.h"
+#include "Mass/EntityHandle.h"
 #include "NavigationData.h"
+#include "UObject/Object.h"
+
 #include "BBBMonsterNavigationRequest.generated.h"
 
 class ARecastNavMesh;
 class UBBBMonsterDefinition;
 
-/** 一次原生异步查询的不可变参数与回执 不直接访问实体 */
+/** 一次原生异步查询的不可变参数与回执 由导航处理器对象池复用 避免每帧 NewObject 与 GC 压力 */
 UCLASS(Transient)
 class UBBBMonsterNavigationRequest final : public UObject
 {
     GENERATED_BODY()
+
 public:
     /** 发起查询的完整实体身份 */
     FMassEntityHandle Entity;
@@ -22,7 +25,9 @@ public:
     uint32 TargetRevision = 0;
     /** 原生请求编号 */
     uint32 QueryId = 0;
-    /** 当前请求独占的跨障能力 提交后不再修改 */
+    /** 对象池复用代际令牌 防止迟到回调污染已复用的请求对象 */
+    uint64 RequestToken = 0;
+    /** 当前请求独占的跨障能力 提交后不再修改 供爬障链接回调校验 */
     float TraversalLimit = 0;
     /** 查询对应的爬行姿态 */
     bool bCrawling = false;
@@ -52,4 +57,29 @@ public:
     double CompletedAt = 0;
     /** 回调只写本请求的回执 */
     bool bComplete = false;
+
+    /** 回收前重置引用并推进令牌 */
+    void ResetForPool()
+    {
+        ++RequestToken;
+        Entity = FMassEntityHandle();
+        ActionId = 0;
+        TargetRevision = 0;
+        QueryId = INVALID_NAVQUERYID;
+        TraversalLimit = 0.0f;
+        bCrawling = false;
+        bChase = false;
+        Start = FVector::ZeroVector;
+        End = FVector::ZeroVector;
+        Goal = FVector::ZeroVector;
+        RequestedGoal = FVector::ZeroVector;
+        NavData.Reset();
+        Definition.Reset();
+        Filter.Reset();
+        ResultPath.Reset();
+        Result = ENavigationQueryResult::Invalid;
+        StartedAt = 0.0;
+        CompletedAt = 0.0;
+        bComplete = false;
+    }
 };

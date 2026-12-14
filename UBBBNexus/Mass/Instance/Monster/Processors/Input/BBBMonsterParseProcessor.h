@@ -4,14 +4,14 @@
 #include "MassEntityQuery.h"
 #include "BBBMonsterParseProcessor.generated.h"
 
-/** 在固定阶段解析小怪覆盖槽 */
+/** 检查本轮收到的声音 行动快照和命中输入 各自写入对应的小怪数据 */
 UCLASS()
 class ABBB_EVAC_API UBBBMonsterParseProcessor final : public UMassProcessor
 {
     GENERATED_BODY()
 
 public:
-    /** 创建批量处理器 */
+    /** 在物理模拟前的 Parse 组读取输入 */
     UBBBMonsterParseProcessor();
 
 protected:

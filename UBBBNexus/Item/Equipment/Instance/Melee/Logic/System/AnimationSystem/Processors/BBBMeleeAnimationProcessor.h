@@ -8,6 +8,6 @@ class FBBBMeleeAnimationProcessor final
 public:
     /** @param Context	本帧装配上下文 @return 无 */
     static void Update(FBBBMeleeAnimationUpdateContext &Context);
-    /** @param Data	当前装备黑板 @return 无 */
+    /** @param Context	停止当前动作时使用的动画数据 @return 无 */
     static void Stop(FBBBMeleeAnimationUpdateContext &Context);
 };

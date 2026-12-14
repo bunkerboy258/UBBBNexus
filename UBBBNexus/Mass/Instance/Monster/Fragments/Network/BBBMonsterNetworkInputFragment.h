@@ -5,7 +5,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Input/AuthorityFact/Network/FBBBMonsterStateAuthorityFactPacket.h"
 #include "BBBMonsterNetworkInputFragment.generated.h"
 
-/** 最新权威事实覆盖槽 */
+/** 暂存房主发来的行动状态 等解析时再更新这只小怪 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBMonsterNetworkInputFragment final : public FMassFragment
 {

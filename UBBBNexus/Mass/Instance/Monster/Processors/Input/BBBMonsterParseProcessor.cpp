@@ -64,6 +64,7 @@ void UBBBMonsterParseProcessor::Execute(FMassEntityManager&, FMassExecutionConte
         for (int32 Index = 0; Index < Chunk.GetNumEntities(); ++Index)
         {
             auto& Sound = PerceptionInputs[Index].Sound;
+            // 声音只影响房主的感知 客机不用根据同一个声音重新选目标
             if (Sound.bActive)
             {
                 Sound.bActive = false;
@@ -99,7 +100,8 @@ void UBBBMonsterParseProcessor::Execute(FMassEntityManager&, FMassExecutionConte
             }
 
             auto& Remote = HealthInputs[Index].RemoteDamage;
-            // 校验实例后由生命处理器按远端累计量和本地独立命中的顺序结算
+            // 远端的累计值先核对实例 保留到 DamageProcessor 再合并
+            // 本机的独立命中在这里先写入待处理列表
             Remote.bActive = Remote.bActive && Remote.Packet.IsValid() && Remote.Packet.CanApply(Network[Index]);
 
             auto& Local = HealthInputs[Index].Damage;

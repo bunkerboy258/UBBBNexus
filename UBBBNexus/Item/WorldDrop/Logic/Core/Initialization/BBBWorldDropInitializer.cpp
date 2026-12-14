@@ -16,6 +16,7 @@ void FBBBWorldDropInitializer::Construct(ABBBWorldDropItem &Drop)
     Drop.SetReplicateMovement(true);
     Drop.Body = Drop.CreateDefaultSubobject<USphereComponent>(TEXT("DropBody"));
     Drop.SetRootComponent(Drop.Body);
+    Drop.Body->SetCanEverAffectNavigation(false);
     Drop.Body->InitSphereRadius(8.0f);
     Drop.Body->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
     Drop.Body->SetCollisionObjectType(ECC_WorldDynamic);
@@ -26,6 +27,7 @@ void FBBBWorldDropInitializer::Construct(ABBBWorldDropItem &Drop)
     Drop.Body->SetAngularDamping(2.0f);
     Drop.Airborne = Drop.CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DropAirborne"));
     Drop.Airborne->SetupAttachment(Drop.Body);
+    Drop.Airborne->SetCanEverAffectNavigation(false);
     Drop.Airborne->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Drop.Airborne->SetCastShadow(false);
     Drop.Airborne->SetReceivesDecals(false);
@@ -34,11 +36,13 @@ void FBBBWorldDropInitializer::Construct(ABBBWorldDropItem &Drop)
     Drop.Airborne->SetVisibility(false);
     Drop.Icon = Drop.CreateDefaultSubobject<UMaterialBillboardComponent>(TEXT("DropIcon"));
     Drop.Icon->SetupAttachment(Drop.Body);
+    Drop.Icon->SetCanEverAffectNavigation(false);
     Drop.Icon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Drop.Icon->SetCastShadow(false);
     Drop.Icon->SetTranslucentSortPriority(1);
     Drop.Beam = Drop.CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DropBeam"));
     Drop.Beam->SetupAttachment(Drop.Body);
+    Drop.Beam->SetCanEverAffectNavigation(false);
     Drop.Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Drop.Beam->SetCastShadow(false);
     Drop.Beam->SetReceivesDecals(false);
@@ -47,6 +51,7 @@ void FBBBWorldDropInitializer::Construct(ABBBWorldDropItem &Drop)
     Drop.Beam->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")));
     Drop.GroundGlow = Drop.CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DropGroundGlow"));
     Drop.GroundGlow->SetupAttachment(Drop.Body);
+    Drop.GroundGlow->SetCanEverAffectNavigation(false);
     Drop.GroundGlow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Drop.GroundGlow->SetCastShadow(false);
     Drop.GroundGlow->SetReceivesDecals(false);

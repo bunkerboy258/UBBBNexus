@@ -7,6 +7,7 @@ bool UBBBProjectileDefinition::IsValid() const
 {
     const UBBBProjectileTrait* ProjectileTrait = nullptr;
 
+    // 除了检查数值 还要确认模板上有负责组装弹丸数据的 Trait
     if (EntityConfig != nullptr)
     {
         ProjectileTrait = Cast<const UBBBProjectileTrait>(EntityConfig->FindTrait(UBBBProjectileTrait::StaticClass()));

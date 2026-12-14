@@ -68,6 +68,7 @@ bool FBBBCharacterAppearanceSelectionProcessor::CanWear(const FBBBCharacterAppea
 
 void FBBBCharacterAppearanceSelectionProcessor::Update(FBBBCharacterAppearanceUpdateContext &Context) const
 {
+    // 远端已经选好了部件 镜像只需要还原收到的结果
     if (Context.bIsMirror)
     {
         return;

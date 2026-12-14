@@ -4,14 +4,13 @@
 
 class UInstancedSkinnedMeshComponent;
 
-/** 一个可视实例及其 GPU 动画轨道 */
+/** 一个可视实例及其 AnimBank 槽位 */
 struct FBBBMonsterCrowdInstance final
 {
     TWeakObjectPtr<UInstancedSkinnedMeshComponent> Component;
     FPrimitiveInstanceId Id;
-    int32 Track = INDEX_NONE;
-    int32 Sequence = INDEX_NONE;
-    float PositionSeconds = 0.0f;
+    int32 BankSlot = INDEX_NONE;
     FTransform Display = FTransform::Identity;
+    FVector DeathTravel = FVector::ZeroVector;
     uint64 SeenFrame = 0;
 };

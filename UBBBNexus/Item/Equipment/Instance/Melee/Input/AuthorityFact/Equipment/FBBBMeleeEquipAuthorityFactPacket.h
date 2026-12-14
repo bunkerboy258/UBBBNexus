@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ActionSystem/DomainData/States/BBBMeleeActionInputState.h"
 
-/** 近战Equip输入效果 */
+/** 让镜像准备本次装备的动画表现 */
 struct FBBBMeleeEquipAuthorityFactPacket final : public FBBBEquipmentEquipAuthorityFactPacket<FBBBMeleeEquipAuthorityFactPacket>
 {
     /** @return 输入数据有效 */

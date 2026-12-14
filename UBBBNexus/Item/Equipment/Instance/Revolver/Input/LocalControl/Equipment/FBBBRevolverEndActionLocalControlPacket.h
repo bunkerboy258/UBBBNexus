@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/ActionSystem/DomainData/States/BBBRevolverActionState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentEndActionLocalControlPacket.h"
 
-/** 本类装备不支持的公共操作 明确拒绝且不贡献状态 */
+/** 动作结束属于公共接口 这类装备忽略该通知 */
 struct FBBBRevolverEndActionLocalControlPacket final : public FBBBEquipmentEndActionLocalControlPacket<FBBBRevolverEndActionLocalControlPacket>
 {
     /** @return 请求格式有效 */

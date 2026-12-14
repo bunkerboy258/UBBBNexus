@@ -36,6 +36,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Health/BBBMonsterDamageFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Network/BBBMonsterNetworkFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterNavigationFragment.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterTraversalFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Perception/BBBMonsterPerceptionProcessor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Input/BBBMonsterParseProcessor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Presentation/BBBMonsterGoreFragment.h"
@@ -72,7 +73,8 @@ bool FBBBMonsterPerceptionTest::RunTest(const FString& Parameters)
         FBBBMonsterPerceptionInputFragment::StaticStruct(), FBBBMonsterTag::StaticStruct(), FMassVelocityFragment::StaticStruct(),
         FBBBMonsterHealthInputFragment::StaticStruct(), FBBBMonsterNetworkInputFragment::StaticStruct(),
         FBBBMonsterHitReactionFragment::StaticStruct(),
-        FBBBMonsterBehaviorFragment::StaticStruct(), FBBBMonsterGoreFragment::StaticStruct()});
+        FBBBMonsterBehaviorFragment::StaticStruct(), FBBBMonsterGoreFragment::StaticStruct(),
+        FBBBMonsterTraversalFragment::StaticStruct()});
     auto* Settings = NewObject<UBBBMonsterDefinition>(World);
     Settings->AllyAlertRange = 0.0f;
     auto* Processor = NewObject<UBBBMonsterPerceptionProcessor>(World);
@@ -300,9 +302,8 @@ bool FBBBMonsterPerceptionTest::RunTest(const FString& Parameters)
     int32 SensedCount = 0;
     for (const auto Monster : Crowd)
     {
-        const auto& CrowdSense = Manager.GetFragmentDataChecked<FBBBMonsterPerceptionFragment>(Monster);
         const auto& CrowdTarget = Manager.GetFragmentDataChecked<FBBBMonsterTargetFragment>(Monster);
-        SensedCount += CrowdSense.Contacts.Num() >= 16 && CrowdTarget.bTargetVisible;
+        SensedCount += CrowdTarget.bHasTarget && CrowdTarget.bTargetVisible && CrowdTarget.TargetActor.IsValid();
         Manager.DestroyEntity(Monster);
     }
     TestEqual(TEXT("五十只面对十六名玩家时预算轮转不饿死后排实体"), SensedCount, 50);
@@ -345,8 +346,8 @@ namespace
                 }
                 TArray<UMassEntityConfigAsset*> Configs;
                 for (const TCHAR* Path : {
-                    TEXT("/Game/_Project/System/Mass/Monster/Zombie/Male/MEC_BBBZombieMale.MEC_BBBZombieMale"),
-                    TEXT("/Game/_Project/System/Mass/Monster/Zombie/Female/MEC_BBBZombieFemale.MEC_BBBZombieFemale")})
+                    TEXT("/Game/_Project/Mass/Monster/Zombie/Male/MEC_BBBZombieMale.MEC_BBBZombieMale"),
+                    TEXT("/Game/_Project/Mass/Monster/Zombie/Female/MEC_BBBZombieFemale.MEC_BBBZombieFemale")})
                 {
                     auto* Config = LoadObject<UMassEntityConfigAsset>(nullptr, Path);
                     if (!Config)

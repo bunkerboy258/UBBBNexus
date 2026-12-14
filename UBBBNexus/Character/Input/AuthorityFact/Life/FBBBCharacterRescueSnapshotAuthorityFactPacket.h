@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 救援离散输入 */
+/** 还原双方的救援关系和进度 不在镜像上重新开始计时 */
 struct FBBBCharacterRescueSnapshotAuthorityFactPacket final
 {
     /** 镜像结果伙伴 */

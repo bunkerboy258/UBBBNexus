@@ -13,6 +13,7 @@ void FBBBCharacterRecoilProcessor::Update(FBBBCharacterAnimationUpdateContext &C
     State.Angles = FVector2D::ZeroVector;
     if (!Source || !Source->HasValidRecoilProfile())
     {
+        // 装备不再参与计算时一并清理上次动作留下的姿态
         State.Source.Reset();
         State.FireSequence = 0;
         State.ShotCount = 0;

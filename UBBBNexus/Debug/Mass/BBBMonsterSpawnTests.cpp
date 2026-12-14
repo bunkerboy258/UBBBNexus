@@ -58,7 +58,7 @@ bool FBBBMonsterSpawnRandomTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("独立通道不共享随机流"), UBBBMonsterSpawnProcessor::RandomBits(42, Index, 0x205u)
             != UBBBMonsterSpawnProcessor::RandomBits(42, Index, 0x407u));
     }
-    TestEqual(TEXT("其余九种模板都覆盖"), Seen.Num(), 9);
+    TestEqual(TEXT("其余有效权重模板全部覆盖"), Seen.Num(), Profile->Pool->Entries.Num() - 1);
     auto* Rules = NewObject<UBBBMonsterVariationDefinition>();
     auto* Definition = NewObject<UBBBMonsterDefinition>();
     Definition->Variation = Rules;

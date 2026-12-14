@@ -29,14 +29,13 @@ ABBBCharacter::ABBBCharacter()
     bReplicates = true;
     //由引擎同步角色根组件的位置与旋转
     SetReplicateMovement(true);
-    //移动时由移动组件自动朝向速度方向
+    // 关闭移动组件默认抢在角色之前更新的行为 具体 Tick 排队顺序由主管线统一注册
     UCharacterMovementComponent *Movement = GetCharacterMovement();
-
     Movement->bTickBeforeOwner = false;
-    Movement->PrimaryComponentTick.AddPrerequisite(this, PrimaryActorTick);
 
-    GetCharacterMovement()->bOrientRotationToMovement = false;
-    GetCharacterMovement()->bUseControllerDesiredRotation = false;
+    // 角色朝向交给移动与朝向系统控制 不由移动组件自动转向
+    Movement->bOrientRotationToMovement = false;
+    Movement->bUseControllerDesiredRotation = false;
     //限制自动转向速度
     GetCharacterMovement()->RotationRate = FRotator(0.0f, 720.0f, 0.0f);
     //保留空中调整移动方向的能力
@@ -78,6 +77,7 @@ void ABBBCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ABBBCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    // 角色主 Tick 只负责启动这一轮更新 CMC 移动后的处理见 LateUpdate
     CharacterUpdatePipeline.Update(DeltaSeconds);
 }
 

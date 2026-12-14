@@ -19,7 +19,7 @@ class UBBBCharacterNetworkComponent;
 struct FBBBCharacterNetworkConfig;
 struct FBBBCharacterRuntimeData;
 
-/** 角色网络观察与传输的唯一系统根 */
+/** 检查本帧哪些角色状态有变化 交给角色网络组件发送 */
 class ABBB_EVAC_API FBBBCharacterNetworkSystem final
 {
 public:

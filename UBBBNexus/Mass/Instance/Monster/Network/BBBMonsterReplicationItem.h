@@ -18,6 +18,10 @@ struct FBBBMonsterReplicationItem final
     UPROPERTY()
     FGuid InstanceId;
 
+    /** 房主分配的活跃短编号 仅出生包携带完整 FGuid 后续运动/伤害/遗忘仅传 2 字节 */
+    UPROPERTY()
+    uint16 NetId = 0;
+
     /** 当前上台动作 无活动动作时压缩为空状态 */
     UPROPERTY()
     FBBBMonsterTraversalFact Traversal;

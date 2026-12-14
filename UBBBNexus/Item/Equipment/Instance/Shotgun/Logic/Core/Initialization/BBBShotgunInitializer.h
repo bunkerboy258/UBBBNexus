@@ -8,11 +8,6 @@ class ABBBShotgunEquipment;
 class FBBBShotgunInitializer final : public FBBBEquipmentInitializer
 {
 private:
-    /**
-     * 配置霰弹枪 Actor 的 Tick 时序
-     * @param Equipment	目标霰弹枪
-     * @return 无
-     */
 
     /**
      * 初始化霰弹枪运行时数据

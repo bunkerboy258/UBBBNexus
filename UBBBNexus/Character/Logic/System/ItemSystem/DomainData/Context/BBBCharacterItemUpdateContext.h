@@ -15,6 +15,6 @@ struct FBBBCharacterItemUpdateContext final
     /** 角色唯一聚合黑板 */
     FBBBCharacterRuntimeData &RuntimeData;
 
-    /** 本领域静态容量与快捷区域配置 */
+    /** 背包容量和快捷栏范围从角色配置读取 */
     const FBBBCharacterItemConfig &Config;
 };

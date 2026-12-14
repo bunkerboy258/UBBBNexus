@@ -97,6 +97,7 @@ void ABBBSlimePresentationActor::ApplyFact(const FBBBSlimeFact& Fact)
         Controller->GetPlayerViewPoint(Eye, View);
         bNear = FVector::DistSquared(Eye, Fact.Location) <= FMath::Square(Settings.MaximumDistance);
     }
+    // 距离只决定这里显不显示 不改变实体的到期时间
     SetActorHiddenInGame(!bNear);
     const bool bGround = Fact.Phase == 1;
     SetActorLocation(Fact.Location + (bGround ? Fact.Normal * 2 : FVector::ZeroVector));

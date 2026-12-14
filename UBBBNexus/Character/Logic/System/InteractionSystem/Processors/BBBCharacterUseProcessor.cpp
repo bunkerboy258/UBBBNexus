@@ -20,6 +20,7 @@ void FBBBCharacterUseProcessor::Update(FBBBCharacterInteractionUpdateContext &Co
 {
     auto &Use = Context.RuntimeData.Interaction.InteractionUseState;
     auto &Inputs = Context.RuntimeData.Interaction.InteractionInputState;
+    // 镜像根据使用结果播放动作 不从本地背包再取一份物品
     if (Context.bIsMirror)
     {
         if (Use.PendingFact.Revision <= Use.Fact.Revision)

@@ -1,4 +1,6 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Perception/BBBMonsterPerceptionProcessor.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Core/BBBMonsterFrameSnapshotSubsystem.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Combat/BBBMonsterTruckCombatSubsystem.h"
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassProcessingGroups.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Tags/BBBMonsterTag.h"
@@ -18,11 +20,21 @@
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/GameStateBase.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include <atomic>
+#include "HAL/CriticalSection.h"
 #include "MassActorSubsystem.h"
 #include "MassCommonFragments.h"
 #include "MassExecutionContext.h"
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+    TAutoConsoleVariable<float> MonsterPerceptionDormantDistance(TEXT("bbb.Monster.Perception.DormantDistance"), 7500.0f,
+        TEXT("无目标且无声源线索时进入远距低频感知的距离阈值(cm)，<=0 关闭"), ECVF_Default);
+}
 
 UBBBMonsterPerceptionProcessor::UBBBMonsterPerceptionProcessor()
     : MonsterQuery(*this)
@@ -44,7 +56,7 @@ void UBBBMonsterPerceptionProcessor::ConfigureQueries(const TSharedRef<FMassEnti
     MonsterQuery.AddRequirement<FBBBMonsterHealthFragment>(EMassFragmentAccess::ReadOnly);
     MonsterQuery.AddRequirement<FBBBMonsterDamageFragment>(EMassFragmentAccess::ReadOnly);
     MonsterQuery.AddRequirement<FBBBMonsterNavigationFragment>(EMassFragmentAccess::ReadOnly);
-    MonsterQuery.AddRequirement<FBBBMonsterMobilityFragment>(EMassFragmentAccess::ReadOnly);
+    MonsterQuery.AddRequirement<FBBBMonsterMobilityFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
     MonsterQuery.AddRequirement<FBBBMonsterStimulusFragment>(EMassFragmentAccess::ReadOnly);
     MonsterQuery.AddRequirement<FMassActorFragment>(EMassFragmentAccess::ReadOnly, EMassFragmentPresence::Optional);
     MonsterQuery.AddTagRequirement<FBBBMonsterTag>(EMassFragmentPresence::All);
@@ -53,6 +65,7 @@ void UBBBMonsterPerceptionProcessor::ConfigureQueries(const TSharedRef<FMassEnti
 void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, FMassExecutionContext& Context)
 {
     UWorld* World = Context.GetWorld();
+    FBBBMonsterProfileScope ProfileScope(World, EBBBMonsterProfileSlot::Perception);
     if (!ensureMsgf(World != nullptr, TEXT("[UBBBM]Monster perception requires a valid world")))
     {
         return;
@@ -66,52 +79,136 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
     const auto* GameState = World->GetGameState();
     const double ServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : Now;
 
-    // 获取当前世界中的玩家目标
-    TArray<APawn*, TInlineAllocator<8>> Players;
-    TMap<int32, APawn*> PlayersById;
+    // 在游戏线程先取好玩家的位置等信息 后面各块共用同一份数据
+    struct FPlayerSnapshot
+    {
+        APawn* Pawn = nullptr;
+        const AActor* MovingBaseActor = nullptr;
+        int32 PlayerId = INDEX_NONE;
+        FVector Location = FVector::ZeroVector;
+        FVector Center = FVector::ZeroVector;
+        float HalfHeight = 80.0f;
+        float Speed2D = 0.0f;
+    };
+    TArray<FPlayerSnapshot, TInlineAllocator<16>> Players;
+    TMap<int32, int32> PlayerIndexById;
+    TMap<const AActor*, int32> PlayerIndexByActor;
     for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
     {
         if (It->IsValid() && IsValid(It->Get()->GetPawn()) && It->Get()->GetPawn()->CanBeDamaged())
         {
             APawn* Pawn = It->Get()->GetPawn();
-            Players.Add(Pawn);
+            FPlayerSnapshot Snap;
+            Snap.Pawn = Pawn;
+            Snap.Location = Pawn->GetActorLocation();
+            Snap.Center = Snap.Location;
+            Snap.HalfHeight = 80.0f;
+            if (const auto* Body = Cast<UPrimitiveComponent>(Pawn->GetRootComponent()))
+            {
+                Snap.Center = Body->Bounds.Origin;
+                Snap.HalfHeight = FMath::Clamp(static_cast<float>(Body->Bounds.BoxExtent.Z), 20.0f, 100.0f);
+            }
+            Snap.Speed2D = static_cast<float>(Pawn->GetVelocity().Size2D());
+            if (const auto* Base = Pawn->GetMovementBase(); Base && Base->Mobility == EComponentMobility::Movable)
+            {
+                Snap.MovingBaseActor = Base->GetOwner();
+                Snap.Speed2D = static_cast<float>((Pawn->GetVelocity() + Base->GetComponentVelocity()).Size2D());
+            }
             if (const auto* PlayerState = It->Get()->GetPlayerState<APlayerState>(); PlayerState && PlayerState->GetPlayerId() >= 0)
             {
-                PlayersById.Add(PlayerState->GetPlayerId(), Pawn);
+                Snap.PlayerId = PlayerState->GetPlayerId();
+            }
+            const int32 SnapIndex = Players.Add(Snap);
+            PlayerIndexByActor.Add(Pawn, SnapIndex);
+            if (Snap.PlayerId >= 0)
+            {
+                PlayerIndexById.Add(Snap.PlayerId, SnapIndex);
             }
         }
     }
-    TArray<TPair<FMassEntityHandle, FVector>> Alerts;
-    TArray<FVector> AlertOrigins;
-    TArray<float> AlertRanges;
-    int32 TraceBudget = 512;
     const int32 EntityCount = MonsterQuery.GetNumMatchingEntities();
     if (EntityCount == 0)
     {
         return;
     }
-    TArray<TPair<FVector, FVector2D>, TInlineAllocator<8>> SmokeAreas;
-    for (TActorIterator<ABBBThrowable> It(World); It; ++It)
+
+    // 烟雾区按时间刷新 避免每次检查视野都重新遍历场景
+    if (NextSmokeRefreshTime < 0.0 || Now >= NextSmokeRefreshTime || Now < NextSmokeRefreshTime - 0.5)
     {
-        const auto* Definition = It->GetDefinition();
-        const auto& Fact = It->RuntimeData.Explosion.ReadExplosionState().Fact;
-        if (!Definition || !Fact.bHasArea)
+        NextSmokeRefreshTime = Now + 0.25;
+        CachedSmokeAreas.Reset();
+        for (TActorIterator<ABBBThrowable> It(World); It; ++It)
         {
-            continue;
-        }
-        const auto& Area = Definition->Explosion.Area;
-        if (Area.bObscuresSight && ServerTime >= Fact.Time + 0.6 && ServerTime < Fact.Time + Area.Duration - 0.8)
-        {
-            SmokeAreas.Emplace(Fact.AreaGround, FVector2D(Area.RadiusAtAge(ServerTime - Fact.Time), Area.Height));
+            const auto* Definition = It->GetDefinition();
+            const auto& Fact = It->RuntimeData.Explosion.ReadExplosionState().Fact;
+            if (!Definition || !Fact.bHasArea)
+            {
+                continue;
+            }
+            const auto& Area = Definition->Explosion.Area;
+            if (Area.bObscuresSight && ServerTime >= Fact.Time + 0.6 && ServerTime < Fact.Time + Area.Duration - 0.8)
+            {
+                CachedSmokeAreas.Emplace(Fact.AreaGround, FVector2D(Area.RadiusAtAge(ServerTime - Fact.Time), Area.Height));
+            }
         }
     }
-    const int32 FirstSenseIndex = NextSenseEntityIndex % EntityCount;
-    int32 EntityIndex = 0;
-    bool bWrap = false;
 
-    // 每帧根据视野范围更新目标请求
-    const auto SenseChunk = [this, &Players, &PlayersById, &Alerts, &AlertOrigins, &AlertRanges, &TraceBudget, &EntityIndex, &bWrap, &SmokeAreas,
-        FirstSenseIndex, EntityCount, World, Now, ServerTime, FrameDelta](FMassExecutionContext& Chunk)
+    const auto& SmokeAreas = CachedSmokeAreas;
+    const auto& ReadPlayers = Players;
+    const auto& ReadPlayerIndexById = PlayerIndexById;
+    const auto& ReadPlayerIndexByActor = PlayerIndexByActor;
+    std::atomic<int32> TraceBudget{96};
+    FCriticalSection AlertLock;
+    TArray<TPair<FMassEntityHandle, FVector>> Alerts;
+    TArray<FVector> AlertOrigins;
+    TArray<float> AlertRanges;
+    const bool bMultiPlayerStagger = ReadPlayers.Num() > 2;
+    const auto* TruckCombat = World->GetSubsystem<UBBBMonsterTruckCombatSubsystem>();
+    AActor* Truck = TruckCombat ? TruckCombat->GetAttackTarget() : nullptr;
+    const auto* TruckBox = Truck ? Cast<UBoxComponent>(Truck->GetRootComponent()) : nullptr;
+    const FTransform TruckPose = TruckBox ? TruckBox->GetComponentTransform() : FTransform::Identity;
+    const FVector TruckExtent = TruckBox ? TruckBox->GetUnscaledBoxExtent() : FVector::ZeroVector;
+
+    const auto IsBlockedBySmoke = [&SmokeAreas](const FVector& Eye, const FVector& Sample)
+    {
+        return SmokeAreas.ContainsByPredicate([&](const TPair<FVector, FVector2D>& Area)
+        {
+            const FVector Ray = Sample - Eye;
+            const FVector Start = Eye - Area.Key;
+            double Begin = 0.0;
+            double End = 1.0;
+            if (FMath::IsNearlyZero(Ray.Z))
+            {
+                if (Start.Z < 0.0 || Start.Z > Area.Value.Y)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                const double Bottom = -Start.Z / Ray.Z;
+                const double Top = (Area.Value.Y - Start.Z) / Ray.Z;
+                Begin = FMath::Max(Begin, FMath::Min(Bottom, Top));
+                End = FMath::Min(End, FMath::Max(Bottom, Top));
+                if (Begin > End)
+                {
+                    return false;
+                }
+            }
+            const double Closest = FMath::Clamp(-(Start.X * Ray.X + Start.Y * Ray.Y)
+                / FMath::Max(Ray.SizeSquared2D(), UE_SMALL_NUMBER), Begin, End);
+            return (Start + Closest * Ray).SizeSquared2D() <= FMath::Square(Area.Value.X);
+        });
+    };
+
+    const float DormantDist = MonsterPerceptionDormantDistance.GetValueOnGameThread();
+    const float DormantDistSq = DormantDist > 0.0f ? FMath::Square(DormantDist) : 0.0f;
+
+    // 分块检查视野 玩家数据读上面的快照 场景遮挡还需要查询物理世界
+    MonsterQuery.ParallelForEachEntityChunk(Context,
+        [&ReadPlayers, &ReadPlayerIndexById, &ReadPlayerIndexByActor, &Alerts, &AlertOrigins, &AlertRanges,
+            &AlertLock, &TraceBudget, &IsBlockedBySmoke, bMultiPlayerStagger, World, Now, ServerTime, FrameDelta, DormantDistSq,
+            Truck, TruckPose, TruckExtent](FMassExecutionContext& Chunk)
     {
         const auto Transforms = Chunk.GetFragmentView<FTransformFragment>();
         auto Perceptions = Chunk.GetMutableFragmentView<FBBBMonsterPerceptionFragment>();
@@ -123,17 +220,16 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
         const auto Mobility = Chunk.GetFragmentView<FBBBMonsterMobilityFragment>();
         const auto Stimuli = Chunk.GetFragmentView<FBBBMonsterStimulusFragment>();
         const auto Actors = Chunk.GetFragmentView<FMassActorFragment>();
+        TArray<TPair<FMassEntityHandle, FVector>, TInlineAllocator<8>> LocalAlerts;
+        TArray<FVector, TInlineAllocator<8>> LocalAlertOrigins;
+        TArray<float, TInlineAllocator<8>> LocalAlertRanges;
+
         for (int32 Index = 0; Index < Chunk.GetNumEntities(); ++Index)
         {
-            const int32 CurrentIndex = EntityIndex++;
-            if ((!bWrap && CurrentIndex < FirstSenseIndex) || (bWrap && CurrentIndex >= FirstSenseIndex))
-            {
-                continue;
-            }
             auto& Sense = Perceptions[Index];
             auto& Target = Targets[Index];
             const auto* Settings = Networks[Index].Definition.Get();
-            if (!ensureMsgf(Settings, TEXT("[BBBPerception]Missing monster definition")))
+            if (!Settings)
             {
                 continue;
             }
@@ -153,17 +249,22 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                 Target.bIsInitialTarget = false;
                 Target.TargetActor.Reset();
             };
-            AActor* TargetActor = Target.TargetActor.Get();
-            const bool bTargetLeft = bRetaliationOnly && TargetActor && !Players.Contains(Cast<APawn>(TargetActor));
-            if (Target.TargetActor.IsStale() || bTargetLeft || (TargetActor && !TargetActor->CanBeDamaged()))
+            const AActor* TargetActor = Target.TargetActor.Get();
+            const bool bTargetValidInPlayers = TargetActor != nullptr
+                && (ReadPlayerIndexByActor.Contains(TargetActor) || TargetActor == Truck);
+            bool bRetargetHordePlayer = false;
+            if (Target.TargetActor.IsStale() || (TargetActor && !bTargetValidInPlayers))
             {
+                bRetargetHordePlayer = Target.bIsInitialTarget;
                 ClearTarget();
+                TargetActor = nullptr;
             }
-            if (Health[Index].CurrentHealth <= 0.0f || Mobility[Index].IsShocked(Now))
+            const bool bShocked = !Mobility.IsEmpty() && Mobility[Index].IsShocked(Now);
+            if (Health[Index].CurrentHealth <= 0.0f || bShocked)
             {
                 ClearTarget();
                 Sense.Contacts.Reset();
-                if (Mobility[Index].IsShocked(Now))
+                if (bShocked)
                 {
                     Sense.InvestigationFinishedAt = Now;
                     Sense.LastSenseTime = Now;
@@ -172,7 +273,7 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
             }
             const FVector Location = Transforms[Index].GetTransform().GetLocation();
             const auto& Path = Navigation[Index];
-            if (!bRetaliationOnly && Target.bHasTarget && !Target.bTargetVisible &&
+            if (!bRetaliationOnly && !Target.bIsInitialTarget && Target.bHasTarget && !Target.bTargetVisible &&
                 Path.TargetRevision == Target.Revision && Path.bReachedDestination)
             {
                 Sense.InvestigationFinishedAt = Now;
@@ -182,16 +283,29 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                     Contact.Awareness = 0.0f;
                 }
                 ClearTarget();
+                TargetActor = nullptr;
             }
-            const int32 MaxTraces = (bRetaliationOnly ? 1 : Players.Num()) * 3;
-            if (Now < Sense.NextSenseTime || TraceBudget < MaxTraces)
+            if (Now < Sense.NextSenseTime)
             {
                 continue;
             }
             const float Delta = FMath::Max(0.0f, Sense.LastSenseTime < 0.0f ? FrameDelta : Now - Sense.LastSenseTime);
             Sense.LastSenseTime = Now;
-            Sense.NextSenseTime = Now + 0.1f;
-            NextSenseEntityIndex = (CurrentIndex + 1) % EntityCount;
+
+            // 近处更频繁地检查视野 远处两次检查之间继续使用已有目标
+            float ClosestPlayerDistSq = FLT_MAX;
+            for (const auto& P : ReadPlayers)
+            {
+                ClosestPlayerDistSq = FMath::Min(ClosestPlayerDistSq, static_cast<float>(FVector::DistSquared(Location, P.Location)));
+            }
+            const bool bDormantFar = !ReadPlayers.IsEmpty() && DormantDistSq > 0.0f
+                && ClosestPlayerDistSq > DormantDistSq && !Target.bHasTarget && Stimuli[Index].EndsAt < Now;
+            const float BaseSenseInterval = ReadPlayers.IsEmpty() ? 0.1f
+                : bDormantFar ? (0.85f + static_cast<float>(static_cast<uint32>(Chunk.GetEntity(Index).Index) % 7u) * 0.04f)
+                : ClosestPlayerDistSq > FMath::Square(2500.0f) ? 0.35f
+                : ClosestPlayerDistSq > FMath::Square(1200.0f) ? 0.20f : 0.10f;
+            Sense.NextSenseTime = Now + BaseSenseInterval;
+
             const FBBBMonsterDamageTotals* Latest = nullptr;
             for (const auto& Pair : Damage[Index].Contributions)
             {
@@ -212,29 +326,65 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                     DamageEvidenceTime = Now - static_cast<float>(FMath::Max(Age, 0.0));
                 }
             }
+            if (bDormantFar && !RecentDamage && Sense.InitialTargetPlayerId == INDEX_NONE && !bRetargetHordePlayer && Sense.Contacts.IsEmpty())
+            {
+                continue;
+            }
             const bool bDamageEvidence = RecentDamage && RecentDamage->bHasSourcePosition;
             FVector EvidencePosition = bDamageEvidence ? RecentDamage->LastSourcePosition : FVector::ZeroVector;
             float EvidenceTime = bDamageEvidence ? DamageEvidenceTime : -FLT_MAX;
 
             const int32 InitialTargetPlayerId = Sense.InitialTargetPlayerId;
             Sense.InitialTargetPlayerId = INDEX_NONE;
-            if (bRetaliationOnly && !Target.bHasTarget)
+            if (!Target.bHasTarget && (InitialTargetPlayerId != INDEX_NONE || bRetargetHordePlayer))
             {
-                APawn* AssignedPawn = PlayersById.FindRef(InitialTargetPlayerId);
-                const bool bInitialTarget = AssignedPawn != nullptr;
-                if (bInitialTarget)
+                // 出生时已经警觉的个体还要看配置是否允许主动寻找目标
+                const int32* AssignedIdx = InitialTargetPlayerId != INDEX_NONE
+                    ? ReadPlayerIndexById.Find(InitialTargetPlayerId) : nullptr;
+                int32 PickedIdx = AssignedIdx ? *AssignedIdx : INDEX_NONE;
+                if (PickedIdx == INDEX_NONE && !ReadPlayers.IsEmpty())
                 {
-                    EvidencePosition = AssignedPawn->GetActorLocation();
-                    EvidenceTime = Now;
-                }
-                else if (RecentDamage)
-                {
-                    AssignedPawn = PlayersById.FindRef(RecentDamage->PlayerId);
-                    if (AssignedPawn && !bDamageEvidence)
+                    float NearestSq = FLT_MAX;
+                    for (int32 PlayerIdx = 0; PlayerIdx < ReadPlayers.Num(); ++PlayerIdx)
                     {
-                        EvidencePosition = AssignedPawn->GetActorLocation();
-                        EvidenceTime = DamageEvidenceTime;
+                        const float DistSq = static_cast<float>(FVector::DistSquared(Location, ReadPlayers[PlayerIdx].Location));
+                        if (DistSq < NearestSq)
+                        {
+                            NearestSq = DistSq;
+                            PickedIdx = PlayerIdx;
+                        }
                     }
+                }
+                if (PickedIdx != INDEX_NONE)
+                {
+                    APawn* AssignedPawn = ReadPlayers[PickedIdx].Pawn;
+                    const FVector AssignedLoc = ReadPlayers[PickedIdx].Location;
+                    ++Target.Revision;
+                    Target.TargetActor = AssignedPawn;
+                    Target.TargetLocation = AssignedLoc;
+                    Target.LastSeenTime = Now;
+                    Target.EvidenceTime = Now;
+                    Target.bHasTarget = true;
+                    Target.bTargetVisible = false;
+                    Target.bIsInitialTarget = true;
+                    TargetActor = AssignedPawn;
+
+                    Sense.Contacts.Reset();
+                    auto& Contact = Sense.Contacts.AddDefaulted_GetRef();
+                    Contact.Actor = AssignedPawn;
+                    Contact.Position = AssignedLoc;
+                    Contact.ConfirmedAt = Now;
+                    Contact.bConfirmed = true;
+                }
+            }
+            else if (bRetaliationOnly && !Target.bHasTarget && RecentDamage)
+            {
+                const int32* AssignedIdx = ReadPlayerIndexById.Find(RecentDamage->PlayerId);
+                APawn* AssignedPawn = AssignedIdx ? ReadPlayers[*AssignedIdx].Pawn : nullptr;
+                if (AssignedPawn && !bDamageEvidence)
+                {
+                    EvidencePosition = ReadPlayers[*AssignedIdx].Location;
+                    EvidenceTime = DamageEvidenceTime;
                 }
 
                 if (AssignedPawn && EvidenceTime > Sense.InvestigationFinishedAt &&
@@ -247,9 +397,9 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                     Target.EvidenceTime = EvidenceTime;
                     Target.bHasTarget = true;
                     Target.bTargetVisible = false;
-                    Target.bIsInitialTarget = bInitialTarget;
+                    Target.bIsInitialTarget = false;
+                    TargetActor = AssignedPawn;
 
-                    // 已有目标身份 近战仍须等到实际视觉确认
                     Sense.Contacts.Reset();
                     auto& Contact = Sense.Contacts.AddDefaulted_GetRef();
                     Contact.Actor = AssignedPawn;
@@ -259,18 +409,78 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                 }
             }
 
-            Sense.Contacts.RemoveAll([&Players, &Target, bRetaliationOnly](const auto& Contact)
+            // 看见目标前继续更新初始目标点 避免小怪还在赶路时就丢掉线索
+            if (Target.bHasTarget && Target.bIsInitialTarget && TargetActor)
             {
-                return !Contact.Actor.IsValid() || !Players.Contains(Cast<APawn>(Contact.Actor.Get()))
-                    || (bRetaliationOnly && Contact.Actor != Target.TargetActor);
+                if (const int32* LockedIdx = ReadPlayerIndexByActor.Find(TargetActor))
+                {
+                    const FVector LockedLoc = ReadPlayers[*LockedIdx].Location;
+                    auto* LockedContact = Sense.Contacts.FindByPredicate([TargetActor](const auto& Contact)
+                    {
+                        return Contact.Actor == TargetActor;
+                    });
+                    if (!LockedContact)
+                    {
+                        LockedContact = &Sense.Contacts.AddDefaulted_GetRef();
+                        LockedContact->Actor = ReadPlayers[*LockedIdx].Pawn;
+                    }
+                    LockedContact->Position = LockedLoc;
+                    LockedContact->ConfirmedAt = Now;
+                    LockedContact->bConfirmed = true;
+                }
+            }
+
+            Sense.Contacts.RemoveAll([&ReadPlayerIndexByActor, TargetActor, bRetaliationOnly](const auto& Contact)
+            {
+                const AActor* ContactActor = Contact.Actor.Get();
+                return !ContactActor || !ReadPlayerIndexByActor.Contains(ContactActor)
+                    || (bRetaliationOnly && ContactActor != TargetActor);
             });
+
             const FVector Eye = Location + FVector::UpVector * (Settings->CapsuleHalfHeight * 0.65f);
             const FVector Facing = Transforms[Index].GetTransform().GetRotation().GetForwardVector().GetSafeNormal2D();
-            for (APawn* Player : Players)
+            const float HalfSightCos = FMath::Cos(FMath::DegreesToRadians(Settings->SightAngle * 0.5f));
+            const AActor* SelfActor = !Actors.IsEmpty() ? Actors[Index].Get() : nullptr;
+
+            // 记住当前看得见的目标有多远 后面用它比较其他玩家
+            float CurrentTargetDist = FLT_MAX;
+            const bool bHasVisibleLockedTarget = Target.bHasTarget && Target.bTargetVisible && TargetActor != nullptr;
+            if (bHasVisibleLockedTarget)
             {
-                if (bRetaliationOnly && Target.TargetActor != Player)
+                if (const int32* CurIdx = ReadPlayerIndexByActor.Find(TargetActor))
+                {
+                    CurrentTargetDist = FVector::Distance(Location, ReadPlayers[*CurIdx].Location);
+                }
+            }
+            const bool bScanOtherPlayers = !bMultiPlayerStagger || !bHasVisibleLockedTarget || Now >= Sense.NextOtherPlayerScanTime;
+            if (bMultiPlayerStagger && bHasVisibleLockedTarget && bScanOtherPlayers)
+            {
+                Sense.NextOtherPlayerScanTime = Now + 0.4f;
+            }
+
+            for (const auto& PlayerSnap : ReadPlayers)
+            {
+                APawn* Player = PlayerSnap.Pawn;
+                if (bRetaliationOnly && TargetActor != Player)
                 {
                     continue;
+                }
+                const bool bIsCurrentTarget = (TargetActor == Player);
+                if (!bIsCurrentTarget && !bScanOtherPlayers)
+                {
+                    continue;
+                }
+
+                const float Distance = FVector::Distance(Location, PlayerSnap.Location);
+                // 其他玩家没有近到值得切换目标时 就不再为他做遮挡查询
+                if (bMultiPlayerStagger && bHasVisibleLockedTarget && !bIsCurrentTarget)
+                {
+                    const bool bCanBeat = Distance <= CurrentTargetDist * Settings->TargetSwitchRatio
+                        && (CurrentTargetDist - Distance) >= Settings->TargetSwitchAdvantage;
+                    if (!bCanBeat)
+                    {
+                        continue;
+                    }
                 }
 
                 auto* Found = Sense.Contacts.FindByPredicate([Player](const auto& Contact)
@@ -279,6 +489,10 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                 });
                 if (!Found)
                 {
+                    if (Distance > Sense.SightRange)
+                    {
+                        continue;
+                    }
                     FBBBMonsterVisualContact Contact;
                     Contact.Actor = Player;
                     Sense.Contacts.Add(Contact);
@@ -287,65 +501,60 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                 auto& Contact = *Found;
                 const bool bContinuous = Contact.bVisible && Delta <= FMath::Max(0.5f, Settings->SightConfirmMax);
                 Contact.bVisible = false;
-                const FVector PlayerLocation = Player->GetActorLocation();
-                const float Distance = FVector::Distance(Location, PlayerLocation);
-                const FVector Direction = (PlayerLocation - Location).GetSafeNormal2D();
+                const FVector Direction = (PlayerSnap.Location - Location).GetSafeNormal2D();
                 int32 VisibleSamples = 0;
-                if (Distance <= Sense.SightRange && FVector::DotProduct(Facing, Direction) >=
-                    FMath::Cos(FMath::DegreesToRadians(Settings->SightAngle * 0.5f)))
+                if (Distance <= Sense.SightRange && FVector::DotProduct(Facing, Direction) >= HalfSightCos)
                 {
-                    FVector Center = PlayerLocation;
-                    float HalfHeight = 80.0f;
-                    if (const auto* Body = Cast<UPrimitiveComponent>(Player->GetRootComponent()))
-                    {
-                        Center = Body->Bounds.Origin;
-                        HalfHeight = FMath::Clamp(static_cast<float>(Body->Bounds.BoxExtent.Z), 20.0f, 100.0f);
-                    }
                     FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBMonsterVision), false);
                     Params.AddIgnoredActor(Player);
-                    if (!Actors.IsEmpty() && Actors[Index].Get())
+                    if (PlayerSnap.MovingBaseActor)
                     {
-                        Params.AddIgnoredActor(Actors[Index].Get());
+                        Params.AddIgnoredActor(PlayerSnap.MovingBaseActor);
                     }
-                    for (float Height : {0.65f, 0.0f, -0.5f})
+                    if (SelfActor)
                     {
-                        --TraceBudget;
-                        const FVector Sample = Center + FVector::UpVector * HalfHeight * Height;
-                        if (SmokeAreas.ContainsByPredicate([&](const TPair<FVector, FVector2D>& Area)
+                        Params.AddIgnoredActor(SelfActor);
+                    }
+                    if (Contact.bConfirmed)
+                    {
+                        // 先看身体中间 能看到就不用继续查头和腿
+                        for (float Height : {0.0f, 0.65f, -0.5f})
                         {
-                            const FVector Ray = Sample - Eye;
-                            const FVector Start = Eye - Area.Key;
-                            double Begin = 0.0;
-                            double End = 1.0;
-                            if (FMath::IsNearlyZero(Ray.Z))
+                            if (TraceBudget.fetch_sub(1, std::memory_order_relaxed) <= 0)
                             {
-                                if (Start.Z < 0.0 || Start.Z > Area.Value.Y)
-                                {
-                                    return false;
-                                }
+                                break;
                             }
-                            else
+                            const FVector Sample = PlayerSnap.Center + FVector::UpVector * PlayerSnap.HalfHeight * Height;
+                            if (IsBlockedBySmoke(Eye, Sample))
                             {
-                                const double Bottom = -Start.Z / Ray.Z;
-                                const double Top = (Area.Value.Y - Start.Z) / Ray.Z;
-                                Begin = FMath::Max(Begin, FMath::Min(Bottom, Top));
-                                End = FMath::Min(End, FMath::Max(Bottom, Top));
-                                if (Begin > End)
-                                {
-                                    return false;
-                                }
+                                continue;
                             }
-                            const double Closest = FMath::Clamp(-(Start.X * Ray.X + Start.Y * Ray.Y)
-                                / FMath::Max(Ray.SizeSquared2D(), UE_SMALL_NUMBER), Begin, End);
-                            return (Start + Closest * Ray).SizeSquared2D() <= FMath::Square(Area.Value.X);
-                        }))
-                        {
-                            continue;
+                            FHitResult Blocker;
+                            if (!World->LineTraceSingleByChannel(Blocker, Eye, Sample, ECC_Visibility, Params))
+                            {
+                                VisibleSamples = 3;
+                                break;
+                            }
                         }
-                        FHitResult Blocker;
-                        if (!World->LineTraceSingleByChannel(Blocker, Eye, Sample, ECC_Visibility, Params))
+                    }
+                    else
+                    {
+                        for (float Height : {0.65f, 0.0f, -0.5f})
                         {
-                            ++VisibleSamples;
+                            if (TraceBudget.fetch_sub(1, std::memory_order_relaxed) <= 0)
+                            {
+                                break;
+                            }
+                            const FVector Sample = PlayerSnap.Center + FVector::UpVector * PlayerSnap.HalfHeight * Height;
+                            if (IsBlockedBySmoke(Eye, Sample))
+                            {
+                                continue;
+                            }
+                            FHitResult Blocker;
+                            if (!World->LineTraceSingleByChannel(Blocker, Eye, Sample, ECC_Visibility, Params))
+                            {
+                                ++VisibleSamples;
+                            }
                         }
                     }
                 }
@@ -353,7 +562,7 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                 if (Contact.bVisible)
                 {
                     const float Exposure = VisibleSamples / 3.0f;
-                    const float Motion = FMath::Clamp(static_cast<float>(Player->GetVelocity().Size2D()) / 600.0f, 0.0f, 1.0f);
+                    const float Motion = FMath::Clamp(PlayerSnap.Speed2D / 600.0f, 0.0f, 1.0f);
                     const float Difficulty = FMath::Clamp(Distance / FMath::Max(Sense.SightRange, 1.0f) + (1.0f - Exposure) * 0.35f - Motion * 0.2f, 0.0f, 1.0f);
                     const float ConfirmDuration = FMath::Lerp(Settings->SightConfirmMin, Settings->SightConfirmMax, Difficulty);
                     /** 连续采样使用真实间隔 长时间未观察不能凭最后一帧补算可见历史 */
@@ -366,14 +575,15 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                     Contact.bConfirmed = Contact.bConfirmed || Contact.Awareness >= 1.0f;
                     if (Contact.bConfirmed)
                     {
-                        Contact.Position = PlayerLocation;
+                        Contact.Position = PlayerSnap.Location;
                         Contact.ConfirmedAt = Now;
                     }
                 }
                 if (!Contact.bVisible)
                 {
                     Contact.Awareness = FMath::Max(0.0f, Contact.Awareness - FMath::Max(Delta, 0.0f) / Settings->AwarenessDecayDuration);
-                    if (Now - Contact.ConfirmedAt >= Settings->TargetMemoryDuration)
+                    const bool bInitialLocked = Target.bIsInitialTarget && Contact.Actor == TargetActor;
+                    if (!bInitialLocked && Now - Contact.ConfirmedAt >= Settings->TargetMemoryDuration)
                     {
                         Contact.bConfirmed = false;
                     }
@@ -398,7 +608,8 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                     continue;
                 }
                 const float Distance = FVector::Distance(Location, Contact.Position);
-                if (Distance > Settings->TargetLeashDistance)
+                const bool bInitialLocked = Target.bIsInitialTarget && Contact.Actor == Target.TargetActor;
+                if (!bInitialLocked && Distance > Settings->TargetLeashDistance)
                 {
                     continue;
                 }
@@ -446,6 +657,44 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                 Sense.SwitchCandidate.Reset();
             }
 
+            if (!Selected && !bDamageEvidence && Truck && !TruckExtent.IsNearlyZero() && !Settings->Special && !bRetaliationOnly
+                && FVector::DistSquared2D(TruckPose.GetLocation(), Location) < FMath::Square(1800.0))
+            {
+                FVector Surface = TruckPose.TransformPosition(
+                    FBox(-TruckExtent, TruckExtent).GetClosestPointTo(TruckPose.InverseTransformPosition(Location)));
+                const double TruckDistance = FVector::Dist(Surface, Location);
+                const bool bExcluded = Path.ExcludedUntil > Now
+                    && FVector::DistSquared2D(Path.ExcludedPosition, Surface) < FMath::Square(200.0);
+                const bool bRetainSight = Target.TargetActor == Truck && Target.bTargetVisible
+                    && Now - Target.LastSeenTime < 0.35f;
+                FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBMonsterTruckVision), false, Truck);
+                if (!Actors.IsEmpty())
+                {
+                    Params.AddIgnoredActor(Actors[Index].Get());
+                }
+                if (!bExcluded && TruckDistance <= 1250.0
+                    && (bRetainSight || (TraceBudget.fetch_sub(1, std::memory_order_relaxed) > 0
+                        && !World->LineTraceTestByChannel(Eye, Surface, ECC_Visibility, Params))))
+                {
+                    if (Target.TargetActor != Truck || !Target.bHasTarget)
+                    {
+                        ++Target.Revision;
+                    }
+                    Surface.Z = Location.Z;
+                    Target.TargetActor = Truck;
+                    Target.TargetLocation = Surface;
+                    if (!bRetainSight)
+                    {
+                        Target.LastSeenTime = Now;
+                    }
+                    Target.EvidenceTime = Now;
+                    Target.bHasTarget = true;
+                    Target.bTargetVisible = true;
+                    Target.bIsInitialTarget = false;
+                    continue;
+                }
+            }
+
             if (bRetaliationOnly && Target.bHasTarget && (!Selected || !Selected->bVisible) &&
                 Path.TargetRevision == Target.Revision && Path.bReachedDestination)
             {
@@ -456,7 +705,8 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
 
             if (!bRetaliationOnly && !Selected && Stimuli[Index].Time <= Now && Now < Stimuli[Index].EndsAt &&
                 Stimuli[Index].Time > Sense.InvestigationFinishedAt && Stimuli[Index].Time > Target.EvidenceTime &&
-                Stimuli[Index].Time > EvidenceTime)
+                Stimuli[Index].Time > EvidenceTime && (Target.bHasTarget || Sense.PassiveInvestigationRange <= 0.0f
+                    || FVector::DistSquared(Stimuli[Index].Position, Location) <= FMath::Square(Sense.PassiveInvestigationRange)))
             {
                 EvidencePosition = Stimuli[Index].Position;
                 EvidenceTime = Stimuli[Index].Time;
@@ -467,18 +717,21 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                 {
                     ++Target.Revision;
                 }
-                // 记录玩家当前位置供导航处理器使用
                 Target.TargetLocation = Selected->Position;
                 Target.LastSeenTime = Selected->ConfirmedAt;
                 Target.EvidenceTime = Selected->ConfirmedAt;
                 Target.bHasTarget = true;
                 Target.bTargetVisible = Selected->bVisible;
                 Target.TargetActor = Selected->Actor;
+                if (Selected->bVisible)
+                {
+                    Target.bIsInitialTarget = false;
+                }
                 if (Selected->bVisible && Now >= Sense.NextAllyAlertTime)
                 {
-                    Alerts.Emplace(Chunk.GetEntity(Index), Selected->Position);
-                    AlertOrigins.Add(Location);
-                    AlertRanges.Add(Settings->AllyAlertRange);
+                    LocalAlerts.Emplace(Chunk.GetEntity(Index), Selected->Position);
+                    LocalAlertOrigins.Add(Location);
+                    LocalAlertRanges.Add(Settings->AllyAlertRange);
                     Sense.NextAllyAlertTime = Now + Settings->AllyAlertCooldown;
                 }
                 continue;
@@ -503,20 +756,43 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
                 Target.bTargetVisible = false;
                 continue;
             }
-            // 玩家无效或超出范围时清除目标并进入侦察状态
             ClearTarget();
         }
-    };
-    MonsterQuery.ForEachEntityChunk(Context, SenseChunk);
-    if (FirstSenseIndex > 0)
+
+        if (!LocalAlerts.IsEmpty())
+        {
+            FScopeLock Guard(&AlertLock);
+            Alerts.Append(LocalAlerts);
+            AlertOrigins.Append(LocalAlertOrigins);
+            AlertRanges.Append(LocalAlertRanges);
+        }
+    });
+
+    if (Alerts.IsEmpty())
     {
-        bWrap = true;
-        EntityIndex = 0;
-        MonsterQuery.ForEachEntityChunk(Context, SenseChunk);
+        return;
     }
 
-    // 同伴仅接收本轮自己视觉确认产生的位置 不转发收到的线索
-    MonsterQuery.ForEachEntityChunk(Context, [&Alerts, &AlertOrigins, &AlertRanges, Now](FMassExecutionContext& Chunk)
+    using FDefinitionKey = TWeakObjectPtr<UBBBMonsterDefinition>;
+    TMap<FDefinitionKey, float, FDefaultSetAllocator,
+        TWeakObjectPtrMapKeyFuncs<FDefinitionKey, float>> AlertDelayByDefinition;
+    MonsterQuery.ForEachEntityChunk(Context, [&AlertDelayByDefinition](FMassExecutionContext& Chunk)
+    {
+        for (const auto& Network : Chunk.GetFragmentView<FBBBMonsterNetworkFragment>())
+        {
+            if (!AlertDelayByDefinition.Contains(Network.Definition))
+            {
+                const auto* Definition = Network.Definition.Get();
+                const float Delay = Definition && Definition->TargetAcquisitionMode != EBBBMonsterTargetAcquisitionMode::RetaliationOnly
+                    ? Definition->InvestigationAlertDuration : TNumericLimits<float>::Max();
+                AlertDelayByDefinition.Add(Network.Definition, Delay);
+            }
+        }
+    });
+
+    const auto& AlertDelay = AlertDelayByDefinition;
+    // 只把自己这轮亲眼看见的位置告诉附近同伴 收到的消息不能再传一遍
+    MonsterQuery.ParallelForEachEntityChunk(Context, [&Alerts, &AlertOrigins, &AlertRanges, &AlertDelay, Now](FMassExecutionContext& Chunk)
     {
         const auto Transforms = Chunk.GetFragmentView<FTransformFragment>();
         const auto Health = Chunk.GetFragmentView<FBBBMonsterHealthFragment>();
@@ -528,10 +804,10 @@ void UBBBMonsterPerceptionProcessor::Execute(FMassEntityManager& EntityManager, 
         for (int32 Index = 0; Index < Chunk.GetNumEntities(); ++Index)
         {
             auto& Target = Targets[Index];
-            if (Health[Index].CurrentHealth <= 0.0f || Mobility[Index].IsShocked(Now)
-                || Target.bHasTarget || !Networks[Index].Definition.IsValid()
-                || Networks[Index].Definition->TargetAcquisitionMode == EBBBMonsterTargetAcquisitionMode::RetaliationOnly
-                || Now < Perceptions[Index].InvestigationFinishedAt + Networks[Index].Definition->InvestigationAlertDuration)
+            const float Delay = AlertDelay.FindChecked(Networks[Index].Definition);
+            if (Health[Index].CurrentHealth <= 0.0f || (!Mobility.IsEmpty() && Mobility[Index].IsShocked(Now))
+                || Target.bHasTarget || Delay == TNumericLimits<float>::Max()
+                || Now < Perceptions[Index].InvestigationFinishedAt + Delay)
             {
                 continue;
             }

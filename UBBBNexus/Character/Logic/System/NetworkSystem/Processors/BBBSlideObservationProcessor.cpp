@@ -10,6 +10,7 @@ void FBBBSlideObservationProcessor::Update(
     FBBBCharacterNetworkUpdateContext &Context) const
 {
     // 滑铲状态变化才需要同步 重复状态由上次观察值拦截
+    // 记录滑铲的开始和结束 持续滑行时沿用已发的状态
     if (Context.SlideObservationState.LastObservedSlide.IsSet()
         && Context.SlideObservationState.LastObservedSlide.GetValue()
         == Context.LocomotionState.bSlide)

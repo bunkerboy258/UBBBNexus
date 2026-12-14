@@ -30,7 +30,9 @@ void UBBBMonsterDirectorParseProcessor::ConfigureQueries(const TSharedRef<FMassE
 
 void UBBBMonsterDirectorParseProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Context)
 {
-    DirectorQuery.ForEachEntityChunk(Context, [](FMassExecutionContext& Chunk)
+    const UWorld* World = Context.GetWorld();
+    const double Now = World ? World->GetTimeSeconds() : 0.0;
+    DirectorQuery.ForEachEntityChunk(Context, [Now](FMassExecutionContext& Chunk)
     {
         auto Inputs = Chunk.GetMutableFragmentView<FBBBMonsterDirectorInputFragment>();
         auto States = Chunk.GetMutableFragmentView<FBBBMonsterDirectorFragment>();
@@ -57,14 +59,21 @@ void UBBBMonsterDirectorParseProcessor::Execute(FMassEntityManager&, FMassExecut
                             if (Event.EventId == Spawn.EventId)
                             {
                                 Event.Spawned += Delta;
-                                Event.RegionSpawned += Delta;
+                                if (Event.RegionProgress.IsValidIndex(Event.RegionIndex))
+                                {
+                                    Event.RegionProgress[Event.RegionIndex].Spawned += Delta;
+                                }
                                 break;
                             }
                         }
                     }
                 }
+                // 导演发出申请时先预留数量 下游已经处理完才能收回这次申请
                 if (!Job.bActive && !Job.bCreating && Spawn.Reserved > 0)
                 {
+                    State.FinishModuleRequest(Spawn.EventId, Spawn.Accounted);
+                    State.FinishPopulationRequest(Spawn.PendingPopulationId, Spawn.Accounted, Now);
+                    Spawn.PendingPopulationId = NAME_None;
                     Spawn.Reserved = 0;
                     State.Reason = Job.Reason;
                 }
@@ -75,6 +84,7 @@ void UBBBMonsterDirectorParseProcessor::Execute(FMassEntityManager&, FMassExecut
                 {
                     return;
                 }
+                // 即使当前状态不允许执行 这次请求也已经检查过了
                 Slot.bActive = false;
                 if (Slot.Packet.IsValid() && Slot.Packet.CanApply(State, Spawn))
                 {
@@ -126,7 +136,7 @@ bool UBBBMonsterDirectorParseProcessor::Query(UWorld& World, const FMassEntityHa
     Result.TotalPopulationRegions = 0;
     for (const auto& Region : State->Regions)
     {
-        if (Region.Role == EBBBMonsterSpawnRegionRole::Population)
+        if (Region.Role == EBBBMonsterSpawnRegionRole::Population || Region.Role == EBBBMonsterSpawnRegionRole::Placed)
         {
             ++Result.TotalPopulationRegions;
         }

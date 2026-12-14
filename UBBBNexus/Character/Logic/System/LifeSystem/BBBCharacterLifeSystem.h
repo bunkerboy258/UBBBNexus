@@ -12,7 +12,7 @@ class ABBBCharacter;
 class UBBBCharacterConfig;
 struct FBBBCharacterRuntimeData;
 
-/** 装配生命上下文并固定调度生命处理器 */
+/** 更新救援和环境接触 最后由生命处理器统一更新血量和角色阶段 */
 class FBBBCharacterLifeSystem final
 {
   private:

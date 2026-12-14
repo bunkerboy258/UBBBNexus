@@ -10,7 +10,7 @@
 class UAnimMontage;
 class UAnimSequence;
 
-/** 只读装备动画事实快照的动画实例 */
+/** 动画图从当前装备自己的动画实例读数据 两件同型号装备也各有一份 */
 UCLASS(BlueprintType)
 class ABBB_EVAC_API UBBBEquipmentAnimInstance : public UAnimInstance
 {
@@ -277,10 +277,11 @@ public:
 
     /**
      * 地面水平速度归一化后坐抑制倍率
-     * @param MinScale\t速度为 0 时的倍率
-     * @param ReferenceSpeed\t达到后倍率回到 1 的地面水平速度
-     * @param GroundSpeed2D\t当前地面水平速度
-     * @param bOnGround\t非地面时返回 1（空中由空中倍率单独处理）
+     * @param MinScale			速度为 0 时的倍率
+     * @param ReferenceSpeed	达到后倍率回到 1 的地面水平速度
+     * @param GroundSpeed2D		当前地面水平速度
+     * @param bOnGround			是否在地面 空中的倍率另算
+     * @return 当前移动速度对应的倍率
      */
     UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))
     static float ResolveSpeedRecoilFactor(float MinScale, float ReferenceSpeed, float GroundSpeed2D, bool bOnGround)
@@ -299,7 +300,7 @@ public:
 
     /**
      * 只读采样本实例已经发布的曲线 不维护累积或回落状态
-     * @param Position\t动画 Processor 计算的曲线位置
+     * @param Position	动画 Processor 计算的曲线位置
      * @return 原始曲线值 X 俯仰 Y 偏航
      */
     UFUNCTION(BlueprintPure, Category = "WeaponHandling", meta = (BlueprintThreadSafe))

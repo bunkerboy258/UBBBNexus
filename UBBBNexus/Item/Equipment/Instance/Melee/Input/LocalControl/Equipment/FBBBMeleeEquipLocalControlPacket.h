@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ActionSystem/DomainData/States/BBBMeleeActionInputState.h"
 
-/** 近战Equip输入效果 */
+/** 记录角色刚拿起这件装备 本轮更新时处理 */
 struct FBBBMeleeEquipLocalControlPacket final : public FBBBEquipmentEquipLocalControlPacket<FBBBMeleeEquipLocalControlPacket>
 {
     /** @return 输入数据有效 */

@@ -12,7 +12,7 @@ void FBBBCharacterUpdatePipeline::Initialize(ABBBCharacter &InCharacter)
 {
     Character = &InCharacter;
 
-    // 角色领域依赖完成装配后才允许 CMC 后阶段运行
+    // 角色领域依赖完成装配后   才允许 CMC 后阶段运行
     LateUpdateTick.SetTickFunctionEnable(true);
     PostPhysicsTick.SetTickFunctionEnable(true);
 }
@@ -32,11 +32,17 @@ void FBBBCharacterUpdatePipeline::RegisterTickFunctions(
         return;
     }
 
+    // 注册: 固定整帧执行顺序
+    // 物理前: 角色主 Tick(Update) -> CMC -> LateUpdate -> CharacterMesh(动画) -> HitReaction -> PhysicalAnimation
+    // 物理后: PostPhysicsTick(读取物理刚体结果并让角色跟上布偶)
     if (bRegister)
     {
-        InCharacter.HitReaction->AddTickPrerequisiteComponent(CharacterMesh);
-        InCharacter.PhysicalAnimation->AddTickPrerequisiteComponent(InCharacter.HitReaction);
-        // 后更新与 CMC 同组并等待 CMC 完成本帧移动
+        // 1. 角色主 Tick(Update) -> CMC
+        // 先算输入与玩法逻辑 再让 CMC 执行移动
+        Movement->PrimaryComponentTick.AddPrerequisite(&InCharacter, InCharacter.PrimaryActorTick);
+
+        // 2. CMC -> LateUpdateTick
+        // 同在物理前默认不保证先后 等 CMC 走完再读真实速度 加速度和落地状态
         LateUpdateTick.bCanEverTick = true;
         LateUpdateTick.bStartWithTickEnabled = false;
         LateUpdateTick.TickGroup = TG_PrePhysics;
@@ -45,7 +51,18 @@ void FBBBCharacterUpdatePipeline::RegisterTickFunctions(
         LateUpdateTick.SetTickFunctionEnable(InCharacter.HasActorBegunPlay());
         LateUpdateTick.AddPrerequisite(Movement, Movement->PrimaryComponentTick);
         LateUpdateTick.RegisterTickFunction(InCharacter.GetLevel());
-        // 物理完成后读取刚体 不从 PrePhysics 动画缓存推断本帧物理位置
+
+        // 3. LateUpdateTick -> CharacterMesh(动画)
+        // 等 LateUpdate 把最新移动结果写给动画后再更新骨骼 避免动画慢一帧
+        CharacterMesh->PrimaryComponentTick.AddPrerequisite(&InCharacter, LateUpdateTick);
+
+        // 4. CharacterMesh(动画) -> HitReaction -> PhysicalAnimation
+        // 先摆好动画姿势 再叠物理受击 最后交给物理动画推给物理引擎
+        InCharacter.HitReaction->AddTickPrerequisiteComponent(CharacterMesh);
+        InCharacter.PhysicalAnimation->AddTickPrerequisiteComponent(InCharacter.HitReaction);
+
+        // 5. 物理模拟后 -> PostPhysicsTick
+        // 物理结束后直接读取刚体真实位置并让角色本体跟上布偶
         PostPhysicsTick.bCanEverTick = true;
         PostPhysicsTick.bStartWithTickEnabled = false;
         PostPhysicsTick.TickGroup = TG_PostPhysics;
@@ -56,24 +73,26 @@ void FBBBCharacterUpdatePipeline::RegisterTickFunctions(
         PostPhysicsTick.SetTickFunctionEnable(InCharacter.HasActorBegunPlay());
         PostPhysicsTick.AddPrerequisite(CharacterMesh, CharacterMesh->PrimaryComponentTick);
         PostPhysicsTick.RegisterTickFunction(InCharacter.GetLevel());
-
-        // 骨骼网格必须等待动画事实在 LateUpdate 中提交完成
-        CharacterMesh->PrimaryComponentTick.AddPrerequisite(&InCharacter, LateUpdateTick);
         return;
     }
 
-    // 注销时按反向顺序移除依赖与 Tick 注册
+    // 注销: 按上面 5 -> 1 的反顺序拆掉所有依赖与自定义 Tick
     PostPhysicsTick.RemovePrerequisite(CharacterMesh, CharacterMesh->PrimaryComponentTick);
     PostPhysicsTick.UnRegisterTickFunction();
     PostPhysicsTick.Pipeline = nullptr;
     PostPhysicsTick.Target = nullptr;
+
     InCharacter.PhysicalAnimation->RemoveTickPrerequisiteComponent(InCharacter.HitReaction);
     InCharacter.HitReaction->RemoveTickPrerequisiteComponent(CharacterMesh);
+
     CharacterMesh->PrimaryComponentTick.RemovePrerequisite(&InCharacter, LateUpdateTick);
+
     LateUpdateTick.RemovePrerequisite(Movement, Movement->PrimaryComponentTick);
     LateUpdateTick.UnRegisterTickFunction();
     LateUpdateTick.Pipeline = nullptr;
     LateUpdateTick.Target = nullptr;
+
+    Movement->PrimaryComponentTick.RemovePrerequisite(&InCharacter, InCharacter.PrimaryActorTick);
 }
 
 //------------------------------------------------------------------------------
@@ -91,7 +110,7 @@ void FBBBCharacterUpdatePipeline::Update(const float DeltaSeconds)
         return;
     }
 
-    // 帧上下文：所有领域系统读取同一份时间与网络身份快照
+    // 在帧开始时取一次时间和控制权 后面各系统用同一份数据
     FBBBCharacterWorldState &WorldState = Character->RuntimeData.External.WorldState;
     WorldState.FrameDeltaSeconds = DeltaSeconds;
     WorldState.WorldTimeSeconds = World->GetTimeSeconds();
@@ -101,8 +120,8 @@ void FBBBCharacterUpdatePipeline::Update(const float DeltaSeconds)
     NetworkIdentityState.bHasAuthority = Character->HasAuthority();
     NetworkIdentityState.bLocallyControlled = Character->IsLocallyControlled();
     NetworkIdentityState.bIsMirror = !NetworkIdentityState.bLocallyControlled;
-
-    // 两条路径都先解析输入，再根据本帧身份执行对应更新
+    
+    // 先处理输入
     Character->ParseSystem.Update();
 
     if (NetworkIdentityState.bIsMirror)
@@ -131,11 +150,11 @@ void FBBBCharacterUpdatePipeline::Update(const float DeltaSeconds)
         Character->StaminaSystem.Update();
     }
 
+    // 更新网络系统
     Character->NetworkSystem.Update();
 }
 
 //------------------------------------------------------------------------------
-
 void FBBBCharacterUpdatePipeline::LateUpdate() const
 {
     if (!Character)
@@ -143,12 +162,13 @@ void FBBBCharacterUpdatePipeline::LateUpdate() const
         return;
     }
 
-    // CMC 结束后采集最终移动结果并更新动画事实
+    // CMC结束后  采集移动结果并更新动画
     Character->LocomotionSystem.CaptureMovementFacts();
     Character->AnimationSystem.Update();
 
 }
 
+//物理更新后的结算 目前主要用于布娃娃 未稳定
 void FBBBCharacterUpdatePipeline::PostPhysicsUpdate() const
 {
     if (!Character)
@@ -161,6 +181,7 @@ void FBBBCharacterUpdatePipeline::PostPhysicsUpdate() const
 
 void FBBBCharacterUpdatePipeline::RegisterItemTicks(USkeletalMeshComponent &Mesh, AActor &Item)
 {
+    // 手里物品的位置跟着角色骨骼走 物品更新要同时等角色和网格
     Item.PrimaryActorTick.AddPrerequisite(Mesh.GetOwner(), Mesh.GetOwner()->PrimaryActorTick);
     Item.PrimaryActorTick.AddPrerequisite(&Mesh, Mesh.PrimaryComponentTick);
     if (auto *Equipment = Cast<ABBBEquipment>(&Item))

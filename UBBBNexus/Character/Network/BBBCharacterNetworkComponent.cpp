@@ -75,6 +75,7 @@ void UBBBCharacterNetworkComponent::OnRep_Ragdoll()
     const FBBBCharacterRagdollAuthorityFactPacket Packet{{ReplicatedRagdoll}};
     if (Character && !IsOwnerAuthority() && !Character->IsLocallyControlled() && Packet.IsValid())
     {
+        // 把收到的物理结果交给这名角色 下一次解析输入时再应用
         Character->SubmitInput(Packet);
     }
 }
@@ -354,6 +355,7 @@ void UBBBCharacterNetworkComponent::OnRep_Interaction()
 {
     if (Character && Character->IsNetworkMirror() && ReplicatedInteractionGeneration > 0)
     {
+        // 远端需要的是当前手上哪件物品 无需复制整份背包
         Character->SubmitInput(FBBBCharacterInteractionSelectionAuthorityFactPacket{{ReplicatedInteractionId}, {ReplicatedInteractionGeneration}});
 
     }
@@ -511,6 +513,7 @@ void UBBBCharacterNetworkComponent::OnRep_Rescue()
     const AGameStateBase *GameState = GetWorld()->GetGameState();
     const float ServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
     const float Elapsed = FMath::Max(0.0f, ServerTime - ReplicatedRescueStartTime);
+    // 还原救援双方的当前进度 新加入的玩家不用从请求开始重放
     Character->SubmitInput(FBBBCharacterRescueSnapshotAuthorityFactPacket{{ReplicatedRescuePartner},
         {ReplicatedRescueOperation}, {ReplicatedRescueRound}, {ReplicatedRescueRevision},
         {bReplicatedRescueHelping}, {bReplicatedRescueReceiving}, {bReplicatedRescueAccepted}, {Elapsed},

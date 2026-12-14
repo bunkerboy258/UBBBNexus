@@ -44,6 +44,7 @@ void FBBBCharacterRescueHelperProcessor::Update(FBBBCharacterLifeUpdateContext &
         State.EndReason = Reason;
         ++State.Revision;
     };
+    // 同一个人可能先后救了两次 收到答复时还要核对操作编号和倒地轮次
     for (int32 Index = 0; Index < Input.ReplySources.Num(); ++Index)
     {
         if (Input.ReplySources[Index] != State.Partner || Input.ReplyOperations[Index] != State.OperationId ||

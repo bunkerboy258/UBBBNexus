@@ -20,6 +20,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterDefinition.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Config/BBBMonsterNavigationSettings.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterBehaviorFragment.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Behavior/BBBMonsterAuraFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterMovementFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterNavigationFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Movement/BBBMonsterGroundFragment.h"
@@ -106,7 +107,8 @@ bool FBBBMonsterNavigationTest::RunTest(const FString& Parameters)
         FBBBMonsterBehaviorFragment::StaticStruct(), FBBBMonsterMovementFragment::StaticStruct(), FBBBMonsterNavigationFragment::StaticStruct(),
         FBBBMonsterGroundFragment::StaticStruct(), FBBBMonsterMobilityFragment::StaticStruct(), FBBBMonsterAvoidanceFragment::StaticStruct(),
         FBBBMonsterNetworkFragment::StaticStruct(), FBBBMonsterTargetFragment::StaticStruct(),
-        FBBBMonsterVariationFragment::StaticStruct(), FBBBMonsterTraversalFragment::StaticStruct(), FBBBMonsterTag::StaticStruct()});
+        FBBBMonsterVariationFragment::StaticStruct(), FBBBMonsterTraversalFragment::StaticStruct(),
+        FBBBMonsterAuraFragment::StaticStruct(), FBBBMonsterTag::StaticStruct()});
     auto* Settings = NewObject<UBBBMonsterDefinition>(World);
     auto* Navigation = NewObject<UBBBMonsterNavigationProcessor>(World);
     auto* Movement = NewObject<UBBBMonsterLocomotionProcessor>(World);
@@ -115,10 +117,24 @@ bool FBBBMonsterNavigationTest::RunTest(const FString& Parameters)
     {
         Processor->CallInitialize(World, Manager.AsShared());
     }
-    const auto Run = [&Manager](UMassProcessor* Processor)
+    auto* Budget = GetMutableDefault<UBBBMonsterNavigationSettings>();
+    const auto Run = [&Manager, Navigation, World, Budget](UMassProcessor* Processor)
     {
         UE::Mass::FProcessingContext Context(Manager, 0.033333f);
         UE::Mass::Executor::Run(*Processor, Context);
+        if (Processor == Navigation)
+        {
+            // 隔离世界不执行导航系统的帧循环，由夹具发起并交付真实异步查询。
+            const double ScenarioTime = World->GetTimeSeconds();
+            for (int32 Pump = 0; Pump < 3; ++Pump)
+            {
+                World->Tick(LEVELTICK_All, 0.001f);
+            }
+            World->TimeSeconds = ScenarioTime;
+            TGuardValue<int32> HarvestOnly(Budget->MaxRequestsPerFrame, 0);
+            UE::Mass::FProcessingContext Completed(Manager, 0.0f);
+            UE::Mass::Executor::Run(*Processor, Completed);
+        }
     };
     const auto Create = [&Manager, Type, Settings](const FVector& Position)
     {
@@ -151,7 +167,6 @@ bool FBBBMonsterNavigationTest::RunTest(const FString& Parameters)
             }
         }
     };
-    auto* Budget = GetMutableDefault<UBBBMonsterNavigationSettings>();
     const int32 OriginalRequestLimit = Budget->MaxRequestsPerFrame;
     ON_SCOPE_EXIT
     {
@@ -251,7 +266,13 @@ bool FBBBMonsterNavigationTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("绕墙完整路径成立"), Path.bHasPath && !Path.bPartialPath && Path.Corners.Num() >= 2);
     const auto Outside = Create(FVector(2000.0f, -1000.0f, 90.0f));
     auto& OutsideTarget = Manager.GetFragmentDataChecked<FBBBMonsterTargetFragment>(Outside);
-    OutsideTarget.TargetLocation = FVector(4500.0f, -1000.0f, 90.0f);
+    FNavLocation Edge;
+    if (!TestTrue(TEXT("地面具有可定位的外沿"),
+        Nav->ProjectPointToNavigation(FVector(4500, -1000, 0), Edge, FVector(1000, 100, 90), Mesh)))
+    {
+        return false;
+    }
+    OutsideTarget.TargetLocation = Edge.Location + FVector(105.0f, 0.0f, Settings->CapsuleHalfHeight);
     Run(Navigation);
     const auto& OutsidePath = Manager.GetFragmentDataChecked<FBBBMonsterNavigationFragment>(Outside);
     TestTrue(TEXT("网格外终点允许有实际推进的部分路径"), OutsidePath.bHasPath && OutsidePath.bPartialPath && OutsidePath.Destination.X < 4000.0f);

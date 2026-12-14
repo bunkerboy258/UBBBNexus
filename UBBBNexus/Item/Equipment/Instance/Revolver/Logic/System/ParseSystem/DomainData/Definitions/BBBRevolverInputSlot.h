@@ -7,7 +7,7 @@ struct TBBBRevolverInputSlot final
     /** 本帧是否收到该输入 */
     bool bActive = false;
 
-    /** 同类输入最后一次提交的数据 */
+    /** 本轮待处理的数据 按键次数可以累加 动画通知的编号可以有多个 */
     TPacket Packet;
 private:
     friend struct FBBBRevolverInputState;

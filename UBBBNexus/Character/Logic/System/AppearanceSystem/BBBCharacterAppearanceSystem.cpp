@@ -18,6 +18,7 @@ void FBBBCharacterAppearanceSystem::Update()
     }
     FBBBCharacterAppearanceUpdateContext Context{*Character, *Data, *Config,
         Character->GetCharacterConfig().Item.WearableCatalog, Data->External.ReadNetworkIdentityState().bIsMirror};
+    // 先根据穿戴情况选出需要的部件 再按这份清单准备资源和材质
     InputProcessor.Update(Context);
     SelectionProcessor.Update(Context);
     LoadProcessor.Update(Context);

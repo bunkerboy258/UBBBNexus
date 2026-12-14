@@ -40,11 +40,18 @@ struct ABBB_EVAC_API FBBBMonsterSpawnRegionDefinition final
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "固有刷怪", meta = (DisplayName = "激活半径覆盖", ClampMin = "0", Units = "cm"))
     float ActivationRadius = 0.0f;
 
+    /** 提前铺怪时仍验证到本区域道路锚点的完整导航路径 */
+    bool bUseLocalNavigationAnchor = false;
+
     /** 固有刷怪区可选覆盖的出生配置 为空使用导演默认配置 */
     TWeakObjectPtr<UBBBMonsterSpawnDefinition> SpawnDefinitionOverride;
 
     /** 所属导演模块用于判断流送区域是否已激活 */
     TWeakObjectPtr<ABBBMonsterDirectorModulePresentationActor> Module;
+
+    /** 固有区出生后立即锁定最近玩家 */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "固有刷怪", meta = (DisplayName = "出生后追击"))
+    bool bAlertOnSpawn = false;
 
     /** @return 标识与区域尺寸是否有效 */
     bool IsValid() const

@@ -9,6 +9,6 @@ void FBBBRevolverShutdown::ShutdownInstance(ABBBEquipment &BaseEquipment) const
     auto &Equipment = static_cast<ABBBRevolverEquipment &>(BaseEquipment);
     FBBBRevolverActionProcessor::Stop(Equipment.RuntimeData);
     FBBBRevolverAnimationSystem::Stop(Equipment);
-    // 停止蒙太奇可同步触发通知 最后清空输入
+    // 停止动画时可能马上收到结束通知 所以最后才清空输入
     FBBBRevolverParseProcessor::Clear(Equipment.RuntimeData);
 }

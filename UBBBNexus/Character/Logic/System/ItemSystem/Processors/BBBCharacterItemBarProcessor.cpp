@@ -93,6 +93,7 @@ void FBBBCharacterItemBarProcessor::Update(FBBBCharacterItemUpdateContext &Conte
     Operations.PendingSelectedSlots.Reset();
     Operations.PendingFinishedInstances.Reset();
     Bar.DesiredMainHandItem = nullptr;
+    // 快捷格记的是位置 物品交换后要重新看这个位置里放了什么
     if (Inventory.Slots.IsValidIndex(Bar.SelectedSlot))
     {
         const auto &Item = Inventory.Slots[Bar.SelectedSlot];
@@ -111,6 +112,7 @@ void FBBBCharacterItemBarProcessor::Update(FBBBCharacterItemUpdateContext &Conte
     const int32 UseSelection =
         Operations.bQuickUse && !bRecoverySelected ? Bar.SelectedThrowableSlot : Bar.SelectedConsumableSlot;
     const int32 Slot = Start + UseSelection;
+    // 临时使用的物品单独记录 不替换主手装备
     if (UseSelection >= 0 && UseSelection < Inventory.ConsumableQuickAccessSlotCount && Inventory.Slots.IsValidIndex(Slot))
     {
         const auto &Item = Inventory.Slots[Slot];

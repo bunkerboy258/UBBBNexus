@@ -6,6 +6,7 @@ void FBBBCharacterInputProcessor::Update(
     FBBBCharacterInputState &InputState,
     FBBBCharacterInputContext &Context) const
 {
+    // 跳跃只认本次按下 这一轮没有新请求就不再重复上一次的跳跃
     Context.Control.bJump = false;
     Process(InputState.PickupGrantLocalControl, Context);
     Process(InputState.PickupGrantAuthorityFact, Context);

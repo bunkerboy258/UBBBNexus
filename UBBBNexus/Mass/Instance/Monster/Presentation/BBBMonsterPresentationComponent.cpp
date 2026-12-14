@@ -59,11 +59,17 @@ bool UBBBMonsterPresentationComponent::BeginCorpsePresentation(const FVector& Ve
     if (!bSimulate)
     {
         const EVisibilityBasedAnimTickOption LivingTickOption = Mesh->VisibilityBasedAnimTickOption;
+        const bool bWasScreenRenderState = Mesh->bUseScreenRenderStateForUpdate;
+        Mesh->bUseScreenRenderStateForUpdate = false;
         Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         Mesh->bEnableUpdateRateOptimizations = false;
         Mesh->bPauseAnims = false;
-        Mesh->TickAnimation(0.35f, false);
+        // 先让动画状态机切到死亡 再走完过渡 避免模型定格在两段姿势之间
+        Mesh->TickAnimation(0.05f, false);
         Mesh->RefreshBoneTransforms();
+        Mesh->TickAnimation(0.5f, false);
+        Mesh->RefreshBoneTransforms();
+        Mesh->bUseScreenRenderStateForUpdate = bWasScreenRenderState;
         Mesh->VisibilityBasedAnimTickOption = LivingTickOption;
         Mesh->bPauseAnims = true;
         Mesh->SetComponentTickEnabled(false);
@@ -89,20 +95,22 @@ bool UBBBMonsterPresentationComponent::BeginCorpsePresentation(const FVector& Ve
             Body->UpdateDampingProperties();
         }
     }
-    const bool bPhysicalHit = Hit.Serial != 0 && Hit.Age <= 0.3f
-        && (!Hit.ImpactImpulse.IsNearlyZero() || !Hit.ImpactVelocity.IsNearlyZero());
-    const FVector ImpactVelocity = bPhysicalHit
+    const bool bFreshHit = Hit.Serial != 0 && Hit.Age <= 0.50f
+        && !Hit.Direction.ContainsNaN() && !Hit.Direction.IsNearlyZero();
+    const FVector ImpactVelocity = bFreshHit
         ? Hit.ImpactVelocity + Hit.ImpactImpulse / FMath::Max(1.0f, Mesh->GetMass()) : FVector::ZeroVector;
-    Mesh->SetAllPhysicsLinearVelocity((Velocity.ContainsNaN() ? FVector::ZeroVector : Velocity.GetClampedToMaxSize(650.0f)) + ImpactVelocity);
-    FVector CollapseImpulse = GetOwner()->GetActorForwardVector() * 100.0f;
-    if (Hit.Serial != 0 && Hit.Age <= 0.3f && !Hit.Direction.ContainsNaN() && !Hit.Position.ContainsNaN())
+    FVector Momentum = Velocity.ContainsNaN() ? FVector::ZeroVector : Velocity.GetClampedToMaxSize(650.0f);
+    const FVector Direction = Hit.Direction.GetSafeNormal();
+    if (bFreshHit)
     {
-        const FVector Direction = Hit.Direction.GetSafeNormal();
-        CollapseImpulse = Direction * 180.0f + FVector::UpVector * 25.0f;
+        Momentum -= Direction * FMath::Min(0.0, FVector::DotProduct(Momentum, Direction));
     }
-    if (!bPhysicalHit)
+    const FVector Push = bFreshHit ? Direction * 430.0f + FVector::UpVector * 70.0f
+        : GetOwner()->GetActorForwardVector() * 100.0f;
+    Mesh->SetAllPhysicsLinearVelocity((Momentum + ImpactVelocity + Push).GetClampedToMaxSize(1350.0f));
+    if (bFreshHit)
     {
-        Mesh->AddImpulse(CollapseImpulse, TEXT("pelvis"), true);
+        Mesh->AddImpulse(Direction * 200.0f, TEXT("pelvis"), true);
     }
     Mesh->WakeAllRigidBodies();
     bCorpseActive = true;
@@ -199,6 +207,7 @@ void UBBBMonsterPresentationComponent::ResetCorpsePresentation()
         Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
         Mesh->AttachToComponent(GetOwner()->GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
         Mesh->SetRelativeTransform(LivingMeshRelativeTransform);
+        Mesh->bEnableUpdateRateOptimizations = true;
         Mesh->bPauseAnims = false;
         Mesh->SetComponentTickEnabled(true);
         Mesh->InitAnim(true);
@@ -252,8 +261,11 @@ void UBBBMonsterPresentationComponent::ApplyMobilityState(const bool bInCrawling
     if (auto* Mesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>())
     {
         FVector Offset = Mesh->GetRelativeLocation();
-        Offset.Z = -InHalfHeight;
-        Mesh->SetRelativeLocation(Offset);
+        if (!FMath::IsNearlyEqual(Offset.Z, -InHalfHeight, 0.05))
+        {
+            Offset.Z = -InHalfHeight;
+            Mesh->SetRelativeLocation(Offset);
+        }
     }
 }
 
@@ -328,7 +340,7 @@ void UBBBMonsterPresentationComponent::ApplyPresentationState(
         }
     }
 
-    // 非循环动作由逻辑时间定位 禁用通知触发 避免不可见时漏伤或重复伤害
+    // 非循环动作用实体记录的时间定位 模型重新出现时不补发中间的通知
     if (!bLooping)
     {
         ActionProgress = FMath::Clamp(InActionProgress, 0.0f, 1.0f);

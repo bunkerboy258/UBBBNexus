@@ -10,7 +10,7 @@ class ABBBCharacter;
 class FBBBCharacterInputProcessor;
 class FBBBCharacterParseSystem;
 
-/** 角色输入解析状态的唯一持有者 */
+/** 暂存还没处理的输入 并保留解析后的控制和相机状态 */
 USTRUCT()
 struct FBBBCharacterParseDomainState final
 {

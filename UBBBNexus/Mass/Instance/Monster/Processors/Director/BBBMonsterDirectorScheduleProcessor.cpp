@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "Engine/Level.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
 #include "MassCommonFragments.h"
 #include "MassExecutionContext.h"
@@ -16,6 +17,7 @@
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Director/BBBMonsterSpawnOwnershipFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Health/BBBMonsterHealthFragment.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Fragments/Spawn/BBBMonsterSpawnInputFragment.h"
+#include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Combat/BBBMonsterTruckCombatSubsystem.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Processors/Spawn/BBBMonsterSpawnProcessor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Presentation/BBBMonsterDirectorModulePresentationActor.h"
 #include "BBBWork/UBBBNexus/Mass/Instance/Monster/Tags/BBBMonsterDirectorTag.h"
@@ -30,74 +32,118 @@ namespace
     }
 
     bool ScheduleModuleRound(FBBBMonsterDirectorFragment& State, FBBBMonsterDirectorActiveEvent& Event,
-        const FBBBMonsterDirectorEventWaveDefinition& Wave, const int32 Slots, const double Now)
+        const FBBBMonsterDirectorEventWaveDefinition& Wave, const int32 Slots, const double Now, const double Scale, const double SoloScale)
     {
-        if (Event.RegionIndex == Wave.RegionIds.Num())
+        if (Event.RoundTarget == 0)
         {
-            ++Event.RoundIndex;
-            Event.RegionIndex = 0;
-            Event.NextSpawnTime = Now + Wave.Interval;
-            return Wave.Rounds == 0 || Event.RoundIndex < Wave.Rounds;
-        }
-        const FName RegionId = Wave.RegionIds[Event.RegionIndex];
-        const auto* Region = State.Regions.FindByPredicate([RegionId](const FBBBMonsterSpawnRegionDefinition& Item)
-        {
-            return Item.Id == RegionId;
-        });
-        const auto* Rules = State.Definition.Get();
-        if (Event.RegionStartedAt < 0.0)
-        {
-            Event.RegionStartedAt = Now;
-        }
-        const bool bComplete = Event.RegionSpawned >= Wave.BatchCount;
-        if (Slots <= 0 && !bComplete)
-        {
-            Event.RegionStartedAt = -1.0;
-            return true;
-        }
-        const bool bTimedOut = Now - Event.RegionStartedAt >= Rules->QueryTimeout * 2.0;
-        if (bComplete || bTimedOut)
-        {
-            if (!bComplete)
+            const double RoundCount = Scale * Wave.BatchCount;
+            Event.RoundTarget = FMath::RoundToInt(RoundCount);
+            if (SoloScale < 1.0)
             {
-                UE_LOG(LogTemp, Warning, TEXT("[BBBMonsterDirector] 事件 %s 第 %d 轮 区域 %s 只生成 %d/%d"),
-                    *Event.EventId.ToString(), Event.RoundIndex + 1, *RegionId.ToString(), Event.RegionSpawned, Wave.BatchCount);
+                // 按累计轮次取整 避免小批量逐轮取整吃掉比例
+                const double SoloRoundCount = RoundCount * SoloScale;
+                Event.RoundTarget = FMath::RoundToInt((Event.RoundIndex + 1) * SoloRoundCount)
+                    - FMath::RoundToInt(Event.RoundIndex * SoloRoundCount);
             }
-            ++Event.RegionIndex;
-            Event.RegionSpawned = 0;
-            Event.RegionStartedAt = -1.0;
-            return true;
+            Event.RegionProgress.SetNum(Wave.RegionIds.Num());
         }
-        if (Region && IsRegionActive(*Region) && Region->SpawnDefinitionOverride.IsValid())
+        constexpr int32 MaxEmptyAttempts = 3;
+        constexpr int32 MultiRegionBatch = 8;
+        const int32 First = Event.RegionIndex + 1;
+        bool bUnfinished = false;
+        for (int32 Offset = 0; Offset < Wave.RegionIds.Num(); ++Offset)
         {
+            const int32 Candidate = (First + Offset) % Wave.RegionIds.Num();
+            auto& Progress = Event.RegionProgress[Candidate];
+            if (Progress.Spawned >= Event.RoundTarget || Progress.EmptyAttempts >= MaxEmptyAttempts)
+            {
+                continue;
+            }
+            bUnfinished = true;
+            if (Slots <= 0)
+            {
+                return true;
+            }
+            const FName RegionId = Wave.RegionIds[Candidate];
+            const auto* Region = State.Regions.FindByPredicate([RegionId](const FBBBMonsterSpawnRegionDefinition& Item)
+            {
+                return Item.Id == RegionId;
+            });
+            if (!Region || !IsRegionActive(*Region) || !Region->SpawnDefinitionOverride.IsValid())
+            {
+                ++Progress.EmptyAttempts;
+                continue;
+            }
+            Event.RegionIndex = Candidate;
             auto& Request = State.Queue.AddDefaulted_GetRef();
             Request.Source = EBBBMonsterSpawnSource::EventWave;
             Request.EventId = Event.EventId;
             Request.Definition = Region->SpawnDefinitionOverride;
             Request.Regions.Add(*Region);
-            Request.Count = FMath::Min(Wave.BatchCount - Event.RegionSpawned, Slots);
+            const int32 BatchLimit = Wave.RegionIds.Num() > 1 ? MultiRegionBatch : 512;
+            Request.Count = FMath::Min3(Event.RoundTarget - Progress.Spawned, Slots, BatchLimit);
             Request.InitialTargetPlayerId = Event.InitialTargetPlayerId;
-            Request.bAlertOnSpawn = true;
+            Request.bAlertOnSpawn = Wave.bAlertOnSpawn;
+            Event.NextSpawnTime = Now + State.Definition->RetryInterval;
+            return true;
         }
-        Event.NextSpawnTime = Now + Rules->RetryInterval;
-        return true;
+        if (bUnfinished)
+        {
+            Event.NextSpawnTime = Now + State.Definition->RetryInterval;
+            return true;
+        }
+        for (int32 Index = 0; Index < Event.RegionProgress.Num(); ++Index)
+        {
+            if (Event.RegionProgress[Index].Spawned < Event.RoundTarget)
+            {
+                UE_LOG(LogTemp, Warning, TEXT("[BBBMonsterDirector] 事件 %s 第 %d 轮 区域 %s 只生成 %d/%d"),
+                    *Event.EventId.ToString(), Event.RoundIndex + 1, *Wave.RegionIds[Index].ToString(),
+                    Event.RegionProgress[Index].Spawned, Event.RoundTarget);
+            }
+        }
+        ++Event.RoundIndex;
+        Event.RoundTarget = 0;
+        Event.RegionProgress.Reset();
+        Event.NextSpawnTime = Now + Wave.Interval;
+        return Wave.Rounds == 0 || Event.RoundIndex < Wave.Rounds;
     }
 
     struct FPlayerObserver
     {
         FVector Location = FVector::ZeroVector;
+        bool bNearTruck = false;
+    };
+
+    struct FObserverView
+    {
         FVector ViewLocation = FVector::ZeroVector;
         FVector ViewDirection = FVector::ForwardVector;
     };
 
-    void CollectPlayers(UWorld& World, TArray<FPlayerObserver>& OutPlayers)
+    struct FReclaimDistances
     {
-        OutPlayers.Reset();
+        double GlobalSquared = 0.0;
+        double ConvoySquared = 0.0;
+        double RoadStockSquared = 0.0;
+        FBox CoveredRoadBounds = FBox(ForceInit);
+    };
+
+    void CollectPlayers(UWorld& World, const AActor* Truck, TArray<FPlayerObserver>& Players,
+        TArray<FObserverView, TInlineAllocator<8>>& Views)
+    {
+        constexpr double ConvoyPlayerRadius = 2600.0;
         for (FConstPlayerControllerIterator It = World.GetPlayerControllerIterator(); It; ++It)
         {
             const APlayerController* Controller = It->Get();
+            if (Controller && Controller->GetViewTarget())
+            {
+                auto& View = Views.AddDefaulted_GetRef();
+                FRotator ViewRotation;
+                Controller->GetPlayerViewPoint(View.ViewLocation, ViewRotation);
+                View.ViewDirection = ViewRotation.Vector();
+            }
             const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
-            if (!Pawn || !Pawn->CanBeDamaged())
+            if (!Pawn || Controller->IsInState(NAME_Spectating))
             {
                 continue;
             }
@@ -105,13 +151,41 @@ namespace
             {
                 continue;
             }
-            FPlayerObserver Observer;
-            Observer.Location = Pawn->GetActorLocation();
-            FRotator ViewRotation;
-            Controller->GetPlayerViewPoint(Observer.ViewLocation, ViewRotation);
-            Observer.ViewDirection = ViewRotation.Vector();
-            OutPlayers.Add(Observer);
+            const FVector Location = Pawn->GetActorLocation();
+            const bool bNearTruck = Truck && FVector::DistSquared(Location, Truck->GetActorLocation()) <= FMath::Square(ConvoyPlayerRadius);
+            Players.Add({Location, bNearTruck});
         }
+    }
+
+    bool IsHiddenFromAll(const UWorld& World, const FVector& Location, const TArray<FObserverView, TInlineAllocator<8>>& Views,
+        const FCollisionQueryParams& Params, int32& RemainingTraces)
+    {
+        for (const FObserverView& View : Views)
+        {
+            const FVector ToMonster = Location - View.ViewLocation;
+            if (ToMonster.SizeSquared() < FMath::Square(2000.0))
+            {
+                return false;
+            }
+            if (FVector::DotProduct(ToMonster.GetSafeNormal(), View.ViewDirection) < 0.35)
+            {
+                continue;
+            }
+            const FVector VerticalSample = FVector::UpVector * 85.0;
+            for (const FVector& Point : {Location, Location + VerticalSample, Location - VerticalSample})
+            {
+                if (RemainingTraces == 0)
+                {
+                    return false;
+                }
+                --RemainingTraces;
+                if (!World.LineTraceTestByChannel(View.ViewLocation, Point, ECC_Visibility, Params))
+                {
+                    return false;
+                }
+            }
+        }
+        return !Views.IsEmpty();
     }
 
     int32 RequestPriority(const EBBBMonsterSpawnSource Source)
@@ -127,6 +201,16 @@ namespace
         default:
             return 0;
         }
+    }
+
+    double ClosestObserverDistance(const FBBBMonsterSpawnRegionDefinition& Region, const TArray<FPlayerObserver>& Players)
+    {
+        double Distance = TNumericLimits<double>::Max();
+        for (const FPlayerObserver& Player : Players)
+        {
+            Distance = FMath::Min(Distance, static_cast<double>(Region.DistanceToPoint(Player.Location)));
+        }
+        return Distance;
     }
 
     void BuildPlayerRingRegions(const TArray<FPlayerObserver>& Players, const float Radius, const float HalfHeight,
@@ -183,13 +267,20 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
 {
     UWorld* World = Context.GetWorld();
     const double Now = World->GetTimeSeconds();
+    const auto* TruckCombat = World->GetSubsystem<UBBBMonsterTruckCombatSubsystem>();
+    const auto* AdvancingTruck = TruckCombat ? TruckCombat->GetAdvancingTruck(Now) : nullptr;
+    const FVector TruckLocation = AdvancingTruck ? AdvancingTruck->GetActorLocation() : FVector::ZeroVector;
+    const FVector TruckForward = AdvancingTruck ? AdvancingTruck->GetActorForwardVector().GetSafeNormal2D() : FVector::ZeroVector;
     TArray<FPlayerObserver> Players;
-    CollectPlayers(*World, Players);
+    TArray<FObserverView, TInlineAllocator<8>> Views;
+    CollectPlayers(*World, AdvancingTruck, Players, Views);
     const int32 PlayerCount = Players.Num();
+    const AGameStateBase* GameState = World->GetGameState();
+    const bool bSolo = World->GetNetMode() == NM_Standalone || (GameState && GameState->PlayerArray.Num() == 1);
 
     int32 Reserved = 0;
     int32 WorldLimit = MAX_int32;
-    TMap<FGuid, float> DespawnDistances;
+    TMap<FGuid, FReclaimDistances> DespawnDistances;
     DirectorQuery.ForEachEntityChunk(Context, [&Reserved, &WorldLimit, &DespawnDistances](FMassExecutionContext& Chunk)
     {
         const auto States = Chunk.GetFragmentView<FBBBMonsterDirectorFragment>();
@@ -202,7 +293,12 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                 WorldLimit = FMath::Min(WorldLimit, Definition->WorldMaxAlive);
                 if (Definition->DespawnDistance > 0.0f && States[Index].InstanceId.IsValid())
                 {
-                    DespawnDistances.Add(States[Index].InstanceId, Definition->DespawnDistance);
+                    const double Radius = Definition->DespawnDistance;
+                    const double ConvoyRadius = Definition->ConvoyDespawnDistance;
+                    const double RoadStockRadius = Definition->CoveredRoadActivationDistance;
+                    DespawnDistances.Add(States[Index].InstanceId,
+                        {FMath::Square(Radius), FMath::Square(ConvoyRadius > 0.0 ? FMath::Min(Radius, ConvoyRadius) : Radius),
+                            FMath::Square(RoadStockRadius + 4500.0), Definition->CoveredRoadPopulationBounds});
                 }
             }
         }
@@ -210,9 +306,18 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
 
     TMap<FGuid, int32> DirectorAlive;
     TMap<TPair<FGuid, FName>, int32> EventAlive;
+    TMap<TPair<FGuid, uint32>, TArray<FName>> UnloadedPlacements;
     int32 WorldAlive = 0;
+    constexpr uint8 ReclaimSliceCount = 8;
+    const uint8 CurrentReclaimSlice = ReclaimSlice;
+    ReclaimSlice = (ReclaimSlice + 1) % ReclaimSliceCount;
     FCollisionQueryParams VisibilityParams(SCENE_QUERY_STAT(BBBMonsterDirectorDespawn), false);
-    MonsterQuery.ForEachEntityChunk(Context, [World, &Players, &DespawnDistances, &DirectorAlive, &EventAlive, &WorldAlive, &VisibilityParams](FMassExecutionContext& Chunk)
+    VisibilityParams.MobilityType = EQueryMobilityType::Static;
+    int32 RemainingVisibilityTraces = 24;
+    int32 RemainingReclaims = 12;
+    MonsterQuery.ForEachEntityChunk(Context, [World, &Players, &Views, &DespawnDistances, &DirectorAlive, &EventAlive, &WorldAlive,
+        &VisibilityParams, &UnloadedPlacements, &RemainingVisibilityTraces, &RemainingReclaims, CurrentReclaimSlice,
+        TruckLocation, TruckForward](FMassExecutionContext& Chunk)
     {
         const auto Transforms = Chunk.GetFragmentView<FTransformFragment>();
         const auto Health = Chunk.GetFragmentView<FBBBMonsterHealthFragment>();
@@ -224,33 +329,31 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                 continue;
             }
             const FGuid OwnerId = Ownership[Index].DirectorId;
-            if (!Players.IsEmpty() && OwnerId.IsValid())
+            if (RemainingReclaims > 0 && !Players.IsEmpty() && OwnerId.IsValid()
+                && Chunk.GetEntity(Index).Index % ReclaimSliceCount == CurrentReclaimSlice)
             {
-                if (const float* DespawnDist = DespawnDistances.Find(OwnerId); DespawnDist && *DespawnDist > 0.0f)
+                if (const FReclaimDistances* Distances = DespawnDistances.Find(OwnerId))
                 {
                     const FVector Location = Transforms[Index].GetTransform().GetLocation();
-                    const double DespawnDistSq = FMath::Square(static_cast<double>(*DespawnDist));
-                    bool bTooFarFromAll = true;
-                    bool bVisibleToAny = false;
-                    for (const auto& Player : Players)
+                    const bool bBehindTruck = Distances->ConvoySquared < Distances->GlobalSquared
+                        && FVector::DotProduct((Location - TruckLocation).GetSafeNormal2D(), TruckForward) < -0.15;
+                    const bool bCoveredRoadPopulation = Ownership[Index].Source == EBBBMonsterSpawnSource::Population
+                        && Distances->CoveredRoadBounds.IsValid && Distances->CoveredRoadBounds.IsInsideOrOn(Location);
+                    const bool bTooFarFromAll = !Players.ContainsByPredicate([&](const FPlayerObserver& Player)
                     {
-                        if (FVector::DistSquared(Location, Player.Location) <= DespawnDistSq)
-                        {
-                            bTooFarFromAll = false;
-                            break;
-                        }
-                        if (FVector::DotProduct((Location - Player.ViewLocation).GetSafeNormal(), Player.ViewDirection) >= 0.45f)
-                        {
-                            FHitResult Hit;
-                            if (!World->LineTraceSingleByChannel(Hit, Player.ViewLocation, Location, ECC_Visibility, VisibilityParams))
-                            {
-                                bVisibleToAny = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (bTooFarFromAll && !bVisibleToAny)
+                        const double RadiusSquared = bBehindTruck && Player.bNearTruck ? Distances->ConvoySquared : Distances->GlobalSquared;
+                        const double DistanceSquared = FVector::DistSquared(Location, Player.Location);
+                        // 覆盖路段持续上坡 仍在下方的玩家需要保留前方预铺怪
+                        return DistanceSquared <= RadiusSquared || (bCoveredRoadPopulation
+                            && Location.Z > Player.Location.Z + 250.0 && DistanceSquared <= Distances->RoadStockSquared);
+                    });
+                    if (bTooFarFromAll && IsHiddenFromAll(*World, Location, Views, VisibilityParams, RemainingVisibilityTraces))
                     {
+                        if (!Ownership[Index].StreamedPlacementId.IsNone())
+                        {
+                            UnloadedPlacements.FindOrAdd({OwnerId, Ownership[Index].Generation}).Add(Ownership[Index].StreamedPlacementId);
+                        }
+                        --RemainingReclaims;
                         Chunk.Defer().DestroyEntity(Chunk.GetEntity(Index));
                         continue;
                     }
@@ -268,7 +371,7 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
         }
     });
 
-    DirectorQuery.ForEachEntityChunk(Context, [World, Now, PlayerCount, &Players, &DirectorAlive, &EventAlive, &Reserved, WorldAlive, WorldLimit](FMassExecutionContext& Chunk)
+    DirectorQuery.ForEachEntityChunk(Context, [World, Now, PlayerCount, bSolo, &Players, &DirectorAlive, &EventAlive, &Reserved, WorldAlive, WorldLimit, &UnloadedPlacements](FMassExecutionContext& Chunk)
     {
         auto States = Chunk.GetMutableFragmentView<FBBBMonsterDirectorFragment>();
         auto Spawns = Chunk.GetMutableFragmentView<FBBBMonsterDirectorSpawnFragment>();
@@ -279,6 +382,13 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
             auto& Spawn = Spawns[Index];
             auto& Job = Jobs[Index];
             State.Alive = DirectorAlive.FindRef(State.InstanceId);
+            if (const auto* Unloaded = UnloadedPlacements.Find({State.InstanceId, State.Generation}))
+            {
+                for (const FName Id : *Unloaded)
+                {
+                    State.ActivatedPopulationRegionIds.Remove(Id);
+                }
+            }
 
             const auto* Definition = State.Definition.Get();
             if (!Definition || !State.bRunning)
@@ -288,6 +398,9 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
             if (Spawn.Reserved > 0 && !Job.bCreating && Now - Spawn.StartedAt >= Definition->QueryTimeout)
             {
                 Reserved -= FMath::Max(0, Spawn.Reserved - Spawn.Accounted);
+                State.FinishModuleRequest(Spawn.EventId, Spawn.Accounted);
+                State.FinishPopulationRequest(Spawn.PendingPopulationId, Spawn.Accounted, Now);
+                Spawn.PendingPopulationId = NAME_None;
                 Spawn.Reserved = 0;
                 ++Spawn.RequestId;
                 Job.bActive = false;
@@ -302,12 +415,13 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
             const double Scale = (Definition->AdditionalPlayerScale > 0.0f && PlayerCount > 1)
                 ? (1.0 + static_cast<double>(Definition->AdditionalPlayerScale) * (PlayerCount - 1)) : 1.0;
 
-            // 1. 固有僵尸通道：玩家靠近未激活的固有区时一次性入队
+            // 玩家第一次靠近固定区域时 把这一区的生成请求放进队列
             for (const auto& Region : State.Regions)
             {
                 const bool bPlaced = Region.Role == EBBBMonsterSpawnRegionRole::Placed;
                 if ((!bPlaced && Region.Role != EBBBMonsterSpawnRegionRole::Population)
-                    || !IsRegionActive(Region) || State.ActivatedPopulationRegionIds.Contains(Region.Id))
+                    || !IsRegionActive(Region) || State.ActivatedPopulationRegionIds.Contains(Region.Id)
+                    || Now < State.PopulationRetryAt.FindRef(Region.Id))
                 {
                     continue;
                 }
@@ -318,30 +432,28 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                     continue;
                 }
                 const double Radius = Region.ActivationRadius > 0.0f ? Region.ActivationRadius : Definition->PopulationActivationRadius;
-                bool bTrigger = bPlaced || (Players.IsEmpty() && PopDef->bAllowWithoutObservers);
-                for (const auto& Player : Players)
-                {
-                    if (Region.DistanceToPoint(Player.Location) <= Radius)
-                    {
-                        bTrigger = true;
-                        break;
-                    }
-                }
+                bool bTrigger = (bPlaced && !PopDef->bAvoidVisible) || (Players.IsEmpty() && PopDef->bAllowWithoutObservers);
+                bTrigger |= ClosestObserverDistance(Region, Players) <= Radius;
                 if (!bTrigger)
                 {
                     continue;
                 }
                 State.ActivatedPopulationRegionIds.Add(Region.Id);
+                State.PopulationRetryAt.Remove(Region.Id);
                 FBBBMonsterDirectorQueuedRequest Req;
                 Req.Source = EBBBMonsterSpawnSource::Population;
                 Req.Definition = PopDef;
                 Req.Regions.Add(Region);
-                Req.Count = FMath::Clamp(Region.PopulationCount, 1, 512);
-                Req.bAlertOnSpawn = false;
+                Req.Count = FMath::Clamp(bPlaced ? Region.PopulationCount : FMath::RoundToInt(Region.PopulationCount * Scale), 1, 512);
+                if (PopDef->bAvoidVisible)
+                {
+                    Req.Count = State.PopulationRemaining.FindOrAdd(Region.Id, Req.Count);
+                }
+                Req.bAlertOnSpawn = Region.bAlertOnSpawn;
                 State.Queue.Add(MoveTemp(Req));
             }
 
-            // 2. 预制事件波次通道
+            // 按预设事件各自的进度检查是否该开始下一轮
             for (int32 EventIdx = State.ActiveEvents.Num() - 1; EventIdx >= 0; --EventIdx)
             {
                 auto& Event = State.ActiveEvents[EventIdx];
@@ -362,10 +474,13 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                 }
                 const int32 CurrentEventAlive = EventAlive.FindRef(TPair<FGuid, FName>(State.InstanceId, Event.EventId));
                 const int32 WorldSlots = FMath::Max(0, WorldLimit - WorldAlive - Reserved);
+                const float* SoloMultiplier = bSolo ? Definition->SoloEventCountScales.Find(Event.EventId) : nullptr;
+                const double SoloScale = SoloMultiplier ? FMath::Clamp(static_cast<double>(*SoloMultiplier), 0.01, 1.0) : 1.0;
                 if (WaveDef->Rounds != INDEX_NONE)
                 {
-                    const int32 Slots = FMath::Min(WorldSlots, WaveDef->MaxAlive - CurrentEventAlive);
-                    if (!ScheduleModuleRound(State, Event, *WaveDef, Slots, Now))
+                    const int32 EventLimit = FMath::RoundToInt32(FMath::Min(Scale * WaveDef->MaxAlive, static_cast<double>(WorldLimit)));
+                    const int32 Slots = FMath::Min(WorldSlots, EventLimit - CurrentEventAlive);
+                    if (!ScheduleModuleRound(State, Event, *WaveDef, Slots, Now, Scale, SoloScale))
                     {
                         State.ActiveEvents.RemoveAt(EventIdx);
                     }
@@ -379,6 +494,17 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                     if (ScaledWave.TotalCount > 0)
                     {
                         ScaledWave.TotalCount = FMath::RoundToInt32(Scale * ScaledWave.TotalCount);
+                    }
+                }
+                if (SoloScale < 1.0)
+                {
+                    if (ScaledWave.TotalCount > 0)
+                    {
+                        ScaledWave.TotalCount = FMath::Max(1, FMath::RoundToInt32(SoloScale * ScaledWave.TotalCount));
+                    }
+                    if (ScaledWave.TotalCount == 0 && ScaledWave.Mode == EBBBMonsterDirectorEventWaveMode::Sustained)
+                    {
+                        ScaledWave.BatchCount = FMath::Max(1, FMath::RoundToInt32(SoloScale * ScaledWave.BatchCount));
                     }
                 }
                 if (ScaledWave.TotalCount > 0 && Event.Spawned >= ScaledWave.TotalCount)
@@ -421,14 +547,13 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                 Req.Regions = MoveTemp(TargetRegions);
                 Req.Count = RequestCount;
                 Req.InitialTargetPlayerId = Event.InitialTargetPlayerId;
-                Req.bAlertOnSpawn = true;
+                Req.bAlertOnSpawn = WaveDef->bAlertOnSpawn;
                 State.Queue.Add(MoveTemp(Req));
                 Event.NextSpawnTime = Now + WaveDef->Interval;
             }
 
-            // 3. 动态波次通道
-            if (Definition->bEnableDynamicHorde && (Definition->bModuleLayout || Definition->DynamicHordeSpawnDefinition)
-                && !State.bDynamicHordePaused)
+            // 动态波次从已登记的环境区域里选位置
+            if (Definition->bEnableDynamicHorde && !State.bDynamicHordePaused)
             {
                 const bool bPausedByEvent = Definition->bPauseDynamicHordeDuringEvent && !State.ActiveEvents.IsEmpty();
                 if (bPausedByEvent)
@@ -453,34 +578,26 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                     {
                         FBBBMonsterDirectorQueuedRequest Req;
                         Req.Source = EBBBMonsterSpawnSource::DynamicHorde;
-                        if (Definition->bModuleLayout)
+                        TArray<const FBBBMonsterSpawnRegionDefinition*> Eligible;
+                        for (const auto& Region : State.Regions)
                         {
-                            TArray<const FBBBMonsterSpawnRegionDefinition*> Eligible;
-                            for (const auto& Region : State.Regions)
-                            {
-                                if (Region.Role == EBBBMonsterSpawnRegionRole::Ambient && IsRegionActive(Region)
-                                    && Players.ContainsByPredicate([&](const FPlayerObserver& Player)
-                                    {
-                                        return Region.DistanceToPoint(Player.Location) <= Definition->DynamicHordeSampleRadius;
-                                    }))
+                            if (Region.Role == EBBBMonsterSpawnRegionRole::Ambient && IsRegionActive(Region)
+                                && Players.ContainsByPredicate([&](const FPlayerObserver& Player)
                                 {
-                                    Eligible.Add(&Region);
-                                }
-                            }
-                            if (!Eligible.IsEmpty())
+                                    return Region.DistanceToPoint(Player.Location) <= Definition->DynamicHordeSampleRadius;
+                                }))
                             {
-                                const auto& Region = *Eligible[State.DynamicHordeCounter % Eligible.Num()];
-                                Req.Definition = Region.SpawnDefinitionOverride;
-                                Req.Regions.Add(Region);
+                                Eligible.Add(&Region);
                             }
                         }
-                        else
+                        if (!Eligible.IsEmpty())
                         {
-                            Req.Definition = Definition->DynamicHordeSpawnDefinition;
-                            BuildPlayerRingRegions(Players, Definition->DynamicHordeSampleRadius, Definition->DynamicHordeSampleHalfHeight, Req.Regions);
+                            const auto& Region = *Eligible[State.DynamicHordeCounter % Eligible.Num()];
+                            Req.Definition = Region.SpawnDefinitionOverride;
+                            Req.Regions.Add(Region);
                         }
                         Req.Count = FMath::Clamp(FMath::RoundToInt32(Scale * Definition->DynamicHordeBatchCount), 1, 512);
-                        Req.bAlertOnSpawn = true;
+                        Req.bAlertOnSpawn = Definition->bDynamicHordeAlertOnSpawn;
                         if (!Req.Regions.IsEmpty())
                         {
                             State.Queue.Add(MoveTemp(Req));
@@ -491,15 +608,40 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                 }
             }
 
-            // 4. 从内部短队列按优先级消费下一条刷怪请求
+            // 上面几种来源共用一条队列 这里按优先级取下一次申请
             if (Spawn.Reserved > 0 || Job.bCreating || State.Queue.IsEmpty())
+            {
+                continue;
+            }
+            State.Queue.RemoveAll([&](const FBBBMonsterDirectorQueuedRequest& Request)
+            {
+                if (Players.IsEmpty() || Request.Source != EBBBMonsterSpawnSource::Population || Request.Regions.IsEmpty()
+                    || !Request.Definition.IsValid() || !Request.Definition->bAvoidVisible)
+                {
+                    return false;
+                }
+                const auto& Region = Request.Regions[0];
+                const float Radius = Region.ActivationRadius > 0.0f ? Region.ActivationRadius : Definition->PopulationActivationRadius;
+                if (ClosestObserverDistance(Region, Players) <= Radius + 1500.0f)
+                {
+                    return false;
+                }
+                State.ActivatedPopulationRegionIds.Remove(Region.Id);
+                return true;
+            });
+            if (State.Queue.IsEmpty())
             {
                 continue;
             }
             int32 BestQueueIndex = 0;
             for (int32 QueueIndex = 1; QueueIndex < State.Queue.Num(); ++QueueIndex)
             {
-                if (RequestPriority(State.Queue[QueueIndex].Source) > RequestPriority(State.Queue[BestQueueIndex].Source))
+                const auto& Candidate = State.Queue[QueueIndex];
+                const auto& Best = State.Queue[BestQueueIndex];
+                if (RequestPriority(Candidate.Source) > RequestPriority(Best.Source)
+                    || (Candidate.Source == EBBBMonsterSpawnSource::Population && Best.Source == Candidate.Source
+                        && !Candidate.Regions.IsEmpty() && !Best.Regions.IsEmpty()
+                        && ClosestObserverDistance(Candidate.Regions[0], Players) < ClosestObserverDistance(Best.Regions[0], Players)))
                 {
                     BestQueueIndex = QueueIndex;
                 }
@@ -510,15 +652,27 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
                 State.Reason = TEXT("等待世界存活额度");
                 continue;
             }
+            const auto& Next = State.Queue[BestQueueIndex];
+            constexpr int32 RoadStockWaveReserve = 80;
+            const bool bRemoteRoadStock = Next.Source == EBBBMonsterSpawnSource::Population && !Next.Regions.IsEmpty()
+                && Next.Regions[0].bUseLocalNavigationAnchor
+                && ClosestObserverDistance(Next.Regions[0], Players) > Definition->DespawnDistance;
+            const int32 AvailableSlots = bRemoteRoadStock ? WorldSlots - RoadStockWaveReserve : WorldSlots;
+            if (AvailableSlots <= 0)
+            {
+                continue;
+            }
             FBBBMonsterDirectorQueuedRequest NextReq = MoveTemp(State.Queue[BestQueueIndex]);
             State.Queue.RemoveAt(BestQueueIndex);
             const auto* SpawnDef = NextReq.Definition.Get();
-            const int32 FinalCount = FMath::Min(NextReq.Count, WorldSlots);
+            const int32 FinalCount = FMath::Min(NextReq.Count, AvailableSlots);
             if (!SpawnDef || FinalCount <= 0 || NextReq.Regions.IsEmpty())
             {
                 continue;
             }
             ++Spawn.RequestId;
+            Spawn.PendingPopulationId = NextReq.Source == EBBBMonsterSpawnSource::Population && SpawnDef->bAvoidVisible
+                ? NextReq.Regions[0].Id : NAME_None;
             Spawn.Source = NextReq.Source;
             Spawn.EventId = NextReq.EventId;
             Spawn.Reserved = FinalCount;
@@ -538,6 +692,7 @@ void UBBBMonsterDirectorScheduleProcessor::Execute(FMassEntityManager&, FMassExe
             Packet.Count = FinalCount;
             Packet.Regions = MoveTemp(NextReq.Regions);
             Packet.ExcludeRegions = State.ExcludeRegions;
+            // 导演决定要来多少只 具体在哪儿出生由 SpawnProcessor 选点
             World->GetSubsystem<UBBBMassSubsystem>()->SubmitInput(Chunk.GetEntity(Index), MoveTemp(Packet));
             Reserved += FinalCount;
             State.Reason = TEXT("已提交刷怪请求");

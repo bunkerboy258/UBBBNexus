@@ -6,20 +6,25 @@
 
 struct FBBBSMGParseUpdateContext;
 
-/** 固定槽位存储与按序解析 */
+/** 提交时分类存放输入 更新时再按顺序检查和应用 */
 class FBBBSMGParseProcessor final
 {
 public:
-    /** @param Context	本帧依赖 @return 无 */
+    /** @param Context	本轮装备数据和控制身份 @return 无 处理收到的输入 */
     static void Update(FBBBSMGParseUpdateContext &Context);
 
-    /** @param Data	本类装备的黑板 @return 无 */
+    /** @param Data	当前装备的运行数据 @return 无 清空等待解析的输入 */
     static void Clear(FBBBSMGRuntimeData &Data);
 
-    /** @param Data	本类装备的黑板 @param Packet	本帧输入 @return 无 仅贡献输入 */
+    /**
+     * @param Data		接收输入的装备数据
+     * @param Packet	本次提交的包
+     * @return 无 按包的类型找到对应的输入槽
+     */
     template<typename TPacket>
     static void Submit(FBBBSMGRuntimeData &Data, TPacket Packet)
     {
+        // 包的类型决定用哪个槽 按键次数累加 动画通知按收到的顺序保留编号
         auto &Slot = Select(Data.Parse.InputState, Packet);
         if constexpr (std::is_same_v<TPacket, FBBBSMGPrimaryLocalControlPacket>)
         {
@@ -91,6 +96,7 @@ public:
             }
             else
             {
+                // 只需要当前值的输入直接换成最新一份
                 Slot.Packet = MoveTemp(Packet);
             }
         }

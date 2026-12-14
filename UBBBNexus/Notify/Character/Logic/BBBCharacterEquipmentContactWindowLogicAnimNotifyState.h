@@ -2,7 +2,7 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBCharacterEquipmentContactWindowLogicAnimNotifyState.generated.h"
 class ABBBEquipment;
-/** 装备伤害窗口通知 只向直接持有角色提交事实 */
+/** 只在动画指定的区间通知角色开始或结束接触检测 */
 UCLASS(meta = (DisplayName = "装备伤害窗口"))
 class ABBB_EVAC_API UBBBCharacterEquipmentContactWindowLogicAnimNotifyState final : public UAnimNotifyState
 {

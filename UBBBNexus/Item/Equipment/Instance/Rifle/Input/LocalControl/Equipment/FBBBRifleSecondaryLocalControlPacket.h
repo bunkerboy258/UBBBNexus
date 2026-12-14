@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionInputState.h"
 
-/** 步枪Reload输入效果 */
+/** 记录这次换弹请求 等动作处理器检查当前状态 */
 struct FBBBRifleSecondaryLocalControlPacket final : public FBBBEquipmentSecondaryLocalControlPacket<FBBBRifleSecondaryLocalControlPacket>
 {
     /** @return 输入数据有效 */

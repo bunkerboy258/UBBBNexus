@@ -32,7 +32,7 @@ struct FBBBSniperFireAuthorityFactPacket;
 struct FBBBSniperReloadStartAuthorityFactPacket;
 struct FBBBSniperReloadEndAuthorityFactPacket;
 
-/** 狙击枪实例的唯一运行时根 */
+/** 狙击枪自己保存运行数据 收到角色的通用请求后转成自己的输入包 */
 UCLASS(Blueprintable)
 class ABBB_EVAC_API ABBBSniperEquipment final : public ABBBEquipment
 {
@@ -60,7 +60,7 @@ public:
     /**
      * 提交狙击枪输入
      * @param Packet	待提交的输入包
-     * @return 无 仅贡献输入
+     * @return 无 先记录输入 等解析时处理
      */
     template<typename TPacket>
     void SubmitInput(TPacket &&Packet)

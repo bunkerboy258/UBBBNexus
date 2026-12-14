@@ -18,6 +18,8 @@ void FBBBShotgunNetworkSystem::Update(ABBBShotgunEquipment &Equipment)
 
     const auto *Owner = Cast<ABBBCharacter>(Equipment.GetOwner());
     const bool bAuthority = Owner && Owner->HasNetworkAuthority();
+    // 本机操作需要上报或直接分发 房主还要转发其他玩家的结果
+    // 客机上的镜像到这里就不再往外发
     if (Context.bCausal && bAuthority)
     {
         FBBBShotgunNetworkProcessor::Update(Context);

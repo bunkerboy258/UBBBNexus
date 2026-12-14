@@ -4,7 +4,7 @@
 #include "BBBCharacterReadabilityPrimitive.generated.h"
 class USkeletalMeshComponent;
 
-/** 接管角色可读性显示前的机械属性 */
+/** 先记下组件原来的深度和模板设置 关闭轮廓显示时还要还原 */
 USTRUCT()
 struct FBBBCharacterReadabilityPrimitive
 {

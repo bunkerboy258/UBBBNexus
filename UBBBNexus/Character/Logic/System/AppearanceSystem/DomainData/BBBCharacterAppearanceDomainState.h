@@ -8,7 +8,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceLoadState.h"
 #include "BBBCharacterAppearanceDomainState.generated.h"
 
-/** 角色外观全部状态的唯一直接持有者 */
+/** 保存角色选好的外观和本机显示状态 资源还在加载时两者可能不同 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterAppearanceDomainState final
 {

@@ -14,6 +14,7 @@ void FBBBCharacterRecoveryMovementProcessor::Update(FBBBCharacterLocomotionUpdat
     auto &State = Context.Data.Locomotion.LocomotionState;
     auto &Character = Context.Character;
     auto &Movement = Context.Movement;
+    // 同一次物理状态切换只恢复一次 否则后续帧会反复重置移动
     if (State.AppliedPhysicalTransition != Result.Transition)
     {
         State.AppliedPhysicalTransition = Result.Transition;

@@ -9,6 +9,7 @@ void FBBBAccelerationObservationProcessor::Update(FBBBCharacterNetworkUpdateCont
 {
     auto &Observation = Context.Data.Network.AccelerationObservationState;
     const auto &Identity = Context.NetworkIdentityState;
+    // 加速度在控制角色的机器上采集 其他机器不用再从本地输入推算
     if (!Identity.bLocallyControlled)
     {
         // 主机分发收到的新结果 不以镜像 CMC 的加速度覆盖控制者事实

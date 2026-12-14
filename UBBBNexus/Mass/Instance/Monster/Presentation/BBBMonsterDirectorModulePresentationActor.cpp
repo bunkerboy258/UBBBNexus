@@ -1,4 +1,5 @@
 #include "BBBMonsterDirectorModulePresentationActor.h"
+#include "BBBMonsterDirectorBillboardComponent.h"
 #include "BBBMonsterDirectorPresentationActor.h"
 #include "Components/BoxComponent.h"
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
@@ -16,6 +17,16 @@ ABBBMonsterDirectorModulePresentationActor::ABBBMonsterDirectorModulePresentatio
     Bounds->SetCanEverAffectNavigation(false);
     Bounds->SetHiddenInGame(true);
     Bounds->OnComponentBeginOverlap.AddDynamic(this, &ThisClass::OnEntered);
+
+#if WITH_EDITORONLY_DATA
+    EditorIcon = CreateEditorOnlyDefaultSubobject<UBBBMonsterDirectorBillboardComponent>(TEXT("DirectorIcon"));
+    if (EditorIcon)
+    {
+        EditorIcon->SetupAttachment(Bounds);
+        EditorIcon->bIsScreenSizeScaled = true;
+        EditorIcon->SetIsVisualizationComponent(true);
+    }
+#endif
 }
 
 void ABBBMonsterDirectorModulePresentationActor::Arm(ABBBMonsterDirectorPresentationActor& OwnerDirector)
@@ -33,8 +44,9 @@ void ABBBMonsterDirectorModulePresentationActor::OnEntered(UPrimitiveComponent*,
     const auto* Player = Cast<ABBBCharacter>(Other);
     if (Director.IsValid() && Player && Player->IsPlayerControlled()
         && Player->GetLifePhase() == EBBBCharacterLifePhase::Alive
-        && Director->TriggerEventWave(GetModuleId(), Player->GetPlayerState()))
+        && Director->TriggerEventWave(GetEventId(), Player->GetPlayerState()))
     {
+        // 确认导演接受了事件后再关闭触发区 防止多人先后进入重复触发
         Bounds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     }
 }

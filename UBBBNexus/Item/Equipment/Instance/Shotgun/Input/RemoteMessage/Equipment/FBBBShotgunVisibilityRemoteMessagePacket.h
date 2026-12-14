@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/RemoteMessage/Equipment/FBBBEquipmentVisibilityRemoteMessagePacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Logic/System/ActionSystem/DomainData/States/BBBShotgunActionState.h"
 
-/** 只还原更新的网格显示结果 */
+/** 控制端上报的模型显隐状态 只接受较新的版本 */
 struct FBBBShotgunVisibilityRemoteMessagePacket final : public FBBBEquipmentVisibilityRemoteMessagePacket<FBBBShotgunVisibilityRemoteMessagePacket>
 {
     /** @return 结果数组完整且版本有效 */

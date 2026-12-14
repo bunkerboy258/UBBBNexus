@@ -45,6 +45,7 @@ void UBBBSlimeNetworkObservationProcessor::Execute(FMassEntityManager&, FMassExe
     {
         return;
     }
+    // 把这次仍有效的黏液收集成一份列表 远端按实例编号对应
     TArray<FBBBSlimeFact> States;
     SlimeQuery.ForEachEntityChunk(Context, [&](FMassExecutionContext& Chunk)
     {

@@ -8,11 +8,6 @@ class ABBBRevolverEquipment;
 class FBBBRevolverInitializer final : public FBBBEquipmentInitializer
 {
 private:
-    /**
-     * 配置左轮 Actor 的 Tick 时序
-     * @param Equipment	目标左轮
-     * @return 无
-     */
 
     /**
      * 初始化左轮运行时数据

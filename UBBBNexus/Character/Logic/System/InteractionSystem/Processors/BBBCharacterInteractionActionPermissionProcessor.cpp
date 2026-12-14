@@ -6,6 +6,7 @@ void FBBBCharacterInteractionActionPermissionProcessor::Update(FBBBCharacterInte
 {
     auto &Use = Context.RuntimeData.Interaction.InteractionUseState;
     auto *Equipment = Context.Character.GetHeldEquipment();
+    // 切换要同时满足角色没有被占用和手中装备允许切换
     Use.bSwitchAllowed = !Use.bBusy && (!Equipment || Equipment->CanSwitch());
     Use.bQuickUseAllowed = Use.bSwitchAllowed && (!Equipment || Equipment->CanQuickUse());
 }

@@ -9,6 +9,7 @@ bool FBBBCharacterAppearanceSnapshot::IsValid() const
         return false;
     }
     TSet<FName> Slots;
+    // 逐个检查要显示的部件 避免只接受了一部分外观
     for (const FBBBCharacterAppearancePart &Part : Parts)
     {
         if (Part.Slot.IsNone() || Slots.Contains(Part.Slot) || Part.Colors.Num() > 8

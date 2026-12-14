@@ -12,6 +12,7 @@
 
 void UBBBProjectileTrait::BuildTemplate(FMassEntityTemplateBuildContext& BuildContext, const UWorld& World) const
 {
+    // 实体只保存位置和各阶段要用的数据 模型由单独的表现系统成批更新
     BuildContext.AddTag<FBBBProjectileTag>();
     BuildContext.AddTag<FMassCustomMovementTag>();
     BuildContext.AddFragment<FTransformFragment>();

@@ -25,69 +25,69 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Input/AuthorityFact/Reload/FBBBSMGReloadStartAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Input/AuthorityFact/Reload/FBBBSMGReloadEndAuthorityFactPacket.h"
 
-/** 冲锋枪等待更新时消费的固定输入槽 */
+/** 按包类型分别保存输入 本机请求和远端结果各有自己的位置 */
 struct FBBBSMGInputState final
 {
-    /** EndContactLocalControl固定输入槽 */
+    /** 接触区间的结束通知 */
     TBBBSMGInputSlot<FBBBSMGEndContactLocalControlPacket> EndContactLocalControl;
 
-    /** EndActionLocalControl固定输入槽 */
+    /** 动作结束通知 */
     TBBBSMGInputSlot<FBBBSMGEndActionLocalControlPacket> EndActionLocalControl;
 
-    /** BeginContactLocalControl固定输入槽 */
+    /** 接触区间的开始通知 */
     TBBBSMGInputSlot<FBBBSMGBeginContactLocalControlPacket> BeginContactLocalControl;
 
-    /** BeginActionLocalControl固定输入槽 */
+    /** 动作开始通知 */
     TBBBSMGInputSlot<FBBBSMGBeginActionLocalControlPacket> BeginActionLocalControl;
 
-    /** 网格显示输入槽位 */
+    /** 房主分发的模型显隐结果 */
     TBBBSMGInputSlot<FBBBSMGVisibilityAuthorityFactPacket> VisibilityAuthorityFact;
-    /** 网格显示输入槽位 */
+    /** 控制端上报的模型显隐结果 */
     TBBBSMGInputSlot<FBBBSMGVisibilityRemoteMessagePacket> VisibilityRemoteMessage;
-    /** 网格显示输入槽位 */
+    /** 显示装备模型的请求 */
     TBBBSMGInputSlot<FBBBSMGShowLocalControlPacket> ShowLocalControl;
-    /** 网格显示输入槽位 */
+    /** 隐藏装备模型的请求 */
     TBBBSMGInputSlot<FBBBSMGHideLocalControlPacket> HideLocalControl;
-    /** Equip固定槽位 */
+    /** 装备挂接完成的通知 */
     TBBBSMGInputSlot<FBBBSMGEquipLocalControlPacket> Equip;
 
-    /** AuthorityEquip固定槽位 */
+    /** 房主发来的装备挂接完成的通知 */
     TBBBSMGInputSlot<FBBBSMGEquipAuthorityFactPacket> AuthorityEquip;
 
-    /** Fire固定槽位 */
+    /** 开火动作输入 */
     TBBBSMGInputSlot<FBBBSMGPrimaryLocalControlPacket> Fire;
 
-    /** Reload固定槽位 */
+    /** 换弹动作请求 */
     TBBBSMGInputSlot<FBBBSMGSecondaryLocalControlPacket> Reload;
 
-    /** BlockFire固定槽位 */
+    /** 动画暂时限制输入的通知 */
     TBBBSMGInputSlot<FBBBSMGBlockFireLocalControlPacket> BlockFire;
 
-    /** AllowFire固定槽位 */
+    /** 动画解除输入限制的通知 */
     TBBBSMGInputSlot<FBBBSMGAllowFireLocalControlPacket> AllowFire;
 
-    /** LoadMagazine固定槽位 */
+    /** 动画到达装入帧的通知 */
     TBBBSMGInputSlot<FBBBSMGLoadAmmoLocalControlPacket> LoadMagazine;
 
-    /** InterruptReload固定槽位 */
+    /** 换弹动作结束通知 */
     TBBBSMGInputSlot<FBBBSMGInterruptReloadLocalControlPacket> InterruptReload;
 
-    /** RemoteFire固定槽位 */
+    /** 控制端发来的开火动作序号和版本 */
     TBBBSMGInputSlot<FBBBSMGFireRemoteMessagePacket> RemoteFire;
 
-    /** RemoteReloadStart固定槽位 */
+    /** 控制端发来的换弹开始结果 */
     TBBBSMGInputSlot<FBBBSMGReloadStartRemoteMessagePacket> RemoteReloadStart;
 
-    /** RemoteReloadEnd固定槽位 */
+    /** 控制端发来的换弹结束结果和完成标记 */
     TBBBSMGInputSlot<FBBBSMGReloadEndRemoteMessagePacket> RemoteReloadEnd;
 
-    /** AuthorityFire固定槽位 */
+    /** 房主发来的开火动作序号和版本 */
     TBBBSMGInputSlot<FBBBSMGFireAuthorityFactPacket> AuthorityFire;
 
-    /** AuthorityReloadStart固定槽位 */
+    /** 房主发来的换弹开始结果 */
     TBBBSMGInputSlot<FBBBSMGReloadStartAuthorityFactPacket> AuthorityReloadStart;
 
-    /** AuthorityReloadEnd固定槽位 */
+    /** 房主发来的换弹结束结果和完成标记 */
     TBBBSMGInputSlot<FBBBSMGReloadEndAuthorityFactPacket> AuthorityReloadEnd;
 
 private:

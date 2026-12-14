@@ -10,6 +10,7 @@ void FBBBCharacterInteractionSelectionProcessor::Update(FBBBCharacterInteraction
 {
     auto &Selection = Context.RuntimeData.Interaction.InteractionSelectionState;
     Context.bHasSelectionResult = true;
+    // 本机从快捷选择取目标 镜像从收到的持有关系取目标
     if (!Context.bIsMirror)
     {
         Context.DesiredItem = Context.RuntimeData.Item.ReadCharacterItemBarState().DesiredMainHandItem;

@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/ActionSystem/DomainData/States/BBBRevolverActionInputState.h"
 
-/** 左轮Fire输入效果 */
+/** 记录主动作请求 同时保留本轮新按下的次数 */
 struct FBBBRevolverPrimaryLocalControlPacket final : public FBBBEquipmentPrimaryLocalControlPacket<FBBBRevolverPrimaryLocalControlPacket>
 {
     /** @return 输入数据有效 */

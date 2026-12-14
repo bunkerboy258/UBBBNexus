@@ -17,4 +17,6 @@ struct ABBB_EVAC_API FBBBMonsterSpawnOwnershipFragment final : public FMassFragm
     EBBBMonsterSpawnSource Source = EBBBMonsterSpawnSource::Spawner;
     /** 预制波次标识 非预制波次为 None */
     FName EventId;
+    /** 导演按距离卸载后可重新激活的预摆点 */
+    FName StreamedPlacementId;
 };

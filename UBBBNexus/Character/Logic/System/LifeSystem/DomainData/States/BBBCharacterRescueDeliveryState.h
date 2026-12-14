@@ -4,7 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "BBBCharacterRescueDeliveryState.generated.h"
 
-/** 角色救援领域的独立状态 */
+/** 本轮需要发给对方的救援请求 取消和回复 */
 USTRUCT()
 struct FBBBCharacterRescueDeliveryState final
 {

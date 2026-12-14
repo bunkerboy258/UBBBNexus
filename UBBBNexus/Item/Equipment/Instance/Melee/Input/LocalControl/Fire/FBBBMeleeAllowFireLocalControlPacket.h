@@ -2,7 +2,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ActionSystem/DomainData/States/BBBMeleeActionState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Fire/FBBBEquipmentAllowFireLocalControlPacket.h"
 
-/** 本类装备不支持的公共操作 明确拒绝且不贡献状态 */
+/** 解除开火限制属于公共接口 这类装备忽略该通知 */
 struct FBBBMeleeAllowFireLocalControlPacket final : public FBBBEquipmentAllowFireLocalControlPacket<FBBBMeleeAllowFireLocalControlPacket>
 {
     /** @return 请求格式有效 */

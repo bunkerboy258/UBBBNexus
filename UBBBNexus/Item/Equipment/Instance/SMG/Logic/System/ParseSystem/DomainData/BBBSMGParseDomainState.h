@@ -2,10 +2,10 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Logic/System/ParseSystem/DomainData/States/BBBSMGInputState.h"
 
-/** 冲锋枪Parse领域状态的唯一持有者 */
+/** 保留各类输入 直到解析处理器读取并清空 */
 struct FBBBSMGParseDomainState final
 {
-    /** @return 本领域持久状态 */
+    /** @return 等待解析的输入槽 */
     const FBBBSMGInputState &ReadSMGInputState() const
     {
         return InputState;
@@ -13,6 +13,6 @@ struct FBBBSMGParseDomainState final
 
 private:
     friend class FBBBSMGParseProcessor;
-    /** 本领域处理器维护的状态 */
+    /** 等待本次解析的输入槽 */
     FBBBSMGInputState InputState;
 };

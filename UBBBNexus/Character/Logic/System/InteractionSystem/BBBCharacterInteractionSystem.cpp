@@ -35,6 +35,7 @@ void FBBBCharacterInteractionSystem::Update()
         RightHandSocketName,
         RuntimeData->External.ReadNetworkIdentityState().bIsMirror};
 
+    // 先确定手上应该拿什么 再实际卸下或挂接物品
     SelectionProcessor.Update(Context);
     LifecycleProcessor.Update(Context);
 }
@@ -64,6 +65,7 @@ void FBBBCharacterInteractionSystem::UpdateUsage()
         *RuntimeData,
         RightHandSocketName,
         RuntimeData->External.ReadNetworkIdentityState().bIsMirror};
+    // 使用消耗品和更换主手分开处理 使用结束时原来的装备可能还在手上
     ConsumableUseProcessor.Update(Context);
     ConsumableReleaseProcessor.Update(Context);
     QuickMeleeContactProcessor.Update(Context);

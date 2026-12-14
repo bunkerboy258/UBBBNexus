@@ -11,6 +11,7 @@ void FBBBCharacterMovementFactProcessor::Update(FBBBCharacterMovementFactContext
     State.Acceleration = Context.Movement.GetCurrentAcceleration();
     State.MovementInput = Control.MoveWorld;
     State.FacingWorld = Control.FacingWorld;
+    // 镜像没有对方的按键输入 用收到的加速度和移动方向 本地朝向读角色本身
     if (Context.bRestoreFacts)
     {
         State.Acceleration = State.RestoredAcceleration;

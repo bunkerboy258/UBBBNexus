@@ -16,6 +16,7 @@
 void FBBBRevolverPresentationProcessor::SubmitCharacterMontage(
     const FBBBRevolverAnimationUpdateContext &Context, UAnimMontage *Montage)
 {
+    // 角色动作按槽位交给角色播放 装备自己的动画单独处理
     if (!Montage || !Context.Equipment.IsEquipped())
     {
         return;

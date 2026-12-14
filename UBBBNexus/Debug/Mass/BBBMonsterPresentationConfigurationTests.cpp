@@ -44,7 +44,7 @@ bool FBBBMonsterPresentationConfigurationTest::RunTest(const FString&)
         }
     }
     auto* Test = LoadObject<UBBBMonsterPresentationDefinition>(nullptr,
-        TEXT("/Game/_Project/Debug/ZombieHitReaction/DA_TargetPresentation"));
+        TEXT("/Game/_Project/Mass/Monster/Zombie/Shared/HitReaction/DA_TargetPresentation"));
     auto* Formal = LoadObject<UBBBMonsterPresentationDefinition>(nullptr,
         TEXT("/Game/_Project/Mass/Monster/Zombie/Male/Variants/Connor/DA_BBBZombieConnorPresentation"));
     if (!TestNotNull(TEXT("独立调参配置"), Test) || !TestNotNull(TEXT("正式样本"), Formal))

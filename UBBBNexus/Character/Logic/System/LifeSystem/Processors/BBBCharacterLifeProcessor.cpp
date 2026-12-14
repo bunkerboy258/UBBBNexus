@@ -30,6 +30,7 @@ void FBBBCharacterLifeProcessor::Update(FBBBCharacterLifeUpdateContext &Context)
     const bool bCanReceiveHits = Context.Character.GetActorEnableCollision();
     Delivery.Hits.Reset();
 
+    // 镜像接收的是对方算好的生命值和阶段 不能拿同一批命中再减一遍
     if (bMirror && Input.bHasResult && (!State.bInitialized || Input.ResultRevision > State.Revision))
     {
         const bool bFirstResult = !State.bInitialized;
@@ -175,6 +176,7 @@ void FBBBCharacterLifeProcessor::Update(FBBBCharacterLifeUpdateContext &Context)
     }
 
     auto &Rescue = Domain.RescueState;
+    // 同一帧也可能又受了伤 在这里用处理完命中后的状态检查救援能否完成
     if (!bMirror && Rescue.bReceiving && (Rescue.bCompletionPending || State.Phase != EBBBCharacterLifePhase::Downed))
     {
         const bool bSuccess = Rescue.bCompletionPending && State.Phase == EBBBCharacterLifePhase::Downed &&
@@ -236,6 +238,7 @@ void FBBBCharacterLifeProcessor::Update(FBBBCharacterLifeUpdateContext &Context)
         }
     }
     const auto &Physical = Context.Data.PhysicalPresentation.ReadPhysicalPresentationState();
+    // 角色能否继续做动作以本轮最后的生命状态为准
     State.bActionsAllowed = State.Phase == EBBBCharacterLifePhase::Alive && !Rescue.bHelping && !Rescue.bReceiving
         && !Physical.bRagdollRequested && Physical.RagdollSnapshot.Phase == EBBBCharacterPhysicalPhase::Animated;
     Context.Character.SetCanBeDamaged(bCanReceiveHits && State.bInitialized && State.Phase != EBBBCharacterLifePhase::Dead

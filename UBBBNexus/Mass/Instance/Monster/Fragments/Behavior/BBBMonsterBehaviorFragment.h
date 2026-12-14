@@ -6,7 +6,7 @@
 
 #include "BBBMonsterBehaviorFragment.generated.h"
 
-/** 小怪行为状态 */
+/** 记录小怪正在做什么和从什么时候开始做 同一行为也可能换了动作 */
 USTRUCT(BlueprintType)
 struct ABBB_EVAC_API FBBBMonsterBehaviorFragment final : public FMassFragment
 {

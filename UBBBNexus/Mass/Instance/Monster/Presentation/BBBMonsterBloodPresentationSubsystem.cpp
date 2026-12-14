@@ -30,10 +30,10 @@
 namespace
 {
     /**
-     * @param Random\t本次表现的确定性随机源
-     * @param Range\t允许倒序填写的速度或尺寸范围
-     * @param Lower\t安全下界
-     * @param Upper\t安全上界
+     * @param Random	本次表现的确定性随机源
+     * @param Range		允许倒序填写的速度或尺寸范围
+     * @param Lower		安全下界
+     * @param Upper		安全上界
      * @return 有界采样结果
      */
     float BloodRange(FRandomStream& Random, const FVector2D& Range, const float Lower, const float Upper)
@@ -44,8 +44,8 @@ namespace
     }
 
     /**
-     * @param Settings\t当前共享喷射权重
-     * @param Impact\t本轮真实接触方向
+     * @param Settings	当前共享喷射权重
+     * @param Impact	本轮真实接触方向
      * @return 非零归一化喷射方向
      */
     FVector BloodDirection(const UBBBMonsterBloodPresentationDefinition& Settings, const FBBBMonsterBloodImpact& Impact)
@@ -65,6 +65,7 @@ void UBBBMonsterBloodPresentationSubsystem::Prepare(const UBBBMonsterBloodPresen
     }
     PreparationSettings = &Settings;
     DesiredDecals = FMath::Max(DesiredDecals, FMath::Min(8, FMath::Clamp(Settings.MaximumDecals, 1, 256)));
+    // 多只小怪可以共用同一份表现配置 已经准备过就不再重复加载
     if (PreparedSettings.Contains(&Settings))
     {
         return;
@@ -278,6 +279,12 @@ void UBBBMonsterBloodPresentationSubsystem::AdvancePresentation(float DeltaSecon
         return;
     }
     AdvancedFrame = GFrameCounter;
+    if (Droplets.IsEmpty() && Decals.IsEmpty() && DesiredDecals <= 0)
+    {
+        LastTraceCount = 0;
+        LastAdvanceMilliseconds = 0.0;
+        return;
+    }
     const int32 PreparationLimit = World->WorldType == EWorldType::EditorPreview
         ? FMath::Max(0, DesiredDecals - Decals.Num()) : 1;
     for (int32 Prepared = 0; PreparationSettings && Decals.Num() < DesiredDecals && Prepared < PreparationLimit; ++Prepared)
@@ -309,16 +316,17 @@ void UBBBMonsterBloodPresentationSubsystem::AdvancePresentation(float DeltaSecon
 
 
     int32 TraceBudget = 8;
+    const int32 MaxTraceCap = World->WorldType == EWorldType::EditorPreview ? 256 : 16;
     for (const auto& Droplet : Droplets)
     {
         if (const auto* Settings = Droplet.Settings.Get())
         {
-            TraceBudget = FMath::Max(TraceBudget, FMath::Clamp(Settings->MaximumTracesPerFrame, 8, 256));
+            TraceBudget = FMath::Max(TraceBudget, FMath::Clamp(Settings->MaximumTracesPerFrame, 8, MaxTraceCap));
         }
     }
 
     FCollisionObjectQueryParams Objects(ECC_WorldStatic);
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBMonsterBloodFlight), true);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBMonsterBloodFlight), false);
     const float Step = FMath::Min(DeltaSeconds, 0.05f);
     const int32 InitialBudget = TraceBudget;
     for (int32 Index = Droplets.Num() - 1; Index >= 0; --Index)
@@ -352,7 +360,8 @@ void UBBBMonsterBloodPresentationSubsystem::AdvancePresentation(float DeltaSecon
     const double Now = World->GetTimeSeconds();
     for (int32 Index = 0; Index < Decals.Num(); ++Index)
     {
-        if (!Residues[Index].Surface.IsValid() || Now - Residues[Index].CreatedAt > Residues[Index].Lifetime + Residues[Index].FadeDuration)
+        if (Decals[Index]->IsVisible()
+            && (!Residues[Index].Surface.IsValid() || Now - Residues[Index].CreatedAt > Residues[Index].Lifetime + Residues[Index].FadeDuration))
         {
             Decals[Index]->SetVisibility(false);
         }
@@ -450,7 +459,7 @@ void UBBBMonsterBloodPresentationSubsystem::PlaceResidue(const FBBBMonsterBloodD
     const FVector Side = FVector::CrossProduct(Normal, Axis).GetSafeNormal();
 
     FCollisionObjectQueryParams Objects(ECC_WorldStatic);
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBMonsterBloodEdge), true);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(BBBMonsterBloodEdge), false);
     bool bSupported = false;
     for (int32 Attempt = 0; Attempt < 2 && !bSupported; ++Attempt)
     {

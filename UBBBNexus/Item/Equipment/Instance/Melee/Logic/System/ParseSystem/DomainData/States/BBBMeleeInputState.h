@@ -23,63 +23,63 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/AuthorityFact/Action/FBBBMeleeAttackStartAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/AuthorityFact/Action/FBBBMeleeAttackEndAuthorityFactPacket.h"
 
-/** 近战请求与动画通知的固定槽位 */
+/** 按包类型分别保存输入 本机请求和远端结果各有自己的位置 */
 struct FBBBMeleeInputState final
 {
-    /** LoadAmmoLocalControl固定输入槽 */
+    /** 装入通知 */
     TBBBMeleeInputSlot<FBBBMeleeLoadAmmoLocalControlPacket> LoadAmmoLocalControl;
 
-    /** InterruptReloadLocalControl固定输入槽 */
+    /** 换弹动作结束通知 */
     TBBBMeleeInputSlot<FBBBMeleeInterruptReloadLocalControlPacket> InterruptReloadLocalControl;
 
-    /** BlockFireLocalControl固定输入槽 */
+    /** 动画暂时限制输入的通知 */
     TBBBMeleeInputSlot<FBBBMeleeBlockFireLocalControlPacket> BlockFireLocalControl;
 
-    /** AllowFireLocalControl固定输入槽 */
+    /** 动画解除输入限制的通知 */
     TBBBMeleeInputSlot<FBBBMeleeAllowFireLocalControlPacket> AllowFireLocalControl;
 
-    /** SecondaryLocalControl固定输入槽 */
+    /** 副动作请求 */
     TBBBMeleeInputSlot<FBBBMeleeSecondaryLocalControlPacket> SecondaryLocalControl;
 
-    /** 网格显示输入槽位 */
+    /** 房主分发的模型显隐结果 */
     TBBBMeleeInputSlot<FBBBMeleeVisibilityAuthorityFactPacket> VisibilityAuthorityFact;
-    /** 网格显示输入槽位 */
+    /** 控制端上报的模型显隐结果 */
     TBBBMeleeInputSlot<FBBBMeleeVisibilityRemoteMessagePacket> VisibilityRemoteMessage;
-    /** 网格显示输入槽位 */
+    /** 显示装备模型的请求 */
     TBBBMeleeInputSlot<FBBBMeleeShowLocalControlPacket> ShowLocalControl;
-    /** 网格显示输入槽位 */
+    /** 隐藏装备模型的请求 */
     TBBBMeleeInputSlot<FBBBMeleeHideLocalControlPacket> HideLocalControl;
-    /** Equip固定槽位 */
+    /** 装备挂接完成的通知 */
     TBBBMeleeInputSlot<FBBBMeleeEquipLocalControlPacket> Equip;
 
-    /** AuthorityEquip固定槽位 */
+    /** 房主发来的装备挂接完成的通知 */
     TBBBMeleeInputSlot<FBBBMeleeEquipAuthorityFactPacket> AuthorityEquip;
 
-    /** Attack固定槽位 */
+    /** 主动作请求 */
     TBBBMeleeInputSlot<FBBBMeleePrimaryLocalControlPacket> Attack;
 
-    /** BeginAction固定槽位 */
+    /** 动作开始通知 */
     TBBBMeleeInputSlot<FBBBMeleeBeginActionLocalControlPacket> BeginAction;
 
-    /** BeginContact固定槽位 */
+    /** 接触区间的开始通知 */
     TBBBMeleeInputSlot<FBBBMeleeBeginContactLocalControlPacket> BeginContact;
 
-    /** EndContact固定槽位 */
+    /** 接触区间的结束通知 */
     TBBBMeleeInputSlot<FBBBMeleeEndContactLocalControlPacket> EndContact;
 
-    /** EndAction固定槽位 */
+    /** 动作结束通知 */
     TBBBMeleeInputSlot<FBBBMeleeEndActionLocalControlPacket> EndAction;
 
-    /** RemoteAttackStart固定槽位 */
+    /** 控制端发来的动作开始结果 */
     TBBBMeleeInputSlot<FBBBMeleeAttackStartRemoteMessagePacket> RemoteAttackStart;
 
-    /** RemoteAttackEnd固定槽位 */
+    /** 控制端发来的动作结束结果 */
     TBBBMeleeInputSlot<FBBBMeleeAttackEndRemoteMessagePacket> RemoteAttackEnd;
 
-    /** AuthorityAttackStart固定槽位 */
+    /** 房主发来的动作开始结果 */
     TBBBMeleeInputSlot<FBBBMeleeAttackStartAuthorityFactPacket> AuthorityAttackStart;
 
-    /** AuthorityAttackEnd固定槽位 */
+    /** 房主发来的动作结束结果 */
     TBBBMeleeInputSlot<FBBBMeleeAttackEndAuthorityFactPacket> AuthorityAttackEnd;
 
 private:

@@ -17,6 +17,7 @@ void FBBBCharacterDamageObservationProcessor::Update(FBBBCharacterNetworkUpdateC
         return;
     }
     const auto &Delivery = Context.Data.Life.ReadDamageDeliveryState();
+    // 处理这批新的转交记录 用序号区分本帧和上次已经送过的内容
     if (Delivery.Serial > Observation.DeliverySerial)
     {
         for (int32 Index = 0; Index < Delivery.Hits.Num(); ++Index)

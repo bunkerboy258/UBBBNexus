@@ -16,6 +16,7 @@ bool FBBBMonsterStep::Solve(UWorld& World, const FBBBMonsterMovementFragment& Bo
     const FVector Raised = Start + FVector::UpVector * (Body.MaxStepHeight + 0.5f);
     const FVector Candidate = Raised + FVector(Delta.X, Delta.Y, 0);
     FHitResult Hit;
+    // 先看胶囊能不能抬高并向前通过 后面再向下确认台阶上有地方站
     if (World.SweepSingleByChannel(Hit, Start, Raised, FQuat::Identity, ECC_Pawn, Capsule, Params)
         || World.SweepSingleByChannel(Hit, Raised, Candidate, FQuat::Identity, ECC_Pawn, Capsule, Params))
     {

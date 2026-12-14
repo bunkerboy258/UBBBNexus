@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Sniper/Logic/System/ActionSystem/DomainData/States/BBBSniperActionInputState.h"
 
-/** 狙击枪装入弹匣输入 */
+/** 动画到达装入帧 先记下通知 等动作处理器统一更新 */
 struct FBBBSniperLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoLocalControlPacket<FBBBSniperLoadAmmoLocalControlPacket>
 {
     /** @return 输入数据是否有效 */

@@ -4,7 +4,7 @@ struct FBBBCharacterAppearanceConfig;
 struct FBBBCharacterAppearanceStyleState;
 struct FBBBCharacterAppearanceUpdateContext;
 struct FBBBWearableCatalogEntry;
-/** 角色外观的Selection职责 */
+/** 按角色实际穿戴的物品选择显示部件 空位使用基础外观 */
 class FBBBCharacterAppearanceSelectionProcessor final
 {
 public:

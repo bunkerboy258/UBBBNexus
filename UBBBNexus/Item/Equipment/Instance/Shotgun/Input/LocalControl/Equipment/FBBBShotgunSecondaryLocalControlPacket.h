@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Logic/System/ActionSystem/DomainData/States/BBBShotgunActionInputState.h"
 
-/** 霰弹枪Reload输入效果 */
+/** 记录这次换弹请求 等动作处理器检查当前状态 */
 struct FBBBShotgunSecondaryLocalControlPacket final : public FBBBEquipmentSecondaryLocalControlPacket<FBBBShotgunSecondaryLocalControlPacket>
 {
     /** @return 输入数据有效 */

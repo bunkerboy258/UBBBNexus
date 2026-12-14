@@ -23,7 +23,11 @@
 #include "MassMovementFragments.h"
 #include "MassExecutionContext.h"
 #include "NavigationSystem.h"
+#include "NavMesh/RecastNavMesh.h"
+#include "Detour/DetourNavMeshQuery.h"
 #include "NavLinkCustomInterface.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 
 namespace
 {
@@ -69,25 +73,48 @@ void UBBBMonsterTraversalProcessor::Execute(FMassEntityManager&, FMassExecutionC
     }
     const float Now = World->GetTimeSeconds();
     const auto* Budget = GetDefault<UBBBMonsterNavigationSettings>();
+    TArray<const AActor*, TInlineAllocator<16>> IgnoredPawns;
+    for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+    {
+        if (It->IsValid() && IsValid(It->Get()->GetPawn()))
+        {
+            IgnoredPawns.Add(It->Get()->GetPawn());
+        }
+    }
     TArray<FVector> Occupied;
-    MonsterQuery.ForEachEntityChunk(Context, [&Occupied](FMassExecutionContext& Chunk)
+    MonsterQuery.ForEachEntityChunk(Context, [&Occupied, Now](FMassExecutionContext& Chunk)
     {
         for (const auto& Traversal : Chunk.GetFragmentView<FBBBMonsterTraversalFragment>())
         {
             if (Traversal.Fact.Kind != 0)
             {
-                Occupied.Add(Traversal.Fact.Start);
-                Occupied.Add(Traversal.Fact.End);
+                // 前一只已经爬过入口时就可以让下一只进入 不必等整段动画播完
+                const float Progress = Traversal.Fact.Duration > SMALL_NUMBER
+                    ? (Now - Traversal.Fact.StartedAt) / Traversal.Fact.Duration
+                    : 1.0f;
+                if (Progress < 0.55f)
+                {
+                    Occupied.Add(Traversal.Fact.Start);
+                    Occupied.Add(Traversal.Fact.End);
+                }
             }
         }
     });
-    TArray<TPair<FMassEntityHandle, float>> Requests;
+    struct FTraversalCandidate
+    {
+        FMassEntityHandle Entity;
+        float RetryAt = 0.0f;
+        bool bLinked = false;
+    };
+    TArray<FTraversalCandidate> Requests;
     MonsterQuery.ForEachEntityChunk(Context, [&](FMassExecutionContext& Chunk)
     {
         const auto Traversals = Chunk.GetFragmentView<FBBBMonsterTraversalFragment>();
         const auto States = Chunk.GetFragmentView<FBBBMonsterBehaviorFragment>();
         const auto Ground = Chunk.GetFragmentView<FBBBMonsterGroundFragment>();
         const auto Paths = Chunk.GetFragmentView<FBBBMonsterNavigationFragment>();
+        const auto Movements = Chunk.GetFragmentView<FBBBMonsterMovementFragment>();
+        const auto Targets = Chunk.GetFragmentView<FBBBMonsterTargetFragment>();
         const auto Positions = Chunk.GetFragmentView<FTransformFragment>();
         for (int32 I = 0; I < Traversals.Num(); ++I)
         {
@@ -96,20 +123,65 @@ void UBBBMonsterTraversalProcessor::Execute(FMassEntityManager&, FMassExecutionC
             {
                 continue;
             }
-            if (Paths[I].TraversalPoly != 0 && FVector::DistSquared2D(Positions[I].GetTransform().GetLocation(), Paths[I].TraversalEntry) > FMath::Square(40.0f))
+            const auto& Body = Movements[I];
+            const FVector Location = Positions[I].GetTransform().GetLocation();
+            const FVector Feet = Location - FVector(0.0, 0.0, Body.CapsuleHalfHeight + 1.0);
+            if (Paths[I].TraversalPoly != 0)
+            {
+                const float PreFilterRadius = FMath::Max(65.0f, Body.CapsuleRadius + 30.0f);
+                if (FVector::DistSquared2D(Location, Paths[I].TraversalEntry) > FMath::Square(PreFilterRadius))
+                {
+                    continue;
+                }
+                Requests.Add({Chunk.GetEntity(I), Traversals[I].RetryAt, true});
+                continue;
+            }
+            // 沿现有路线就能走过去时 不再占用额外的攀爬探测次数
+            const bool bTargetAbove = States[I].State == EBBBMonsterBehavior::Chase && Targets[I].bHasTarget
+                && Targets[I].TargetLocation.Z > Feet.Z + Body.MaxStepHeight + 10.0f
+                && FVector::DistSquared2D(Feet, Targets[I].TargetLocation) <= FMath::Square(450.0f);
+            const bool bNeedsUnlinkedProbe = !Paths[I].bHasPath || Paths[I].bPartialPath
+                || Paths[I].BlockedDuration >= 0.08f || bTargetAbove;
+            if (!bNeedsUnlinkedProbe)
             {
                 continue;
             }
-            Requests.Emplace(Chunk.GetEntity(I), Traversals[I].RetryAt);
+            Requests.Add({Chunk.GetEntity(I), Traversals[I].RetryAt, false});
         }
     });
-    Requests.Sort([](const auto& A, const auto& B) { return A.Value < B.Value; });
-    TSet<FMassEntityHandle> Allowed;
-    for (int32 I = 0; I < FMath::Min(Requests.Num(), Budget->MaxTraversalChecksPerFrame); ++I)
+    Requests.Sort([](const FTraversalCandidate& A, const FTraversalCandidate& B)
     {
-        Allowed.Add(Requests[I].Key);
+        if (A.bLinked != B.bLinked)
+        {
+            return A.bLinked;
+        }
+        return A.RetryAt < B.RetryAt;
+    });
+    TSet<FMassEntityHandle> Allowed;
+    const int32 MaxLinkedEntries = FMath::Max(Budget->MaxTraversalChecksPerFrame * 4, 16);
+    int32 LinkedAdded = 0;
+    int32 UnlinkedAdded = 0;
+    for (const FTraversalCandidate& Candidate : Requests)
+    {
+        if (Candidate.bLinked)
+        {
+            if (LinkedAdded < MaxLinkedEntries)
+            {
+                Allowed.Add(Candidate.Entity);
+                ++LinkedAdded;
+            }
+        }
+        else if (UnlinkedAdded < Budget->MaxTraversalChecksPerFrame)
+        {
+            Allowed.Add(Candidate.Entity);
+            ++UnlinkedAdded;
+        }
     }
     int32 Checks = 0;
+    const auto* NavData = Cast<ARecastNavMesh>(Navigation->GetDefaultNavDataInstance(FNavigationSystem::DontCreate));
+    dtNavMeshQuery TraversalQuery;
+    const bool bQueryReady = NavData && NavData->GetRecastMesh()
+        && !dtStatusFailed(TraversalQuery.init(NavData->GetRecastMesh(), 64));
     const double CheckStart = FPlatformTime::Seconds();
     MonsterQuery.ForEachEntityChunk(Context, [&](FMassExecutionContext& Chunk)
     {
@@ -149,6 +221,10 @@ void UBBBMonsterTraversalProcessor::Execute(FMassEntityManager&, FMassExecutionC
             if (Actors[Index].Get())
             {
                 Params.AddIgnoredActor(Actors[Index].Get());
+            }
+            for (const AActor* PlayerPawn : IgnoredPawns)
+            {
+                Params.AddIgnoredActor(PlayerPawn);
             }
             const FVector Offset(0, 0, Body.CapsuleHalfHeight + 1.0f);
             const auto Capsule = FCollisionShape::MakeCapsule(Body.CapsuleRadius - 0.5f, Body.CapsuleHalfHeight - 0.5f);
@@ -224,7 +300,9 @@ void UBBBMonsterTraversalProcessor::Execute(FMassEntityManager&, FMassExecutionC
                     Ground.SupportNormal = Floor.ImpactNormal;
                     Ground.UnsupportedSince = -1;
                     Velocity = FVector::ZeroVector;
-                    FBBBMonsterNavigation::FinishTraversal(Path, Fact.End);
+                    const bool bCurrentPath = bQueryReady && Path.NativePath.IsValid()
+                        && Path.NativePath->GetNavigationDataUsed() == NavData && Path.NativePath->IsUpToDate();
+                    FBBBMonsterNavigation::FinishTraversal(Path, Fact.End, bCurrentPath ? &TraversalQuery : nullptr);
                     Path.ProgressTime = Now;
                     Path.ProgressPosition = Destination;
                     Path.BlockedDuration = 0;
@@ -244,10 +322,11 @@ void UBBBMonsterTraversalProcessor::Execute(FMassEntityManager&, FMassExecutionC
             FVector End = FVector::ZeroVector;
             FVector Ledge = FVector::ZeroVector;
             const bool bLinked = Path.TraversalPoly != 0;
+            const float EffectiveEntryTolerance = FMath::Max(Rule.EntryTolerance, Body.CapsuleRadius + 20.0f);
             if (bLinked)
             {
-                if (FVector::Dist2D(Feet, Path.TraversalEntry) > Rule.EntryTolerance
-                    || FMath::Abs(Feet.Z - Path.TraversalEntry.Z) > Body.MaxStepHeight + 5)
+                if (FVector::Dist2D(Feet, Path.TraversalEntry) > EffectiveEntryTolerance + 15.0f
+                    || FMath::Abs(Feet.Z - Path.TraversalEntry.Z) > Body.MaxStepHeight + 20.0f)
                 {
                     continue;
                 }
@@ -267,17 +346,43 @@ void UBBBMonsterTraversalProcessor::Execute(FMassEntityManager&, FMassExecutionC
                 Entry = Link->GetEntry();
                 End = Link->GetExit();
                 Ledge = Link->GetLedge();
+                const float DistToLink = FMath::Min(FVector::Dist2D(Feet, Path.TraversalEntry), FVector::Dist2D(Feet, Entry));
+                if (DistToLink > EffectiveEntryTolerance
+                    || FMath::Abs(Feet.Z - Entry.Z) > Body.MaxStepHeight + 20.0f)
+                {
+                    continue;
+                }
             }
-            if (!Allowed.Contains(Chunk.GetEntity(Index)) || Checks >= Budget->MaxTraversalChecksPerFrame
-                || (Checks > 0 && (FPlatformTime::Seconds() - CheckStart) * 1000.0 > Budget->TraversalTimeBudgetMs))
+            if (!Allowed.Contains(Chunk.GetEntity(Index)))
             {
                 continue;
             }
+            if (!bLinked && (Checks >= Budget->MaxTraversalChecksPerFrame
+                || (Checks > 0 && (FPlatformTime::Seconds() - CheckStart) * 1000.0 > Budget->TraversalTimeBudgetMs)))
+            {
+                continue;
+            }
+            if (bLinked)
+            {
+                // 已经找到攀爬入口 先把身体朝向对准入口
+                const FVector LinkDir = (End - Entry).GetSafeNormal2D();
+                const float LinkAngle = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Rotator().Yaw, LinkDir.Rotation().Yaw));
+                if (LinkAngle > 35.0f)
+                {
+                    Transform.SetRotation(UBBBMonsterLocomotionProcessor::TurnTowards(Transform.GetRotation(), LinkDir,
+                        Context.GetDeltaTimeSeconds(), Definition->RunTurnRate * 2.5f));
+                    Path.ProgressTime = Now;
+                    Path.BlockedDuration = 0.0f;
+                    Traversal.RetryAt = 0.0f;
+                    Traversal.Failure = TEXT("AligningEntry");
+                    continue;
+                }
+            }
             ++Checks;
-            Traversal.RetryAt = Now + 0.2f;
+            Traversal.RetryAt = Now + 0.15f;
             if (!bLinked)
             {
-                Traversal.RetryAt = Now + 0.3f + (Chunk.GetEntity(Index).Index % 7) * 0.03f;
+                Traversal.RetryAt = Now + 0.25f + (Chunk.GetEntity(Index).Index % 7) * 0.02f;
                 const FVector Goal = Targets[Index].bHasTarget ? Targets[Index].TargetLocation : Path.FollowTarget;
                 if (!FBBBMonsterTraversalGeometry::Find(*World, Feet, Goal - Feet, Body, Rule.MaximumHeight, Params, Ledge, End))
                 {
@@ -296,40 +401,57 @@ void UBBBMonsterTraversalProcessor::Execute(FMassEntityManager&, FMassExecutionC
                     || FVector::DistSquared(Point, End) < FMath::Square(Body.CapsuleRadius * 2 + 10); }))
             {
                 Traversal.Failure = TEXT("WaitingForEntry");
-                Traversal.RetryAt = Now + 0.15f;
+                Traversal.RetryAt = Now + 0.1f;
                 Path.ProgressTime = Now;
                 Path.BlockedDuration = 0;
                 continue;
             }
             const FVector Direction = (End - Entry).GetSafeNormal2D();
             const float Angle = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Rotator().Yaw, Direction.Rotation().Yaw));
-            if (Angle > 8.0f)
+            if (Angle > 35.0f)
             {
                 Transform.SetRotation(UBBBMonsterLocomotionProcessor::TurnTowards(Transform.GetRotation(), Direction,
-                    Context.GetDeltaTimeSeconds(), Definition->RunTurnRate));
+                    Context.GetDeltaTimeSeconds(), Definition->RunTurnRate * 2.5f));
                 Path.ProgressTime = Now;
+                Path.BlockedDuration = 0.0f;
+                Traversal.RetryAt = 0.0f;
                 Traversal.Failure = TEXT("AligningEntry");
                 continue;
+            }
+            FVector StartFeet = Feet;
+            if (bLinked && !FBBBMonsterTraversalGeometry::IsPathClear(*World, StartFeet, Ledge, End, Body, Params))
+            {
+                if (!StartFeet.Equals(Entry, 2.0)
+                    && ClearMotion(StartFeet + Offset, Entry + Offset)
+                    && FBBBMonsterTraversalGeometry::IsPathClear(*World, Entry, Ledge, End, Body, Params))
+                {
+                    StartFeet = Entry;
+                }
+                else
+                {
+                    Traversal.Failure = TEXT("NoSafeCorridor");
+                    Traversal.RetryAt = Now + 0.5f;
+                    continue;
+                }
             }
             FBBBMonsterTraversalFact Proposed;
             Proposed.Kind = Height <= Rule.MantleHeight ? 1 : 2;
             Proposed.Serial = Fact.Serial + 1;
             Proposed.StartedAt = Now;
-            Proposed.Start = Feet;
+            Proposed.Start = StartFeet;
             Proposed.End = End;
             Proposed.Ledge = Ledge;
             const float Variation = 0.94f + (GetTypeHash(Chunk.GetEntity(Index).Index) % 13) * 0.01f;
             Proposed.Duration = (Proposed.Kind == 1 ? Rule.MantleSeconds : Rule.ClimbSeconds) * Variation;
-            if (bLinked && !FBBBMonsterTraversalGeometry::IsPathClear(*World, Feet, Ledge, End, Body, Params))
-            {
-                Traversal.Failure = TEXT("NoSafeCorridor");
-                Traversal.RetryAt = Now + Rule.RetrySeconds;
-                continue;
-            }
             Fact = Proposed;
             Traversal.Link = Link;
             Traversal.Failure = NAME_None;
-            Occupied.Add(Entry);
+            Traversal.RetryAt = 0.0f;
+            if (!Direction.IsNearlyZero())
+            {
+                Transform.SetRotation(Direction.ToOrientationQuat());
+            }
+            Occupied.Add(StartFeet);
             Occupied.Add(End);
 
             Velocity = FVector::ZeroVector;

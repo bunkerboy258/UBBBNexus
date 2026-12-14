@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Minigun/Logic/System/ActionSystem/DomainData/States/BBBMinigunActionInputState.h"
 
-/** 转管机枪Fire输入效果 */
+/** 记录主动作请求 具体能否执行留给动作处理器判断 */
 struct FBBBMinigunPrimaryLocalControlPacket final : public FBBBEquipmentPrimaryLocalControlPacket<FBBBMinigunPrimaryLocalControlPacket>
 {
     /** @return 输入数据有效 */

@@ -30,6 +30,7 @@ void UBBBProjectileMovementProcessor::Execute(FMassEntityManager&, FMassExecutio
 {
     const float Delta = Context.GetDeltaTimeSeconds();
     const float GravityZ = Context.GetWorld()->GetGravityZ();
+    // 处理器允许离开游戏线程 这里仍然按块依次遍历
     EntityQuery.ForEachEntityChunk(Context, [Delta, GravityZ](FMassExecutionContext& Chunk)
     {
         auto Transforms = Chunk.GetMutableFragmentView<FTransformFragment>();
@@ -38,6 +39,7 @@ void UBBBProjectileMovementProcessor::Execute(FMassEntityManager&, FMassExecutio
         const auto Life = Chunk.GetFragmentView<FBBBProjectileLifetimeFragment>();
         for (int32 Index = 0; Index < Chunk.GetNumEntities(); ++Index)
         {
+            // 先保留移动前的位置 下一步碰撞查询需要知道这一帧从哪里走到哪里
             Motion[Index].PreviousLocation = Transforms[Index].GetTransform().GetLocation();
             if (Motion[Index].bInitialized && !Life[Index].bPendingDestroy && !Motion[Index].bResting)
             {

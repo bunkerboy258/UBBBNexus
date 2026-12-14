@@ -5,7 +5,7 @@
 
 class UBBBMonsterDefinition;
 
-/** 小怪跨机身份与已接收版本 */
+/** 用出生时分配的编号在不同机器上找到同一只小怪 再按版本判断消息新旧 */
 USTRUCT()
 struct ABBB_EVAC_API FBBBMonsterNetworkFragment final : public FMassFragment
 {
@@ -31,6 +31,12 @@ struct ABBB_EVAC_API FBBBMonsterNetworkFragment final : public FMassFragment
 
     /** 最新本机贡献已经交接给可靠发送流程后才允许回收 */
     bool bDamageSubmitted = false;
+
+    /** 已发布到网络载体的伤害版本号 供非发布帧 O(1) 脏检查 */
+    uint32 LastPublishedDamageVersion = MAX_uint32;
+
+    /** 缓存的网络载体槽位索引 命中时跳过 TMap 哈希查找 */
+    int32 CachedNetworkSlot = INDEX_NONE;
 
     /** 静态配置引用 */
     UPROPERTY()

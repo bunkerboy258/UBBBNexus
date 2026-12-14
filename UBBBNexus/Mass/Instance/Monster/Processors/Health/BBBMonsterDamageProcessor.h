@@ -7,14 +7,14 @@
 struct FBBBMonsterDamageTotals;
 struct FBBBMonsterBodyPartDefinition;
 
-/** 根据累计贡献计算本机生命结果 */
+/** 合并各个来源的累计值 再更新每只小怪的生命 部位和行动能力 */
 UCLASS()
 class ABBB_EVAC_API UBBBMonsterDamageProcessor final : public UMassProcessor
 {
     GENERATED_BODY()
 
 public:
-    /** 创建批量处理器 */
+    /** 在物理模拟前的 Decision 组更新生命 受伤表现留给后面的 Damage 组 */
     UBBBMonsterDamageProcessor();
 
     /**

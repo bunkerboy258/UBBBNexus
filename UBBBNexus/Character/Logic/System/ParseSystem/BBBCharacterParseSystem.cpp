@@ -36,5 +36,6 @@ void FBBBCharacterParseSystem::Update() const
                                       Data->PhysicalPresentation.PhysicalPresentationState,
                                       Data->Pickup.PickupState,
                                       Data->Network.PickupInboxState};
+    // 把各系统本次允许写入的状态交给输入处理器 每个包只处理自己那一部分
     InputProcessor.Update(Data->Parse.InputState, Context);
 }

@@ -19,7 +19,7 @@ struct FBBBCharacterLocomotionConfig;
 struct FBBBCharacterLocomotionDomainState;
 struct FBBBCharacterControlState;
 
-/** 按官方运动样例规则驱动角色移动组件 */
+/** 移动前把本轮输入交给 CMC 移动后再读取角色实际的运动状态 */
 class ABBB_EVAC_API FBBBCharacterLocomotionSystem final
 {
 public:

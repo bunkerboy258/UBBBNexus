@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 救援离散输入 */
+/** 玩家取消当前救援 */
 struct FBBBCharacterRescueCancelLocalControlPacket final
 {
 

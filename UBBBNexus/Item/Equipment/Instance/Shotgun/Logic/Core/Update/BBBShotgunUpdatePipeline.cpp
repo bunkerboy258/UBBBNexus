@@ -8,6 +8,7 @@
 void FBBBShotgunUpdatePipeline::UpdateInstance(ABBBEquipment &BaseEquipment) const
 {
     auto &Equipment = static_cast<ABBBShotgunEquipment &>(BaseEquipment);
+    // 先读本次收到的输入 动作处理完再更新动画和检查要发送的变化
     FBBBShotgunParseSystem::Update(Equipment);
     FBBBShotgunActionSystem::Update(Equipment);
     FBBBShotgunAnimationSystem::Update(Equipment);

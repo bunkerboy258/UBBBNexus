@@ -2,7 +2,7 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBCharacterItemUseLifecycleLogicAnimNotifyState.generated.h"
 
-/** 直接向角色提交通用物品通知 不解释物品内部逻辑 */
+/** 跟踪一次物品使用动作 结束时把原来的物品和编号交还角色 */
 UCLASS(meta = (DisplayName = "角色物品UseLifecycle"))
 class ABBB_EVAC_API UBBBCharacterItemUseLifecycleLogicAnimNotifyState final : public UAnimNotifyState
 {

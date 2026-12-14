@@ -16,6 +16,8 @@
 
 namespace
 {
+constexpr float SprintRecoveryFraction = 0.20f;
+
 float ResolveMovementScale(const float Scale)
 {
     return FMath::IsFinite(Scale) && Scale > 0.0f ? Scale : 1.0f;
@@ -47,7 +49,7 @@ bool CanRun(
     }
 
     const float DirectionYaw = WorldMoveDirection.Rotation().Yaw;
-    // 跑步资格按输入目标朝向裁决 避免胶囊转向滞后造成档位切换
+    // 转身时胶囊可能还没转到位 用玩家想朝向的方向判断这次移动能不能跑
     const float DirectionDelta = FMath::Abs(FMath::FindDeltaAngleDegrees(
         ControlData.FacingWorld.Yaw,
         DirectionYaw));
@@ -79,15 +81,15 @@ bool ResolveRun(
     return bFullMovementInput && CanRun(Character, ControlData, Config);
 }
 
-// 按体力耗尽锁裁决站立冲刺状态 锁定或空体力时回落普通奔跑
+// 体力不足时冲刺回落普通奔跑
 bool ResolveSprint(
     const bool bRun,
     const FBBBCharacterControlState &ControlData,
     const bool bWasSprinting,
     const FVector &CurrentVelocity,
-    const bool bCanSpendStamina)
+    const bool bCanSprint)
 {
-    if (!bCanSpendStamina)
+    if (!bCanSprint)
     {
         return false;
     }
@@ -234,6 +236,7 @@ void UpdateSlideState(
         return;
     }
 
+    // 这里检查的是刚按下蹲键的那一刻 按住不放不应该连续触发滑铲
     if (bOnGround && bCrouchPressed && Speed >= Config.SlideEnterSpeed && bCanSpendStamina)
     {
         RuntimeData.bSlide = true;
@@ -372,6 +375,10 @@ void FBBBCharacterLocomotionProcessor::Update(
     const auto &Stamina = Context.Data.Stamina.ReadStaminaState();
     const bool bCanSpendStamina =
         Stamina.bInitialized && !Stamina.bLockedUntilFull && Stamina.Current > 0.0f;
+    // 耗尽后回复到两成便可恢复冲刺 已起跑则可用到零 避免在门槛附近每帧反复换挡
+    const bool bCanSprint = Stamina.bInitialized && Stamina.Current > 0.0f
+        && (!Stamina.bLockedUntilFull || RuntimeData.bSprint
+            || Stamina.Current >= Stamina.Maximum * SprintRecoveryFraction);
     if (bIsLocal)
     {
         // 使用蹲伏与普通步态限速生效之前的水平速度裁决滑铲
@@ -409,7 +416,7 @@ void FBBBCharacterLocomotionProcessor::Update(
         return;
     }
 
-    // 朝向来自外部提交的世界空间事实 不读取玩家控制器
+    // 使用输入包给出的世界朝向 这个处理器不需要持有玩家控制器
     if (bIsLocal)
     {
         // NOTE: 重大技术路线 BUG
@@ -436,10 +443,10 @@ void FBBBCharacterLocomotionProcessor::Update(
             ControlData,
             RuntimeData.bSprint,
             Movement.Velocity,
-            bCanSpendStamina);
+            bCanSprint);
     }
 
-    // 计算并提交当前方向速度映射
+    // 同样的输入强度 向前走和侧着走可以用不同速度
     const float DirectionMap = ResolveDirectionMap(
         Character,
         Movement,
@@ -485,7 +492,7 @@ void FBBBCharacterLocomotionProcessor::Update(
     {
         return;
     }
-    // 保留模拟输入强度 归一化只用于方向而不用于移动量
+    // 摇杆只推一半时还要保留一半的输入量 所以方向和长度分开传
     const FVector MoveWorld = ControlData.MoveWorld;
     Character.AddMovementInput(MoveWorld.GetSafeNormal(), MoveWorld.Size());
 }

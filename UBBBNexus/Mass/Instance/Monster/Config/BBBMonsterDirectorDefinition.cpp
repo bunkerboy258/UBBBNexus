@@ -19,7 +19,12 @@ const FBBBMonsterDirectorEventWaveDefinition* UBBBMonsterDirectorDefinition::Fin
 bool UBBBMonsterDirectorDefinition::Validate(FString& Error) const
 {
     if (WorldMaxAlive < 1 || !FMath::IsFinite(AdditionalPlayerScale) || AdditionalPlayerScale < 0.0f || AdditionalPlayerScale > 1.0f
+        || !FMath::IsFinite(ScenePopulationScale) || ScenePopulationScale <= 0.0f
+        || !FMath::IsFinite(MixedPoolSpecialWeightScale) || MixedPoolSpecialWeightScale <= 0.0f
+        || SpawnExclusionCenter.ContainsNaN() || SpawnExclusionExtent.ContainsNaN() || SpawnExclusionExtent.GetMin() < 0.0
         || !FMath::IsFinite(DespawnDistance) || DespawnDistance < 0.0f
+        || !FMath::IsFinite(ConvoyDespawnDistance) || ConvoyDespawnDistance < 0.0f
+        || !FMath::IsFinite(CoveredRoadActivationDistance) || CoveredRoadActivationDistance < 0.0f
         || !FMath::IsFinite(RetryInterval) || RetryInterval < 0.1f
         || !FMath::IsFinite(QueryTimeout) || QueryTimeout < 1.0f
         || !FMath::IsFinite(UpdateInterval) || UpdateInterval < 0.05f
@@ -35,7 +40,7 @@ bool UBBBMonsterDirectorDefinition::Validate(FString& Error) const
     }
     if (bEnableDynamicHorde)
     {
-        if (!bModuleLayout && (!DynamicHordeSpawnDefinition || !DynamicHordeSpawnDefinition->Validate(Error)))
+        if (DynamicHordeSpawnDefinition && !DynamicHordeSpawnDefinition->Validate(Error))
         {
             Error = TEXT("动态波次出生配置无效 ") + Error;
             return false;
@@ -50,6 +55,7 @@ bool UBBBMonsterDirectorDefinition::Validate(FString& Error) const
             return false;
         }
     }
+    // 触发事件时按名字找波次 同名的两组配置会分不清要用哪一组
     TSet<FName> SeenEvents;
     for (const auto& Wave : EventWaves)
     {

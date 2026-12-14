@@ -42,6 +42,7 @@ void UBBBMonsterHitReactionComponent::ConfigurePresentation(const UBBBMonsterPre
     {
         Activate(true);
     }
+    SetComponentTickEnabled(false);
 }
 
 void UBBBMonsterHitReactionComponent::ApplyHitFacts(const FBBBMonsterHitReactionFragment& Hit, const bool bAlive)
@@ -54,6 +55,7 @@ void UBBBMonsterHitReactionComponent::ApplyHitFacts(const FBBBMonsterHitReaction
     }
     bPresentationAlive = bAlive;
 
+    // 同一份受击数据可能连续读到多次 按序号避免身体重复响应
     if (Hit.Serial == 0 || Hit.Serial == ObservedHitSerial)
     {
         return;
@@ -64,7 +66,7 @@ void UBBBMonsterHitReactionComponent::ApplyHitFacts(const FBBBMonsterHitReaction
         return;
     }
 
-    if (!CanHitReact() || Hit.Age > 0.2f || Hit.Direction.ContainsNaN() || Hit.Direction.IsNearlyZero() || Hit.Position.ContainsNaN())
+    if (!CanHitReact() || Hit.Age > 0.40f || Hit.Direction.ContainsNaN() || Hit.Direction.IsNearlyZero() || Hit.Position.ContainsNaN())
     {
         UE_LOG(LogTemp, Verbose, TEXT("[BBBHitReact]跳过命中编号=%u LOD=%d 命中年龄=%.3f 可受击=%d"),
             Hit.Serial, IsValid(Mesh) ? Mesh->GetPredictedLODLevel() : INDEX_NONE, Hit.Age, CanHitReact());
@@ -83,8 +85,8 @@ void UBBBMonsterHitReactionComponent::ApplyHitFacts(const FBBBMonsterHitReaction
     const auto& Settings = PresentationSettings->HitReaction;
     const auto& Region = Settings.ReadRegion(Hit.Region);
     const FName BoneName = Region.Bone;
-    const float LinearStrength = Region.LinearImpulse;
-    const float AngularStrength = Region.AngularImpulse;
+    const float LinearStrength = Region.LinearImpulse * 1.5f;
+    const float AngularStrength = Region.AngularImpulse * 1.35f;
     switch (Hit.Region)
     {
         case EBBBMonsterHitRegion::Head:
@@ -137,11 +139,25 @@ void UBBBMonsterHitReactionComponent::ApplyHitFacts(const FBBBMonsterHitReaction
     World.AngularDirection = AngularAxis;
     const FHitReactInputParams Params(AvailableProfiles[ProfileIndex], BoneName, true);
     RequestAnimationUpdate();
-    const auto* PreviousBlend = PhysicsBlends.FindByPredicate([BoneName](const auto& Blend)
+    auto* PreviousBlend = PhysicsBlends.FindByPredicate([BoneName](const auto& Blend)
     {
         return Blend.SimulatedBoneName == BoneName && Blend.PhysicsState.IsActive();
     });
     const bool bRepeating = PreviousBlend != nullptr;
+    const UHitReactProfile* TargetProfile = AvailableProfiles[ProfileIndex].Get();
+    const float RepeatCooldown = TargetProfile
+        ? FMath::Max3(TargetProfile->Cooldown, TargetProfile->BlendParams.BlendHoldTime * 0.58f, 0.10f)
+        : 0.11f;
+    if (bRepeating && PreviousBlend->PhysicsState.GetElapsedTime() < RepeatCooldown)
+    {
+        // 连射冷却期内不反复注入冲量（彻底消除高射速下的高频抽搐），平滑续持当前受击偏转
+        const float HoldStart = PreviousBlend->PhysicsState.Params.BlendIn.BlendTime;
+        if (PreviousBlend->PhysicsState.GetElapsedTime() > HoldStart)
+        {
+            PreviousBlend->PhysicsState.SetElapsedTime(HoldStart);
+        }
+        return;
+    }
     float PreviousAlpha = 0;
     if (PreviousBlend)
     {
@@ -208,6 +224,22 @@ void UBBBMonsterHitReactionComponent::ApplyHitFacts(const FBBBMonsterHitReaction
             PendingAnchorRoot = BoneName;
         }
         bHasAppliedReaction = true;
+        while (PhysicsBlends.Num() > 3)
+        {
+            int32 Oldest = 0;
+            float OldestTime = -1.0f;
+            for (int32 BlendIndex = 0; BlendIndex < PhysicsBlends.Num(); ++BlendIndex)
+            {
+                const float Elapsed = PhysicsBlends[BlendIndex].PhysicsState.GetElapsedTime();
+                if (Elapsed > OldestTime)
+                {
+                    OldestTime = Elapsed;
+                    Oldest = BlendIndex;
+                }
+            }
+            PhysicsBlends.RemoveAt(Oldest);
+        }
+        SetComponentTickEnabled(true);
         if (IsValid(PhysicalAnimation))
         {
             PhysicalAnimation->AddTickPrerequisiteComponent(this);
@@ -279,6 +311,22 @@ void UBBBMonsterHitReactionComponent::ApplyShockPose(const float Start, const fl
     {
         PendingAnchorRoot = Rule.Bone;
         bHasAppliedReaction = true;
+        while (PhysicsBlends.Num() > 3)
+        {
+            int32 Oldest = 0;
+            float OldestTime = -1.0f;
+            for (int32 BlendIndex = 0; BlendIndex < PhysicsBlends.Num(); ++BlendIndex)
+            {
+                const float Elapsed = PhysicsBlends[BlendIndex].PhysicsState.GetElapsedTime();
+                if (Elapsed > OldestTime)
+                {
+                    OldestTime = Elapsed;
+                    Oldest = BlendIndex;
+                }
+            }
+            PhysicsBlends.RemoveAt(Oldest);
+        }
+        SetComponentTickEnabled(true);
         if (IsValid(PhysicalAnimation))
         {
             PhysicalAnimation->AddTickPrerequisiteComponent(this);
@@ -433,6 +481,7 @@ void UBBBMonsterHitReactionComponent::ResetHitReactSystem()
     LastProfileHitReactTimes.Reset();
     LastHitReactTime = -1.0f;
     bHasAppliedReaction = false;
+    SetComponentTickEnabled(false);
     bCollisionEnabledChanged = false;
     bPhysicalAnimationProfileChanged = false;
     bConstraintProfileChanged = false;

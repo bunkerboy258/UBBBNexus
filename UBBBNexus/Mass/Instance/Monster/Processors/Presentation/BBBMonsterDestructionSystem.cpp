@@ -31,6 +31,7 @@ int32 FBBBMonsterDestructionSystem::Select(const UBBBMonsterGoreDefinition& Defi
         const int32 Bone = Skeleton.FindBoneIndex(Region.Bone);
         if (Mesh && Bone != INDEX_NONE && Mesh->GetBoneIndex(Region.Bone) != INDEX_NONE)
         {
+            // 模型摆了姿势以后骨骼已经挪动 先把接触点换回配置区域时用的参考姿势
             FTransform Reference = Skeleton.GetRefBonePose()[Bone];
             for (int32 Parent = Skeleton.GetParentIndex(Bone); Parent != INDEX_NONE; Parent = Skeleton.GetParentIndex(Parent))
             {
@@ -53,7 +54,7 @@ int32 FBBBMonsterDestructionSystem::Select(const UBBBMonsterGoreDefinition& Defi
         }
         const FVector Local = Region.Rotation.UnrotateVector(Point + Travel * Distance - Region.Contact);
         const double Score = FMath::Square(Local.X / Region.Extent.X) + FMath::Square(Local.Y / Region.Extent.Y);
-        // 重叠处只选离中心最近的一区 角度相同时按固定下标归属
+        // 多个区域重叠时比较各自范围内的得分 得分相同就保留先遇到的区域
         if (Score < Best)
         {
             Best = Score;

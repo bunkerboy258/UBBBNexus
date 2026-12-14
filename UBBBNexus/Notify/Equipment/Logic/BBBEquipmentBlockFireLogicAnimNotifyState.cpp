@@ -24,6 +24,7 @@ void UBBBEquipmentBlockFireLogicAnimNotifyState::NotifyBegin(USkeletalMeshCompon
         }
     }
     Equipment->SubmitInput(FBBBEquipmentBlockFireLocalControlPacket<>{});
+    // 记住进入区间时的装备 即使中途换手也能找到原接收者
     Recipients.Add(MeshComp, Equipment);
 }
 

@@ -62,6 +62,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "出生检查", meta = (DisplayName = "避开可见位置"))
     bool bAvoidVisible = true;
 
+    /** 区域内的出生在所有相机方向上均须由固定场景遮挡 */
+    UPROPERTY(Transient)
+    FBox CoveredSpawnBounds = FBox(ForceInit);
+
     /** 无有效存活玩家时是否允许直接选点 供固有僵尸预刷使用 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "出生检查", meta = (DisplayName = "允许无玩家选点"))
     bool bAllowWithoutObservers = false;

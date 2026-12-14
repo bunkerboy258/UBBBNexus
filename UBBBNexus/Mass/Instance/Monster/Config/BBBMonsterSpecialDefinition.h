@@ -51,11 +51,11 @@ public:
 
     /** 命中后玩家的水平击飞速度 */
     UPROPERTY(EditAnywhere, Category = "冲撞与突袭", meta = (DisplayName = "水平击飞速度", Units = "cm/s", ClampMin = "0", ClampMax = "2500"))
-    float ImpactSpeed = 900.0f;
+    float ImpactSpeed = 650.0f;
 
     /** 命中后玩家的向上击飞速度 */
     UPROPERTY(EditAnywhere, Category = "冲撞与突袭", meta = (DisplayName = "向上击飞速度", Units = "cm/s", ClampMin = "0", ClampMax = "1200"))
-    float ImpactLift = 350.0f;
+    float ImpactLift = 240.0f;
 
     /** 玩家本轮布娃娃的建议最短持续时间 */
     UPROPERTY(EditAnywhere, Category = "冲撞与突袭", meta = (DisplayName = "布娃娃持续时间", Units = "s", ClampMin = "0.1", ClampMax = "10"))

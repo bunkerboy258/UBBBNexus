@@ -21,6 +21,7 @@ void FBBBLMGAnimationSystem::Update(ABBBLMGEquipment &Equipment)
     }
     FBBBLMGAnimationUpdateContext Context{Equipment, *Character, *Mesh, *Definition, Equipment.RuntimeData, *World, !Equipment.IsMirror()};
 
+    // 先在游戏线程算出手部目标 动画实例随后一起接收姿势和动作数据
     FBBBLMGPoseProcessor::Update(Context);
     FBBBLMGAnimationProcessor::Update(Context);
 }

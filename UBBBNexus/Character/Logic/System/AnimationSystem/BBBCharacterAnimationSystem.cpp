@@ -52,6 +52,7 @@ void FBBBCharacterAnimationSystem::Update()
         RuntimeData->External.ReadWorldState(),
         *AnimationConfig};
 
+    // 先处理动画层和动作切换 再采集这次实际播放的状态
     LayerProcessor.Update(Context);
     LifeProcessor.Update(Context);
     MontageProcessor.Update(Context);
@@ -61,6 +62,7 @@ void FBBBCharacterAnimationSystem::Update()
     MuzzleProcessor.Update(Context);
     RecoilProcessor.Update(Context);
     WeaponHandlingProcessor.Update(Context);
+    // 等同一帧的移动和持物姿势都算好再一起交给动画图
     AnimInstance->PublishAnimationFacts(Context.AnimationFactState,
         RuntimeData->Animation.ReadRecoilState(), RuntimeData->Animation.ReadWeaponHandlingState());
     AnimInstance->SourcePhysicalPhase = RuntimeData->PhysicalPresentation.ReadPhysicalPresentationState().RagdollSnapshot.Phase;

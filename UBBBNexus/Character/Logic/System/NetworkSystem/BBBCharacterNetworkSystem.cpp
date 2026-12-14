@@ -41,6 +41,7 @@ void FBBBCharacterNetworkSystem::Update()
         RuntimeData->Interaction.ReadInteractionSelectionState(),
         *RuntimeData};
 
+    // 下面各项分别和上次发送的结果比较 一项变化不需要重发整个人物
     InteractionObservationProcessor.Update(Context);
     AppearanceObservationProcessor.Update(Context);
     DamageObservationProcessor.Update(Context);

@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
-/** 救援离散输入 */
+/** 玩家开始救援 先记下请求 目标由救援处理器检查 */
 struct FBBBCharacterRescueBeginLocalControlPacket final
 {
 

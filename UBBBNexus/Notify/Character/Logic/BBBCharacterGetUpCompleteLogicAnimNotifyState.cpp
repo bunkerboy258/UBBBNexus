@@ -28,6 +28,7 @@ void UBBBCharacterGetUpCompleteLogicAnimNotifyState::NotifyBegin(USkeletalMeshCo
             It.RemoveCurrent();
         }
     }
+    // 一次起身对应一次蒙太奇播放 结束时要找回开始时的物理轮次
     Episodes.FindOrAdd(Mesh).Add(Instance->MontageInstanceID, Result.Episode);
 }
 
@@ -48,6 +49,7 @@ void UBBBCharacterGetUpCompleteLogicAnimNotifyState::NotifyEnd(USkeletalMeshComp
     {
         Episodes.Remove(Mesh);
     }
+    // 动画被打断也会进 NotifyEnd 只有走到通知终点才提交起身完成
     if (Character && !Character->IsNetworkMirror() && Episode != 0
         && UAnimNotifyLibrary::NotifyStateReachedEnd(Reference))
     {

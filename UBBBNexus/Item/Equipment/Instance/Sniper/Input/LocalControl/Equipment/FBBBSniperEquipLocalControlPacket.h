@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Sniper/Logic/System/ActionSystem/DomainData/States/BBBSniperActionInputState.h"
 
-/** 狙击枪Equip输入效果 */
+/** 记录角色刚拿起这件装备 本轮更新时处理 */
 struct FBBBSniperEquipLocalControlPacket final : public FBBBEquipmentEquipLocalControlPacket<FBBBSniperEquipLocalControlPacket>
 {
     /** @return 输入数据有效 */

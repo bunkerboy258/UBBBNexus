@@ -2,7 +2,7 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBCharacterGetUpCompleteLogicAnimNotifyState.generated.h"
 
-/** 起身自然结束后向直接角色提交完成轮次 */
+/** 起身动画正常播完才把这轮的编号交回角色 */
 UCLASS(meta = (DisplayName = "角色起身完成"))
 class ABBB_EVAC_API UBBBCharacterGetUpCompleteLogicAnimNotifyState final : public UAnimNotifyState
 {

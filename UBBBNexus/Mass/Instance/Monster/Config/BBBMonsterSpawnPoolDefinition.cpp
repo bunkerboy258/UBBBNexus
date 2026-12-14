@@ -19,6 +19,7 @@ bool UBBBMonsterSpawnPoolDefinition::Validate(FString& Error) const
         Seen.Add(Entry.Definition);
         Sum += Entry.Weight;
     }
+    // 每一项都允许填零 但整张表至少要有一项能被选中
     if (Sum <= 0.0 || !FMath::IsFinite(Sum))
     {
         Error = TEXT("小怪组合缺少正权重模板");

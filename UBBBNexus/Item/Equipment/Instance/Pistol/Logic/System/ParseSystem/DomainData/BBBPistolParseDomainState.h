@@ -2,10 +2,10 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Pistol/Logic/System/ParseSystem/DomainData/States/BBBPistolInputState.h"
 
-/** 手枪Parse领域状态的唯一持有者 */
+/** 保留各类输入 直到解析处理器读取并清空 */
 struct FBBBPistolParseDomainState final
 {
-    /** @return 本领域持久状态 */
+    /** @return 等待解析的输入槽 */
     const FBBBPistolInputState &ReadPistolInputState() const
     {
         return InputState;
@@ -13,6 +13,6 @@ struct FBBBPistolParseDomainState final
 
 private:
     friend class FBBBPistolParseProcessor;
-    /** 本领域处理器维护的状态 */
+    /** 等待本次解析的输入槽 */
     FBBBPistolInputState InputState;
 };

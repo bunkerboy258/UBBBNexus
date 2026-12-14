@@ -10,7 +10,7 @@ struct FBBBCharacterPhysicalPresentationUpdateContext final
 {
     /** 角色唯一载体 */
     ABBBCharacter &Character;
-    /** 唯一黑板 */
+    /** 本次更新要读写的角色运行数据 */
     FBBBCharacterRuntimeData &Data;
     /** 实际角色网格 */
     USkeletalMeshComponent &Mesh;

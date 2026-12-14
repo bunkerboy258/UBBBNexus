@@ -231,6 +231,7 @@ void FBBBCharacterAppearanceDisplayProcessor::Update(FBBBCharacterAppearanceUpda
     }
     Display.bApplied = Context.bResourcesReady
         && ApplyNative(Context.Character, Display.Parts, Context.Config, false);
+    // 所有部件都应用成功才记下版本 失败时还需要重试
     if (Display.bApplied)
     {
         Display.AppliedRevision = Snapshot.Revision;

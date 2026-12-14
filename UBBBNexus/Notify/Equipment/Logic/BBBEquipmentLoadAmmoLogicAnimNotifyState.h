@@ -4,7 +4,7 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "BBBEquipmentLoadAmmoLogicAnimNotifyState.generated.h"
 
-/** 向直接所属装备提交装入弹药请求 */
+/** 动画到达装入帧时只通知当前装备 镜像不重复提交 */
 UCLASS(meta = (DisplayName = "BBB 装备装入弹药"))
 class ABBB_EVAC_API UBBBEquipmentLoadAmmoLogicAnimNotifyState final : public UAnimNotifyState
 {

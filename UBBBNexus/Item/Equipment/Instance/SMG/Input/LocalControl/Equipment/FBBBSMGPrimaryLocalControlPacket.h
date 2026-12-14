@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/SMG/Logic/System/ActionSystem/DomainData/States/BBBSMGActionInputState.h"
 
-/** 冲锋枪Fire输入效果 */
+/** 记录主动作请求 同时保留本轮新按下的次数 */
 struct FBBBSMGPrimaryLocalControlPacket final : public FBBBEquipmentPrimaryLocalControlPacket<FBBBSMGPrimaryLocalControlPacket>
 {
     /** @return 输入数据有效 */

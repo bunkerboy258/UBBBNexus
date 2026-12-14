@@ -17,6 +17,7 @@ ABBBMonsterClimbLinkActor::ABBBMonsterClimbLinkActor(const FObjectInitializer& O
 void ABBBMonsterClimbLinkActor::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
+    // 攀爬入口和出口由智能链接提供 清掉普通点链接避免重复
     PointLinks.Reset();
     GetSmartLinkComp()->SetLinkData(Entry, Exit, ENavLinkDirection::LeftToRight);
     SetSmartLinkEnabled(true);

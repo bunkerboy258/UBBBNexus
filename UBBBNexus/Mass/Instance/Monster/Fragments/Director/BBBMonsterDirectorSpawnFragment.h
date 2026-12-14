@@ -15,6 +15,8 @@ struct ABBB_EVAC_API FBBBMonsterDirectorSpawnFragment final : public FMassFragme
     EBBBMonsterSpawnSource Source = EBBBMonsterSpawnSource::Population;
     /** 当前申请对应的事件标识 */
     FName EventId;
+    /** 隐藏固有刷怪请求的区域，未成功创建时允许重试 */
+    FName PendingPopulationId;
     /** 当前预留数量 */
     int32 Reserved = 0;
     /** 查询启动时间 */

@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Revolver/Logic/System/ActionSystem/DomainData/States/BBBRevolverActionInputState.h"
 
-/** 左轮Equip输入效果 */
+/** 记录角色刚拿起这件装备 本轮更新时处理 */
 struct FBBBRevolverEquipLocalControlPacket final : public FBBBEquipmentEquipLocalControlPacket<FBBBRevolverEquipLocalControlPacket>
 {
     /** @return 输入数据有效 */

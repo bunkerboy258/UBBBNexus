@@ -2,12 +2,12 @@
 
 class ABBBLMGEquipment;
 
-/** 轻机枪Animation系统的固定调度入口 */
+/** 按当前动作更新装备动画 同时提供角色握持时要用的姿势数据 */
 class FBBBLMGAnimationSystem final
 {
 public:
-    /** @param Context	本次装备更新上下文 @return 无 */
-    /** @param Equipment 卸下实例 @return 无 */
+    /** @param Equipment	要停止播放动画的装备 @return 无 */
     static void Stop(ABBBLMGEquipment &Equipment);
+    /** @param Equipment	本轮要更新动画的装备 @return 无 */
     static void Update(ABBBLMGEquipment &Equipment);
 };

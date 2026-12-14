@@ -17,6 +17,7 @@ void FBBBCharacterInteractionObservationProcessor::Update(FBBBCharacterNetworkUp
         Character->GetEquipmentNetworkComponent()->DeliverPending();
     }
 
+    // 使用物品和更换手上装备分开同步 临时使用不需要换掉装备
     if (Character)
     {
         const auto &Fact = Context.Data.Interaction.ReadInteractionUseState().Fact;

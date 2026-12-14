@@ -7,7 +7,7 @@
 
 class ABBBEquipment;
 
-/** 公共消息载体与具体装备协议组件的基类 */
+/** 角色上的组件暂存各类消息 当前手持装备上的组件负责解释自己的消息内容 */
 UCLASS(ClassGroup = "BBB")
 class ABBB_EVAC_API UBBBEquipmentNetworkComponent : public UActorComponent
 {

@@ -17,6 +17,7 @@ void UBBBCharacterItemUseLifecycleLogicAnimNotifyState::NotifyBegin(USkeletalMes
     }
     Recipients.Add(Mesh, Character->GetActiveConsumable() ? static_cast<UObject *>(Character->GetActiveConsumable())
                                                           : Character);
+    // 结束时不一定还在用同一件物品 先记下开始时的使用编号和实例
     Generations.Add(Mesh, Character->GetCharacterUseSerial());
     Tokens.Add(Mesh, Character->GetCharacterUseSerial());
     Instances.Add(Mesh, Character->RuntimeData.Interaction.ReadInteractionUseState().Instance);

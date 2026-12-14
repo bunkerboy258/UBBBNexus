@@ -4,8 +4,8 @@ struct FBBBCharacterPickupUpdateContext;
 class FBBBCharacterPickupProcessor final
 {
 public:
-    /** @param Context\t本次更新依赖 @return 无 */
+    /** @param Context	本次更新依赖 @return 无 */
     void Update(FBBBCharacterPickupUpdateContext &Context) const;
-    /** @param Context\t本次关闭依赖 @return 无 */
+    /** @param Context	本次关闭依赖 @return 无 */
     void Shutdown(FBBBCharacterPickupUpdateContext &Context) const;
 };
