@@ -7,6 +7,17 @@ struct FBBBCharacterRagdollRemoteMessagePacket final
 {
     /** 同帧积累的当前结果 */
     TArray<FBBBCharacterRagdollSnapshot> Snapshots;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRagdollRemoteMessagePacket &Other)
+    {
+        Snapshots.Append(Other.Snapshots);
+    }
+
     /** @return 数据是否完整有限 */
     bool IsValid() const
     {

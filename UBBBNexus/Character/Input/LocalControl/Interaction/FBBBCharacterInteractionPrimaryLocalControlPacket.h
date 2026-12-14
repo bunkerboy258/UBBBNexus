@@ -7,7 +7,18 @@
 struct FBBBCharacterInteractionPrimaryLocalControlPacket final
 {
     /** 本次主行为中独立按下的次数 持续按住时为零 */
-    int32 PressCount = 1;
+    int32 PressCount = 0;
+
+    /**
+     * 累计本轮独立按下的次数
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterInteractionPrimaryLocalControlPacket &Other)
+    {
+        PressCount += Other.PressCount;
+    }
+
     /** @return 点击次数是否有效 */
     bool IsValid() const
     {

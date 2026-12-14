@@ -12,6 +12,16 @@ struct FBBBFullBodyAdditivePreAimMontageAuthorityFactPacket final
     /** 空引用表示清除此槽 */
     TObjectPtr<UAnimMontage> Montage = nullptr;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBFullBodyAdditivePreAimMontageAuthorityFactPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 输入数据是否合法 */
     bool IsValid() const
     {

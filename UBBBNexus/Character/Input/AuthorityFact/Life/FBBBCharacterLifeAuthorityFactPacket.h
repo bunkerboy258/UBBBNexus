@@ -30,6 +30,26 @@ struct FBBBCharacterLifeAuthorityFactPacket final
     /** 控制端成立的当前移动倍率 */
     TArray<float> MovementSpeedScales;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterLifeAuthorityFactPacket &Other)
+    {
+        Phases.Append(Other.Phases);
+        Healths.Append(Other.Healths);
+        Armors.Append(Other.Armors);
+        Revisions.Append(Other.Revisions);
+        HitSerials.Append(Other.HitSerials);
+        Bones.Append(Other.Bones);
+        Positions.Append(Other.Positions);
+        Directions.Append(Other.Directions);
+        DownedRevisions.Append(Other.DownedRevisions);
+        RecoveryCrouched.Append(Other.RecoveryCrouched);
+        MovementSpeedScales.Append(Other.MovementSpeedScales);
+    }
+
     /** @return 输入数据是否完整有效 */
     bool IsValid() const
     {

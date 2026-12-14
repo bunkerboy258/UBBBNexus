@@ -6,6 +6,17 @@ struct FBBBCharacterPickupRequestRemoteMessagePacket final
 {
     /** 本次待投送数据 */
     TArray<FBBBCharacterPickupRequest> Requests;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterPickupRequestRemoteMessagePacket &Other)
+    {
+        Requests.Append(Other.Requests);
+    }
+
     /** @return 是否存在待投送数据 */
     bool IsValid() const
     {

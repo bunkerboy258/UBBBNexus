@@ -12,6 +12,19 @@ struct FBBBCharacterAppearanceColorLocalControlPacket final
     TArray<FName> Slots;
     /** 按区域排列的颜色 */
     TArray<TArray<FLinearColor>> Colors;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterAppearanceColorLocalControlPacket &Other)
+    {
+        Instances.Append(Other.Instances);
+        Slots.Append(Other.Slots);
+        Colors.Append(Other.Colors);
+    }
+
     /** @return 输入结构是否有效 */
     bool IsValid() const
     {

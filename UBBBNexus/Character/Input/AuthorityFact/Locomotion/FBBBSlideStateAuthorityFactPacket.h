@@ -12,6 +12,16 @@ struct FBBBSlideStateAuthorityFactPacket final
     /** 是否正在滑铲 */
     bool bSlide = false;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBSlideStateAuthorityFactPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 包内容是否合法 */
     bool IsValid() const
     {

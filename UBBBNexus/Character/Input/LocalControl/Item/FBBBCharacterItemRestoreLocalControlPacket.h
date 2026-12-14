@@ -19,6 +19,16 @@ struct FBBBCharacterItemRestoreLocalControlPacket final
     /** 还原后的消耗品快捷选中索引 */
     int32 SelectedConsumableSlot = INDEX_NONE;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterItemRestoreLocalControlPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 还原快照结构是否有效 */
     bool IsValid() const
     {

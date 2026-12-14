@@ -20,6 +20,22 @@ struct FBBBCharacterRescueReplyLocalControlPacket final
     /** 回复结束原因 */
     TArray<FName> ReplyReasons;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRescueReplyLocalControlPacket &Other)
+    {
+        ReplySources.Append(Other.ReplySources);
+        ReplyOperations.Append(Other.ReplyOperations);
+        ReplyRounds.Append(Other.ReplyRounds);
+        ReplyRevisions.Append(Other.ReplyRevisions);
+        ReplyActive.Append(Other.ReplyActive);
+        ReplyDurations.Append(Other.ReplyDurations);
+        ReplyReasons.Append(Other.ReplyReasons);
+    }
+
     /** @return 数据是否完整 */
     bool IsValid() const
     {

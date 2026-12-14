@@ -8,6 +8,16 @@ struct FBBBCharacterFireIntentLocalControlPacket final
     /** 已有输入系统的开火意图值 */
     bool bFire = false;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterFireIntentLocalControlPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 布尔表现输入始终有效 */
     bool IsValid() const
     {

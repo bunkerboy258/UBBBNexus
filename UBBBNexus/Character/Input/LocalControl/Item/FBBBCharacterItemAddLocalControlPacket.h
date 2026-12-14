@@ -14,6 +14,30 @@ struct FBBBCharacterItemAddLocalControlPacket final
     bool bAllOrNothing = false;
     /** 需要对应结果时逐项提供来源身份 空数组表示无需对应结果 */
     TArray<FBBBCharacterItemAcquisitionKey> Keys;
+    /** 本轮每笔整组入包请求的起始下标和数量 */
+    TArray<FIntPoint> AtomicGroups;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterItemAddLocalControlPacket &Other)
+    {
+        if (Other.bAllOrNothing && Other.ItemIds.Num() > 1)
+        {
+            AtomicGroups.Emplace(ItemIds.Num(), Other.ItemIds.Num());
+        }
+
+        ItemIds.Append(Other.ItemIds);
+        Quantities.Append(Other.Quantities);
+        for (int32 Index = 0; Index < Other.ItemIds.Num(); ++Index)
+        {
+            Keys.Add(Other.Keys.IsValidIndex(Index)
+                ? Other.Keys[Index] : FBBBCharacterItemAcquisitionKey{});
+        }
+    }
+
     /** @return 请求结构是否有效 */
     bool IsValid() const
     {
@@ -39,9 +63,10 @@ struct FBBBCharacterItemAddLocalControlPacket final
     /** @param Context	角色输入上下文 @return 无 */
     void Apply(FBBBCharacterInputContext &Context) const
     {
-        if (bAllOrNothing && ItemIds.Num() > 1)
+        for (const FIntPoint &Group : AtomicGroups)
         {
-            Context.ItemOperations.AtomicAcquisitionGroups.Add(Context.ItemOperations.PendingItemIds.Num(), ItemIds.Num());
+            Context.ItemOperations.AtomicAcquisitionGroups.Add(
+                Context.ItemOperations.PendingItemIds.Num() + Group.X, Group.Y);
         }
         Context.ItemOperations.PendingItemIds.Append(ItemIds);
         Context.ItemOperations.PendingQuantities.Append(Quantities);

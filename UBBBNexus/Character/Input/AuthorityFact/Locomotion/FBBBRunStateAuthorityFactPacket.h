@@ -15,6 +15,16 @@ struct FBBBRunStateAuthorityFactPacket final
     /** 是否正在冲刺 */
     bool bSprint = false;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBRunStateAuthorityFactPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 包内容是否合法 */
     bool IsValid() const
     {

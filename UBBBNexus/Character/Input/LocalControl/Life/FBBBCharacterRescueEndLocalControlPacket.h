@@ -12,6 +12,18 @@ struct FBBBCharacterRescueEndLocalControlPacket final
     /** 取消对应倒地轮次 */
     TArray<uint64> CancelRounds;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRescueEndLocalControlPacket &Other)
+    {
+        CancelSources.Append(Other.CancelSources);
+        CancelOperations.Append(Other.CancelOperations);
+        CancelRounds.Append(Other.CancelRounds);
+    }
+
     /** @return 数据是否完整 */
     bool IsValid() const
     {

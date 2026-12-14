@@ -14,6 +14,19 @@ struct FBBBCharacterRescueEndRemoteMessagePacket final
     /** 消息接收者 */
     TArray<TWeakObjectPtr<APawn>> CancelTargets;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRescueEndRemoteMessagePacket &Other)
+    {
+        CancelSources.Append(Other.CancelSources);
+        CancelOperations.Append(Other.CancelOperations);
+        CancelRounds.Append(Other.CancelRounds);
+        CancelTargets.Append(Other.CancelTargets);
+    }
+
     /** @return 数据是否完整 */
     bool IsValid() const
     {

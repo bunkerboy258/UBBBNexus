@@ -12,6 +12,16 @@ struct FBBBCrouchLocalControlPacket final
     /** 是否请求蹲伏 */
     bool bCrouch = false;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCrouchLocalControlPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 包内容是否合法 */
     bool IsValid() const
     {

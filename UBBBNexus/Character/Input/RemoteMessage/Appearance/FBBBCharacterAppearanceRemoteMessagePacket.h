@@ -8,6 +8,17 @@ struct FBBBCharacterAppearanceRemoteMessagePacket final
 {
     /** 按到达顺序提交的完整既成事实 */
     TArray<FBBBCharacterAppearanceSnapshot> Snapshots;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterAppearanceRemoteMessagePacket &Other)
+    {
+        Snapshots.Append(Other.Snapshots);
+    }
+
     /** @return 输入结构是否有效 */
     bool IsValid() const
     {

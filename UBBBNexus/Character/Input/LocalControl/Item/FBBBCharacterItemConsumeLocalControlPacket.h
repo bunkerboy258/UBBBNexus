@@ -10,6 +10,18 @@ struct FBBBCharacterItemConsumeLocalControlPacket final
     TArray<FGuid> Instances;
     /** 对应的扣减数量 */
     TArray<int32> Quantities;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterItemConsumeLocalControlPacket &Other)
+    {
+        Instances.Append(Other.Instances);
+        Quantities.Append(Other.Quantities);
+    }
+
     /** @return 输入格式是否有效 */
     bool IsValid() const
     {

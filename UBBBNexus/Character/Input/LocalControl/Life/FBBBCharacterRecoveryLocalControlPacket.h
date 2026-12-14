@@ -6,6 +6,17 @@ struct FBBBCharacterRecoveryLocalControlPacket final
 {
     /** 同帧恢复请求 */
     TArray<float> Amounts;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRecoveryLocalControlPacket &Other)
+    {
+        Amounts.Append(Other.Amounts);
+    }
+
     /** @return 格式有效 */
     bool IsValid() const
     {

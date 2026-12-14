@@ -15,6 +15,18 @@ struct FBBBAccelerationAuthorityFactPacket final
     /** 与各版本对应的已解析世界空间移动输入 仅用于事实还原 */
     TArray<FVector> MovementInputs;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBAccelerationAuthorityFactPacket &Other)
+    {
+        Revisions.Append(Other.Revisions);
+        Accelerations.Append(Other.Accelerations);
+        MovementInputs.Append(Other.MovementInputs);
+    }
+
     /** @return 数据是否完整且可用 */
     bool IsValid() const
     {

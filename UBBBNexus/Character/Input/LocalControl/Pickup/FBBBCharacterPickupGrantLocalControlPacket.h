@@ -6,6 +6,17 @@ struct FBBBCharacterPickupGrantLocalControlPacket final
 {
     /** 本次接收的全部交付 */
     TArray<FBBBCharacterPickupGrant> Grants;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterPickupGrantLocalControlPacket &Other)
+    {
+        Grants.Append(Other.Grants);
+    }
+
     /** @return 交付结构是否完整 */
     bool IsValid() const
     {

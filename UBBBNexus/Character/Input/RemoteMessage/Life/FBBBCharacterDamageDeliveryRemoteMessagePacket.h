@@ -11,6 +11,18 @@ struct FBBBCharacterDamageDeliveryRemoteMessagePacket final
     TArray<TWeakObjectPtr<APawn>> Sources;
     TArray<uint64> Sequences;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterDamageDeliveryRemoteMessagePacket &Other)
+    {
+        Hits.Append(Other.Hits);
+        Sources.Append(Other.Sources);
+        Sequences.Append(Other.Sequences);
+    }
+
     /** @return 本批的每次贡献是否完整 */
     bool IsValid() const
     {

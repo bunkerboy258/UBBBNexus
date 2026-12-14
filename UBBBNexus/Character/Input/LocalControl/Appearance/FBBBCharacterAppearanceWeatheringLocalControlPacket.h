@@ -8,6 +8,17 @@ struct FBBBCharacterAppearanceWeatheringLocalControlPacket final
 {
     /** 整体强度 */
     TArray<float> Values;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterAppearanceWeatheringLocalControlPacket &Other)
+    {
+        Values.Append(Other.Values);
+    }
+
     /** @return 输入结构是否有效 */
     bool IsValid() const
     {

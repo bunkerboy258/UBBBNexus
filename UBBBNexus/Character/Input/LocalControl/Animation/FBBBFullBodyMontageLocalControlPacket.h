@@ -19,6 +19,16 @@ struct FBBBFullBodyMontageLocalControlPacket final
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "动画")
     TObjectPtr<UAnimMontage> Montage = nullptr;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBFullBodyMontageLocalControlPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 输入是否有效 */
     bool IsValid() const
     {

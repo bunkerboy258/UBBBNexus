@@ -2,7 +2,8 @@
 #include "CoreMinimal.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/BBBCharacterPhysicalPresentationSystem.h"
 #include "BBBWork/UBBBNexus/Character/Config/BBBCharacterConfig.h"
-#include "BBBWork/UBBBNexus/Character/Input/BBBCharacterInputSubmit.h"
+#include <type_traits>
+#include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Definitions/BBBCharacterInputSlotSelector.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AimSystem/BBBCharacterAimSystem.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AnimationSystem/BBBCharacterAnimationSystem.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/BBBCharacterInteractionSystem.h"
@@ -231,7 +232,16 @@ public:
     template<typename TPacket>
     void SubmitInput(TPacket &&Packet)
     {
-        BBBCharacterInput::Submit(RuntimeData.Parse.InputState, Forward<TPacket>(Packet));
+        using FPacket = typename TDecay<TPacket>::Type;
+        auto &Slot = RuntimeData.Parse.InputState.*TBBBCharacterInputSlotSelector<FPacket>::Member;
+
+        // 处理同一轮重复提交的输入包 无字段请求只需激活一次
+        if constexpr (!std::is_empty_v<FPacket>)
+        {
+            Slot.Data.Accumulate(Packet);
+        }
+
+        Slot.bActive = true;
     }
 
     /** @return 当前激活主手装备 */

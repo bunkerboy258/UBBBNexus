@@ -17,6 +17,16 @@ struct FBBBStaminaAuthorityFactPacket final
     /** 耗尽后锁定全部耗体力操作直至回满 */
     bool bLockedUntilFull = false;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBStaminaAuthorityFactPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 包内容是否合法 */
     bool IsValid() const
     {

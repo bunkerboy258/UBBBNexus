@@ -12,6 +12,18 @@ struct FBBBCharacterRescueRequestLocalControlPacket final
     /** 请求对应倒地轮次 */
     TArray<uint64> RequestRounds;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRescueRequestLocalControlPacket &Other)
+    {
+        RequestSources.Append(Other.RequestSources);
+        RequestOperations.Append(Other.RequestOperations);
+        RequestRounds.Append(Other.RequestRounds);
+    }
+
     /** @return 数据是否完整 */
     bool IsValid() const
     {

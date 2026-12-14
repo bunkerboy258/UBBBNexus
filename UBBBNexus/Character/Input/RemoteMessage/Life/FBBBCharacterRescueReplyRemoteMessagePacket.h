@@ -22,6 +22,23 @@ struct FBBBCharacterRescueReplyRemoteMessagePacket final
     /** 消息接收者 */
     TArray<TWeakObjectPtr<APawn>> ReplyTargets;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRescueReplyRemoteMessagePacket &Other)
+    {
+        ReplySources.Append(Other.ReplySources);
+        ReplyOperations.Append(Other.ReplyOperations);
+        ReplyRounds.Append(Other.ReplyRounds);
+        ReplyRevisions.Append(Other.ReplyRevisions);
+        ReplyActive.Append(Other.ReplyActive);
+        ReplyDurations.Append(Other.ReplyDurations);
+        ReplyReasons.Append(Other.ReplyReasons);
+        ReplyTargets.Append(Other.ReplyTargets);
+    }
+
     /** @return 数据是否完整 */
     bool IsValid() const
     {

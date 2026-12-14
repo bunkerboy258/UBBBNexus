@@ -13,6 +13,17 @@ struct FBBBCharacterInteractionSelectionRemoteMessagePacket final
     /** 与装备标识对应的持有实例 */
     TArray<uint64> Generations;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterInteractionSelectionRemoteMessagePacket &Other)
+    {
+        ItemIds.Append(Other.ItemIds);
+        Generations.Append(Other.Generations);
+    }
+
     /** @return 字段数量与实例标识有效 */
     bool IsValid() const
     {

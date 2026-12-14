@@ -11,6 +11,16 @@ struct FBBBCharacterItemSelectLocalControlPacket final
     /** 待选择的前序槽位 INDEX_NONE 表示取消选择 */
     TArray<int32> Slots;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterItemSelectLocalControlPacket &Other)
+    {
+        Slots.Append(Other.Slots);
+    }
+
     /** @return 输入数据格式是否有效 */
     bool IsValid() const
     {

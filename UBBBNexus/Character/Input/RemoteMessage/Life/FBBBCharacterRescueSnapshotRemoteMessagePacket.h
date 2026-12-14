@@ -27,6 +27,25 @@ struct FBBBCharacterRescueSnapshotRemoteMessagePacket final
     /** 镜像结束原因 */
     TArray<FName> SnapshotReasons;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRescueSnapshotRemoteMessagePacket &Other)
+    {
+        SnapshotPartners.Append(Other.SnapshotPartners);
+        SnapshotOperations.Append(Other.SnapshotOperations);
+        SnapshotRounds.Append(Other.SnapshotRounds);
+        SnapshotRevisions.Append(Other.SnapshotRevisions);
+        SnapshotHelping.Append(Other.SnapshotHelping);
+        SnapshotReceiving.Append(Other.SnapshotReceiving);
+        SnapshotAccepted.Append(Other.SnapshotAccepted);
+        SnapshotElapsed.Append(Other.SnapshotElapsed);
+        SnapshotDurations.Append(Other.SnapshotDurations);
+        SnapshotReasons.Append(Other.SnapshotReasons);
+    }
+
     /** @return 数据是否完整 */
     bool IsValid() const
     {

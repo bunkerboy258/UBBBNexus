@@ -17,6 +17,16 @@ struct FBBBAimStateAuthorityFactPacket final
     /** 角色实际交给动画的世界空间瞄准点 */
     FVector PoseAimTargetWorld = FVector::ZeroVector;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBAimStateAuthorityFactPacket &Other)
+    {
+        *this = Other;
+    }
+
     bool IsValid() const
     {
         return !AimTargetWorld.ContainsNaN() && !PoseAimTargetWorld.ContainsNaN();

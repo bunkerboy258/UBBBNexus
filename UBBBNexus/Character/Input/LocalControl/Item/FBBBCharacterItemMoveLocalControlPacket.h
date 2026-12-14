@@ -19,6 +19,18 @@ struct FBBBCharacterItemMoveLocalControlPacket final
     /** 提交时观察到的源实例 防止排队后移动另一件物品 */
     TArray<FGuid> Instances;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterItemMoveLocalControlPacket &Other)
+    {
+        Sources.Append(Other.Sources);
+        Targets.Append(Other.Targets);
+        Instances.Append(Other.Instances);
+    }
+
     /** @return 输入数据格式是否有效 */
     bool IsValid() const
     {

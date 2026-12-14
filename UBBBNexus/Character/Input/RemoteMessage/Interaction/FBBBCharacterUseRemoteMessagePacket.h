@@ -7,6 +7,17 @@ struct FBBBCharacterUseRemoteMessagePacket final
 {
     /** 同帧结果按版本收敛 */
     TArray<FBBBCharacterUseFact> Snapshots;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterUseRemoteMessagePacket &Other)
+    {
+        Snapshots.Append(Other.Snapshots);
+    }
+
     /** @return 是否包含结构有效的结果 */
     bool IsValid() const
     {

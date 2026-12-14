@@ -6,6 +6,17 @@ struct FBBBCharacterEquipmentShowLocalControlPacket final
 {
     /** 通知触发时的目标人物持有代次 */
     TArray<uint64> Generations;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterEquipmentShowLocalControlPacket &Other)
+    {
+        Generations.Append(Other.Generations);
+    }
+
     /** @return 请求是否携带有效代次 */
     bool IsValid() const
     {

@@ -20,6 +20,16 @@ struct FBBBCharacterAimLocalControlPacket final
     /** 动画使用的姿势目标 */
     TOptional<FVector> PoseAimTargetWorld;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterAimLocalControlPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 包内容是否合法 */
     bool IsValid() const
     {

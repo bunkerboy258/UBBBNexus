@@ -666,7 +666,7 @@ bool ABBBPlayerController::SubmitPrimaryUse()
     {
         return false;
     }
-    ItemCharacter->SubmitInput(FBBBCharacterInteractionPrimaryLocalControlPacket{});
+    ItemCharacter->SubmitInput(FBBBCharacterInteractionPrimaryLocalControlPacket{1});
     return true;
 }
 

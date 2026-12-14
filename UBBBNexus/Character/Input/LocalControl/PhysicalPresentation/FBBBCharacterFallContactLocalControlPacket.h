@@ -7,6 +7,17 @@ struct FBBBCharacterFallContactLocalControlPacket final
 {
     /** 同帧实际接触 */
     TArray<FBBBCharacterFallContact> Contacts;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterFallContactLocalControlPacket &Other)
+    {
+        Contacts.Append(Other.Contacts);
+    }
+
     /** @return 接触数值是否有效 */
     bool IsValid() const
     {

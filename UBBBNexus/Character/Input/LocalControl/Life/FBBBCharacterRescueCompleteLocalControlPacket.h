@@ -11,6 +11,16 @@ struct FBBBCharacterRescueCompleteLocalControlPacket final
     /** 通知开始时绑定的倒地轮次 */
     uint64 DownedRevision = 0;
 
+    /**
+     * 保留本轮最后一次提交的值
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterRescueCompleteLocalControlPacket &Other)
+    {
+        *this = Other;
+    }
+
     /** @return 操作与倒地轮次是否有效 */
     bool IsValid() const
     {

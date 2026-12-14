@@ -19,6 +19,19 @@ struct FBBBCharacterInteractionFinishLocalControlPacket final
     /** 已结束动作的真实物品身份 */
     TArray<FGuid> Instances;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterInteractionFinishLocalControlPacket &Other)
+    {
+        Recipients.Append(Other.Recipients);
+        Generations.Append(Other.Generations);
+        Tokens.Append(Other.Tokens);
+        Instances.Append(Other.Instances);
+    }
+
     /** @return 输入结构是否有效 */
     bool IsValid() const
     {

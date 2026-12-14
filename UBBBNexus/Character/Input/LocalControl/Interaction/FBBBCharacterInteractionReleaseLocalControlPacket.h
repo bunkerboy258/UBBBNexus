@@ -17,6 +17,18 @@ struct FBBBCharacterInteractionReleaseLocalControlPacket final
     /** 对应的使用序号 */
     TArray<int32> Tokens;
 
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterInteractionReleaseLocalControlPacket &Other)
+    {
+        Recipients.Append(Other.Recipients);
+        Generations.Append(Other.Generations);
+        Tokens.Append(Other.Tokens);
+    }
+
     /** @return 输入结构是否有效 */
     bool IsValid() const
     {

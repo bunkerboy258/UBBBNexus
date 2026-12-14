@@ -8,6 +8,18 @@ struct FBBBCharacterInteractionBeginActionLocalControlPacket final
     TArray<TWeakObjectPtr<ABBBEquipment>> Recipients;
     /** 与每个装备配对的动画通知实例标识 */
     TArray<int32> Tokens;
+
+    /**
+     * 按提交顺序追加本轮输入记录
+     * @param Other	本次提交的输入包
+     * @return 无
+     */
+    void Accumulate(const FBBBCharacterInteractionBeginActionLocalControlPacket &Other)
+    {
+        Recipients.Append(Other.Recipients);
+        Tokens.Append(Other.Tokens);
+    }
+
     /** @return 配对的数据是否合法 */
     bool IsValid() const
     {
