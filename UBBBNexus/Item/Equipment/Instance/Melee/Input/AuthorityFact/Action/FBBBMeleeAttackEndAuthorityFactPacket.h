@@ -48,4 +48,10 @@ struct FBBBMeleeAttackEndAuthorityFactPacket final
             State.bContactOpen = false;
         }
     }
+
+    void Accumulate(const FBBBMeleeAttackEndAuthorityFactPacket &Packet)
+    {
+        Sequences.Append(Packet.Sequences);
+        Revisions.Append(Packet.Revisions);
+    }
 };

@@ -1,9 +1,7 @@
-﻿# Equipment Input Base Law
+# Equipment Input Base Law
 
-## 目录职责和输入包构造
-
-- 严格遵守Actor宪法中'输入'相关规定;
-- 使用 CRTP 模式 本目录只提供装备公共输入包的接口与结构模板;
-- 模板不实现 `IsValid` `CanApply` `Apply` 的运行逻辑 也不提供转发到 `Impl` 方法的实现.
-- 具体装备实例必须完整实现上述三个方法 具体输入包声明为 `final`.
-- 具体装备实例必须实现全部公共输入包 一比一还原本目录下的物理目录结构.
+- 公共包模板定义字段与 Accumulate. 无字段请求只激活槽位 次数累加 离散记录按到达顺序追加.
+- BBBEquipmentInputState.h 定义公共输入状态 槽位与编译期成员指针映射. 每个槽位只有 bActive 和 Data.
+- 各实例的具体包按公共包目录一一对应 使用 CRTP 继承公共字段 声明为 final 并实现 IsValid CanApply Apply.
+- 解析时只为激活的公共槽位构造具体包 立即检查和应用 不重复入槽或合并.
+- 实例专属输入包独立实现 Accumulate IsValid CanApply Apply.

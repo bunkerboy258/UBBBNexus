@@ -1,19 +1,33 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ParseSystem/Processors/BBBMeleeParseProcessor.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Logic/System/ParseSystem/DomainData/Context/BBBMeleeParseUpdateContext.h"
 
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Reload/FBBBMeleeLoadAmmoLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Reload/FBBBMeleeInterruptReloadLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Fire/FBBBMeleeBlockFireLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Fire/FBBBMeleeAllowFireLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleeSecondaryLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/AuthorityFact/Equipment/FBBBMeleeVisibilityAuthorityFactPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/RemoteMessage/Equipment/FBBBMeleeVisibilityRemoteMessagePacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleeShowLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleeHideLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleeEquipLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/AuthorityFact/Equipment/FBBBMeleeEquipAuthorityFactPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleePrimaryLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleeBeginActionLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleeBeginContactLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleeEndContactLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Melee/Input/LocalControl/Equipment/FBBBMeleeEndActionLocalControlPacket.h"
+
 namespace
 {
+    /** 公共输入在调用处构造成具体包. 专属输入直接读取槽内的包. */
     template<typename TPacket, typename TState>
-    void Process(TBBBMeleeInputSlot<TPacket> &Slot, TState &State, const FBBBMeleeActionState &Permission)
+    void ApplyInput(const TPacket &Packet, TState &State, const FBBBMeleeActionState &Permission)
     {
-        if (!Slot.bActive) return;
-        Slot.bActive = false;
-        // 本轮收到的包只检查一次 当前状态不允许的操作不会留到下帧再试
-        if (Slot.Packet.IsValid() && Slot.Packet.CanApply(Permission))
+        if (Packet.IsValid() && Packet.CanApply(Permission))
         {
-            Slot.Packet.Apply(State);
+            Packet.Apply(State);
         }
-        Slot.Packet = {};
     }
 }
 
@@ -29,83 +43,119 @@ void FBBBMeleeParseProcessor::Update(FBBBMeleeParseUpdateContext &Context)
     Input.BeginContacts.Reset();
     Input.EndContacts.Reset();
 
+    // 控制端按原有优先顺序消费本机请求. 显隐变化会影响后续包的许可判断.
     if (Context.bCausal)
     {
-        Process(Queue.LoadAmmoLocalControl, Input, Action);
-        Process(Queue.InterruptReloadLocalControl, Input, Action);
-        Process(Queue.BlockFireLocalControl, Input, Action);
-        Process(Queue.AllowFireLocalControl, Input, Action);
-        Process(Queue.SecondaryLocalControl, Input, Action);
-        Process(Queue.ShowLocalControl, Action, Action);
+        if (Queue.LoadAmmoLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeLoadAmmoLocalControlPacket{}, Input, Action);
+        }
 
-        Process(Queue.HideLocalControl, Action, Action);
+        if (Queue.InterruptReloadLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeInterruptReloadLocalControlPacket{}, Input, Action);
+        }
 
-        Process(Queue.Equip, Input, Action);
-        Process(Queue.Attack, Input, Action);
-        Process(Queue.BeginAction, Input, Action);
-        Process(Queue.BeginContact, Input, Action);
-        Process(Queue.EndContact, Input, Action);
-        Process(Queue.EndAction, Input, Action);
+        if (Queue.BlockFireLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeBlockFireLocalControlPacket{}, Input, Action);
+        }
+
+        if (Queue.AllowFireLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeAllowFireLocalControlPacket{}, Input, Action);
+        }
+
+        if (Queue.SecondaryLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeSecondaryLocalControlPacket{}, Input, Action);
+        }
+
+        if (Queue.ShowLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeShowLocalControlPacket{}, Action, Action);
+        }
+
+        if (Queue.HideLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeHideLocalControlPacket{}, Action, Action);
+        }
+
+        if (Queue.EquipLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeEquipLocalControlPacket{}, Input, Action);
+        }
+
+        if (Queue.PrimaryLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleePrimaryLocalControlPacket{{Queue.PrimaryLocalControl.Data.PressCount}}, Input, Action);
+        }
+
+        if (Queue.BeginActionLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeBeginActionLocalControlPacket{{MoveTemp(Queue.BeginActionLocalControl.Data.Tokens)}}, Input, Action);
+        }
+
+        if (Queue.BeginContactLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeBeginContactLocalControlPacket{{MoveTemp(Queue.BeginContactLocalControl.Data.Tokens)}}, Input, Action);
+        }
+
+        if (Queue.EndContactLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeEndContactLocalControlPacket{{MoveTemp(Queue.EndContactLocalControl.Data.Tokens)}}, Input, Action);
+        }
+
+        if (Queue.EndActionLocalControl.bActive)
+        {
+            ApplyInput(FBBBMeleeEndActionLocalControlPacket{{MoveTemp(Queue.EndActionLocalControl.Data.Tokens)}}, Input, Action);
+        }
+
         Clear(Context.RuntimeData);
         return;
     }
 
     // 本机操作在上面已经处理并返回 剩下的是镜像要还原的结果
-    Process(Queue.VisibilityRemoteMessage, Action, Action);
-    Process(Queue.VisibilityAuthorityFact, Action, Action);
-    Process(Queue.AuthorityEquip, Input, Action);
-    Process(Queue.RemoteAttackStart, Action, Action);
-    Process(Queue.RemoteAttackEnd, Action, Action);
-    Process(Queue.AuthorityAttackStart, Action, Action);
-    Process(Queue.AuthorityAttackEnd, Action, Action);
+    if (Queue.VisibilityRemoteMessage.bActive)
+    {
+        ApplyInput(FBBBMeleeVisibilityRemoteMessagePacket{{MoveTemp(Queue.VisibilityRemoteMessage.Data.Hidden), MoveTemp(Queue.VisibilityRemoteMessage.Data.Revisions)}}, Action, Action);
+    }
+
+    if (Queue.VisibilityAuthorityFact.bActive)
+    {
+        ApplyInput(FBBBMeleeVisibilityAuthorityFactPacket{{MoveTemp(Queue.VisibilityAuthorityFact.Data.Hidden), MoveTemp(Queue.VisibilityAuthorityFact.Data.Revisions)}}, Action, Action);
+    }
+
+    if (Queue.EquipAuthorityFact.bActive)
+    {
+        ApplyInput(FBBBMeleeEquipAuthorityFactPacket{}, Input, Action);
+    }
+
+    if (Queue.RemoteAttackStart.bActive)
+    {
+        ApplyInput(Queue.RemoteAttackStart.Data, Action, Action);
+    }
+
+    if (Queue.RemoteAttackEnd.bActive)
+    {
+        ApplyInput(Queue.RemoteAttackEnd.Data, Action, Action);
+    }
+
+    if (Queue.AuthorityAttackStart.bActive)
+    {
+        ApplyInput(Queue.AuthorityAttackStart.Data, Action, Action);
+    }
+
+    if (Queue.AuthorityAttackEnd.bActive)
+    {
+        ApplyInput(Queue.AuthorityAttackEnd.Data, Action, Action);
+    }
 
     Clear(Context.RuntimeData);
 }
 
 void FBBBMeleeParseProcessor::Clear(FBBBMeleeRuntimeData &Data)
 {
-    Data.Parse.InputState.LoadAmmoLocalControl.bActive = false;
-    Data.Parse.InputState.LoadAmmoLocalControl.Packet = {};
-    Data.Parse.InputState.InterruptReloadLocalControl.bActive = false;
-    Data.Parse.InputState.InterruptReloadLocalControl.Packet = {};
-    Data.Parse.InputState.BlockFireLocalControl.bActive = false;
-    Data.Parse.InputState.BlockFireLocalControl.Packet = {};
-    Data.Parse.InputState.AllowFireLocalControl.bActive = false;
-    Data.Parse.InputState.AllowFireLocalControl.Packet = {};
-    Data.Parse.InputState.SecondaryLocalControl.bActive = false;
-    Data.Parse.InputState.SecondaryLocalControl.Packet = {};
-    Data.Parse.InputState.VisibilityAuthorityFact.bActive = false;
-    Data.Parse.InputState.VisibilityAuthorityFact.Packet = {};
-
-    Data.Parse.InputState.VisibilityRemoteMessage.bActive = false;
-    Data.Parse.InputState.VisibilityRemoteMessage.Packet = {};
-
-    Data.Parse.InputState.ShowLocalControl.bActive = false;
-    Data.Parse.InputState.ShowLocalControl.Packet = {};
-
-    Data.Parse.InputState.HideLocalControl.bActive = false;
-    Data.Parse.InputState.HideLocalControl.Packet = {};
-
-    Data.Parse.InputState.Equip.bActive = false;
-    Data.Parse.InputState.Equip.Packet = {};
-    Data.Parse.InputState.AuthorityEquip.bActive = false;
-    Data.Parse.InputState.AuthorityEquip.Packet = {};
-    Data.Parse.InputState.Attack.bActive = false;
-    Data.Parse.InputState.Attack.Packet = {};
-    Data.Parse.InputState.BeginAction.bActive = false;
-    Data.Parse.InputState.BeginAction.Packet = {};
-    Data.Parse.InputState.BeginContact.bActive = false;
-    Data.Parse.InputState.BeginContact.Packet = {};
-    Data.Parse.InputState.EndContact.bActive = false;
-    Data.Parse.InputState.EndContact.Packet = {};
-    Data.Parse.InputState.EndAction.bActive = false;
-    Data.Parse.InputState.EndAction.Packet = {};
-    Data.Parse.InputState.RemoteAttackStart.bActive = false;
-    Data.Parse.InputState.RemoteAttackStart.Packet = {};
-    Data.Parse.InputState.RemoteAttackEnd.bActive = false;
-    Data.Parse.InputState.RemoteAttackEnd.Packet = {};
-    Data.Parse.InputState.AuthorityAttackStart.bActive = false;
-    Data.Parse.InputState.AuthorityAttackStart.Packet = {};
-    Data.Parse.InputState.AuthorityAttackEnd.bActive = false;
-    Data.Parse.InputState.AuthorityAttackEnd.Packet = {};
+    // 两条身份路径都清空全部槽位. 被拒绝或未选中的输入不能在切换身份后重放.
+    Data.Parse.InputState = {};
 }

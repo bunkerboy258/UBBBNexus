@@ -12,6 +12,7 @@ struct FBBBMinigunParseDomainState final
     }
 
 private:
+    friend class ABBBMinigunEquipment;
     friend class FBBBMinigunParseProcessor;
     /** 等待本次解析的输入槽 */
     FBBBMinigunInputState InputState;

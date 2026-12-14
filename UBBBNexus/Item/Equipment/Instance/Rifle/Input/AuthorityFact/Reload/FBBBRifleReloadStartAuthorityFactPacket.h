@@ -54,4 +54,10 @@ struct FBBBRifleReloadStartAuthorityFactPacket final
             State.bReloadCompletedThisFrame = false;
         }
     }
+
+    void Accumulate(const FBBBRifleReloadStartAuthorityFactPacket &Packet)
+    {
+        Sequences.Append(Packet.Sequences);
+        Revisions.Append(Packet.Revisions);
+    }
 };

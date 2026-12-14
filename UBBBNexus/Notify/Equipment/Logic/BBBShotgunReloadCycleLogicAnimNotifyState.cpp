@@ -1,7 +1,7 @@
 #include "BBBWork/UBBBNexus/Notify/Equipment/Logic/BBBShotgunReloadCycleLogicAnimNotifyState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/BBBShotgunEquipment.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Input/LocalControl/Reload/FBBBShotgunReloadCycleEndLocalControlPacket.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Shotgun/Input/LocalControl/Reload/FBBBShotgunInterruptReloadLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Reload/FBBBEquipmentInterruptReloadLocalControlPacket.h"
 #include "Animation/AnimNotifyLibrary.h"
 #include "Components/SkeletalMeshComponent.h"
 
@@ -21,5 +21,5 @@ void UBBBShotgunReloadCycleLogicAnimNotifyState::NotifyEnd(USkeletalMeshComponen
         return;
     }
 
-    Equipment->SubmitInput(FBBBShotgunInterruptReloadLocalControlPacket{});
+    Equipment->SubmitInput(FBBBEquipmentInterruptReloadLocalControlPacket<>{});
 }

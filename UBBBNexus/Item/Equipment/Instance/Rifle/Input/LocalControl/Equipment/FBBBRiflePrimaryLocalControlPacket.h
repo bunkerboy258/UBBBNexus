@@ -10,7 +10,7 @@ struct FBBBRiflePrimaryLocalControlPacket final : public FBBBEquipmentPrimaryLoc
     /** @return 输入数据有效 */
     bool IsValid() const
     {
-        return true;
+        return PressCount >= 0;
     }
 
     /**
@@ -29,5 +29,6 @@ struct FBBBRiflePrimaryLocalControlPacket final : public FBBBEquipmentPrimaryLoc
     void Apply(FBBBRifleActionInputState &State) const
     {
         State.bPrimaryRequested = true;
+        State.PrimaryPressCount += PressCount;
     }
 };

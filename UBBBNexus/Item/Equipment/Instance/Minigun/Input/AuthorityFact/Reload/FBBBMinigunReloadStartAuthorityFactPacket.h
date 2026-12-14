@@ -48,4 +48,10 @@ struct FBBBMinigunReloadStartAuthorityFactPacket final
             State.bReloadCompletedThisFrame = false;
         }
     }
+
+    void Accumulate(const FBBBMinigunReloadStartAuthorityFactPacket &Packet)
+    {
+        Sequences.Append(Packet.Sequences);
+        Revisions.Append(Packet.Revisions);
+    }
 };

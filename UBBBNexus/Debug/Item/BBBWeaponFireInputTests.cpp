@@ -2,13 +2,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Pistol/BBBPistolEquipment.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Pistol/Config/BBBPistolDefinition.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Pistol/Logic/System/ActionSystem/DomainData/Context/BBBPistolActionUpdateContext.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Pistol/Logic/System/ActionSystem/Processors/BBBPistolActionProcessor.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Pistol/Logic/System/ParseSystem/DomainData/Context/BBBPistolParseUpdateContext.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Pistol/Logic/System/ParseSystem/Processors/BBBPistolParseProcessor.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/BBBRifleEquipment.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Config/BBBRifleDefinition.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/Context/BBBRifleActionUpdateContext.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionProcessor.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ParseSystem/DomainData/Context/BBBRifleParseUpdateContext.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ParseSystem/Processors/BBBRifleParseProcessor.h"
 #include "BBBWork/UBBBNexus/Player/Camera/BBBPlayerCameraSystem.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
@@ -36,14 +35,14 @@ bool FBBBWeaponClickTest::RunTest(const FString &Parameters)
         World->DestroyWorld(false);
     };
     auto *Character = World->SpawnActor<ABBBCharacter>();
-    auto *Equipment = World->SpawnActor<ABBBPistolEquipment>();
+    auto *Equipment = World->SpawnActor<ABBBRifleEquipment>();
     const auto *SourceDefinition = LoadObject<UBBBRifleDefinition>(nullptr,
         TEXT("/Game/_Project/Characters/Items/Equipment/Rifle/FAL/DA_ModernWeapons_Rifle_01.DA_ModernWeapons_Rifle_01"));
     if (!TestNotNull(TEXT("半自动测试使用的网格和子弹配置"), SourceDefinition))
     {
         return false;
     }
-    auto *Definition = NewObject<UBBBPistolDefinition>();
+    auto *Definition = NewObject<UBBBRifleDefinition>();
     Definition->EquipmentMesh = SourceDefinition->EquipmentMesh;
     Definition->MuzzleSocketName = SourceDefinition->MuzzleSocketName;
     Definition->ProjectileDefinition = SourceDefinition->ProjectileDefinition;
@@ -57,22 +56,22 @@ bool FBBBWeaponClickTest::RunTest(const FString &Parameters)
     Equipment->SetActorTickEnabled(false);
     Equipment->GetEquipmentSkeletalMesh()->SetComponentTickEnabled(false);
     auto &Data = Equipment->RuntimeData;
-    FBBBPistolActionProcessor::Initialize(Data, *Definition);
+    FBBBRifleActionProcessor::Initialize(Data, *Definition);
     const auto Update = [&]()
     {
-        FBBBPistolParseUpdateContext Parse{Data, true};
-        FBBBPistolParseProcessor::Update(Parse);
-        FBBBPistolActionUpdateContext Action{*Equipment, *Character,
+        FBBBRifleParseUpdateContext Parse{Data, true};
+        FBBBRifleParseProcessor::Update(Parse);
+        FBBBRifleActionUpdateContext Action{*Equipment, *Character,
             *Equipment->GetEquipmentSkeletalMesh(), *Definition, Data, *World, true};
-        FBBBPistolActionProcessor::Update(Action);
+        FBBBRifleActionProcessor::Update(Action);
     };
     const auto Step = [&](const float Seconds, const int32 PressCount)
     {
         World->Tick(LEVELTICK_All, Seconds);
-        FBBBPistolParseProcessor::Submit(Data, FBBBPistolPrimaryLocalControlPacket{{PressCount}});
+        Equipment->SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{PressCount});
         Update();
     };
-    const auto &State = Data.Action.ReadPistolActionState();
+    const auto &State = Data.Action.ReadRifleActionState();
     Step(0.0f, 1);
     TestEqual(TEXT("独立点击立即射击"), State.FireSequence, 1);
     Step(0.04f, 0);
@@ -90,17 +89,19 @@ bool FBBBWeaponClickTest::RunTest(const FString &Parameters)
     TestEqual(TEXT("释放取消尚未就绪的点击"), State.FireSequence, 3);
     Step(0.001f, 1);
     Step(0.02f, 1);
-    FBBBPistolActionProcessor::Stop(Data);
+    FBBBRifleActionProcessor::Stop(Data);
     Step(0.1f, 0);
     TestEqual(TEXT("生命周期清理不遗留延后射击"), State.FireSequence, 4);
 
-    FBBBPistolParseProcessor::Submit(Data, FBBBPistolPrimaryLocalControlPacket{{2}});
-    FBBBPistolParseProcessor::Submit(Data, FBBBPistolPrimaryLocalControlPacket{{3}});
-    FBBBPistolParseUpdateContext Parse{Data, true};
-    FBBBPistolParseProcessor::Update(Parse);
-    TestEqual(TEXT("同帧有数据输入累加点击事实"), Data.Action.ReadPistolActionInputState().PrimaryPressCount, 5);
-    FBBBPistolParseProcessor::Update(Parse);
-    TestEqual(TEXT("点击事实只消费一帧"), Data.Action.ReadPistolActionInputState().PrimaryPressCount, 0);
+    // 两个静态类型的入口必须写到同一件装备的同一槽位.
+    ABBBEquipment &BaseEquipment = *Equipment;
+    BaseEquipment.SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{2});
+    Equipment->SubmitInput(FBBBEquipmentPrimaryLocalControlPacket<>{3});
+    FBBBRifleParseUpdateContext Parse{Data, true};
+    FBBBRifleParseProcessor::Update(Parse);
+    TestEqual(TEXT("同帧有数据输入累加点击事实"), Data.Action.ReadRifleActionInputState().PrimaryPressCount, 5);
+    FBBBRifleParseProcessor::Update(Parse);
+    TestEqual(TEXT("点击事实只消费一帧"), Data.Action.ReadRifleActionInputState().PrimaryPressCount, 0);
     return true;
 }
 

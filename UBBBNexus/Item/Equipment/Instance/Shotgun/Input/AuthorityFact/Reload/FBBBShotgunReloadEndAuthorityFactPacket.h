@@ -51,4 +51,11 @@ struct FBBBShotgunReloadEndAuthorityFactPacket final
             State.bReloadCompletedThisFrame = Completed[Index];
         }
     }
+
+    void Accumulate(const FBBBShotgunReloadEndAuthorityFactPacket &Packet)
+    {
+        Sequences.Append(Packet.Sequences);
+        Revisions.Append(Packet.Revisions);
+        Completed.Append(Packet.Completed);
+    }
 };

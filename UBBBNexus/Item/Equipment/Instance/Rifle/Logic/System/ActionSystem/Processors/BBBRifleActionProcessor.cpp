@@ -1,5 +1,5 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/Processors/BBBRifleActionProcessor.h"
-#include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Input/LocalControl/Equipment/FBBBRifleSecondaryLocalControlPacket.h"
+#include "BBBWork/UBBBNexus/Item/Equipment/Base/Input/LocalControl/Equipment/FBBBEquipmentSecondaryLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/Context/BBBRifleActionUpdateContext.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/RuntimeData/BBBRifleRuntimeData.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/BBBRifleEquipment.h"
@@ -23,6 +23,7 @@ namespace
         Input.bBlockFireRequested = false;
         Input.bAllowFireRequested = false;
         Input.bPrimaryRequested = false;
+        Input.PrimaryPressCount = 0;
         Input.bReloadRequested = false;
         Input.bLoadMagazineRequested = false;
         Input.bInterruptReloadRequested = false;
@@ -42,6 +43,7 @@ void FBBBRifleActionProcessor::Stop(FBBBRifleRuntimeData &Data)
     Data.Action.ActionState.bIsReloading = false;
     Data.Action.ActionState.bReloadCompletedThisFrame = false;
     Data.Action.ActionState.NextFireTimeSeconds = 0.0f;
+    Data.Action.ActionState.PendingPrimaryUntilSeconds = -1.0f;
 }
 
 void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
@@ -102,7 +104,7 @@ void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
     if (Input.bPrimaryRequested && State.LoadedAmmo == 0 && !State.bIsReloading
         && !State.bHide && !State.bFireBlocked && !State.bEquippedThisFrame && !Input.bReloadRequested)
     {
-        Context.Equipment.SubmitInput(FBBBRifleSecondaryLocalControlPacket{});
+        Context.Equipment.SubmitInput(FBBBEquipmentSecondaryLocalControlPacket<>{});
     }
 
     // 这里登记新动作的开始. 动画和网络在各自更新阶段读取同一序号.
@@ -126,29 +128,78 @@ void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
 
     const float CurrentTimeSeconds = Context.World.GetTimeSeconds();
     const float FireInterval = FMath::Max(0.01f, Context.Definition.FireInterval);
-    const bool bCanFire = Input.bPrimaryRequested && !State.bFireBlocked && !State.bIsReloading && State.LoadedAmmo > 0;
-    if (!bCanFire)
+    const bool bReady = !State.bHide && !State.bFireBlocked && !State.bIsReloading
+        && !State.bEquippedThisFrame && State.LoadedAmmo > 0;
+
+    if (Context.Definition.bAutomaticFire)
+    {
+        State.PendingPrimaryUntilSeconds = -1.0f;
+        const bool bCanFire = Input.bPrimaryRequested && !State.bFireBlocked && !State.bIsReloading && State.LoadedAmmo > 0;
+        if (!bCanFire)
+        {
+            State.NextFireTimeSeconds = 0.0f;
+        }
+
+        if (bCanFire && State.NextFireTimeSeconds <= 0.0f)
+        {
+            State.NextFireTimeSeconds = FMath::Max(CurrentTimeSeconds, State.LastFireTimeSeconds + FireInterval);
+        }
+
+        if (bCanFire && CurrentTimeSeconds >= State.NextFireTimeSeconds)
+        {
+            if (ensureMsgf(Context.WeaponMesh.DoesSocketExist(Context.Definition.MuzzleSocketName),
+                TEXT("步枪缺少枪口 Socket")))
+            {
+                for (int32 ShotIndex = 0; ShotIndex < 8 && State.LoadedAmmo > 0 && CurrentTimeSeconds >= State.NextFireTimeSeconds; ++ShotIndex)
+                {
+                    const float ActualFireInterval = CurrentTimeSeconds - State.LastFireTimeSeconds;
+                    --State.LoadedAmmo;
+                    ++State.FireSequence;
+                    State.LastFireTimeSeconds = CurrentTimeSeconds;
+                    State.NextFireTimeSeconds += FireInterval;
+
+                    UE_LOG(LogTemp, VeryVerbose,
+                        TEXT("[BBBRifle] Shot Equipment=%s Definition=%s Sequence=%d ConfiguredInterval=%.3f ActualInterval=%.3f WorldTime=%.3f"),
+                        *Context.Equipment.GetName(), *Context.Definition.GetPathName(), State.FireSequence,
+                        Context.Definition.FireInterval, ActualFireInterval, CurrentTimeSeconds);
+
+                    // 本机先提交实体的出生输入 再通知装备做额外表现 镜像在前面已经返回
+                    const FTransform MuzzleTransform = Context.WeaponMesh.GetSocketTransform(Context.Definition.MuzzleSocketName);
+                    SpawnProjectile(Context);
+
+                    Context.Equipment.EmitShot(MuzzleTransform);
+                }
+                if (CurrentTimeSeconds >= State.NextFireTimeSeconds)
+                {
+                    State.NextFireTimeSeconds = CurrentTimeSeconds + FireInterval;
+                }
+            }
+        }
+    }
+    else
     {
         State.NextFireTimeSeconds = 0.0f;
-    }
-
-    if (bCanFire && State.NextFireTimeSeconds <= 0.0f)
-    {
-        State.NextFireTimeSeconds = FMath::Max(CurrentTimeSeconds, State.LastFireTimeSeconds + FireInterval);
-    }
-
-    if (bCanFire && CurrentTimeSeconds >= State.NextFireTimeSeconds)
-    {
-        if (ensureMsgf(Context.WeaponMesh.DoesSocketExist(Context.Definition.MuzzleSocketName),
-            TEXT("步枪缺少枪口 Socket")))
+        // 按住期间也会收到输入 另看 PressCount 才知道本轮有没有新按下
+        const bool bPrimaryPressed = Input.PrimaryPressCount > 0;
+        if (!bReady || !Input.bPrimaryRequested)
         {
-            for (int32 ShotIndex = 0; ShotIndex < 8 && State.LoadedAmmo > 0 && CurrentTimeSeconds >= State.NextFireTimeSeconds; ++ShotIndex)
+            State.PendingPrimaryUntilSeconds = -1.0f;
+        }
+        if (bReady && bPrimaryPressed)
+        {
+            State.PendingPrimaryUntilSeconds = CurrentTimeSeconds + FMath::Min(0.08f, FireInterval);
+        }
+        if (bReady && State.PendingPrimaryUntilSeconds >= CurrentTimeSeconds
+            && CurrentTimeSeconds - State.LastFireTimeSeconds >= FireInterval)
+        {
+            if (ensureMsgf(Context.WeaponMesh.DoesSocketExist(Context.Definition.MuzzleSocketName),
+                TEXT("步枪缺少枪口 Socket")))
             {
                 const float ActualFireInterval = CurrentTimeSeconds - State.LastFireTimeSeconds;
                 --State.LoadedAmmo;
                 ++State.FireSequence;
+                State.PendingPrimaryUntilSeconds = -1.0f;
                 State.LastFireTimeSeconds = CurrentTimeSeconds;
-                State.NextFireTimeSeconds += FireInterval;
 
                 UE_LOG(LogTemp, VeryVerbose,
                     TEXT("[BBBRifle] Shot Equipment=%s Definition=%s Sequence=%d ConfiguredInterval=%.3f ActualInterval=%.3f WorldTime=%.3f"),
@@ -160,10 +211,6 @@ void FBBBRifleActionProcessor::Update(FBBBRifleActionUpdateContext &Context)
                 SpawnProjectile(Context);
 
                 Context.Equipment.EmitShot(MuzzleTransform);
-            }
-            if (CurrentTimeSeconds >= State.NextFireTimeSeconds)
-            {
-                State.NextFireTimeSeconds = CurrentTimeSeconds + FireInterval;
             }
         }
     }

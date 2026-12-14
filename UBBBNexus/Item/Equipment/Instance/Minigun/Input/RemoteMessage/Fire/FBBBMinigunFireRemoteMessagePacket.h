@@ -48,4 +48,10 @@ struct FBBBMinigunFireRemoteMessagePacket final
             State.bReloadCompletedThisFrame = false;
         }
     }
+
+    void Accumulate(const FBBBMinigunFireRemoteMessagePacket &Packet)
+    {
+        Sequences.Append(Packet.Sequences);
+        Revisions.Append(Packet.Revisions);
+    }
 };
