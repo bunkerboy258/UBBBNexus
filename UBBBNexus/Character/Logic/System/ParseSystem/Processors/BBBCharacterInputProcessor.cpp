@@ -19,6 +19,7 @@ void FBBBCharacterInputProcessor::Update(
     Process(InputState.RemoteRagdoll, Context);
     Process(InputState.AuthorityRagdoll, Context);
 
+    // 先解析救援. 后面的跳跃请求会读取本轮的救援状态.
     Process(InputState.RescueBeginLocalControl, Context);
     Process(InputState.RescueCancelLocalControl, Context);
     Process(InputState.RescueCompleteLocalControl, Context);

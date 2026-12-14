@@ -16,59 +16,71 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/PickupSystem/DomainData/BBBCharacterPickupDomainState.h"
 #include "BBBCharacterRuntimeData.generated.h"
 
-/** 每个角色各自保存一份运行数据 下面分开记录本轮的请求和需要跨帧保留的状态 */
+/** 角色运行时黑板. 每个成员持有一个领域的状态. 系统执行顺序由更新管线决定. */
 USTRUCT()
 struct FBBBCharacterRuntimeData final
 {
     GENERATED_BODY()
-    /** 正在处理的拾取和等待交付的物品 */
-    UPROPERTY(Transient)
-    FBBBCharacterPickupDomainState Pickup;
 
-    /** 本帧共用的时间 控制权和网络身份 */
-    UPROPERTY(Transient)
-    FBBBCharacterExternalDomainState External;
+    //// 物品交付
 
-    /** 还没处理的输入包和已经解析出的控制状态 */
+    /** 等待交付的物品和拾取请求 */
     UPROPERTY(Transient)
-    FBBBCharacterParseDomainState Parse;
+    FBBBCharacterPickupDomainState               Pickup;
 
-    /** 角色瞄准状态 */
+    //// 本帧上下文与输入
+
+    /** 本帧时间 控制权与网络身份 */
     UPROPERTY(Transient)
-    FBBBAimDomainState Aim;
+    FBBBCharacterExternalDomainState             External;
 
-    /** 角色移动状态 */
+    /** InputState 保存待解析的请求. ControlState 保存解析后的控制意图. */
     UPROPERTY(Transient)
-    FBBBCharacterLocomotionDomainState Locomotion;
+    FBBBCharacterParseDomainState                Parse;
 
-    /** 角色的生命 受击 倒地和救援进度 */
+    //// 动作与身体状态
+
+    /** 瞄准状态与目标 */
     UPROPERTY(Transient)
-    FBBBCharacterLifeDomainState Life;
+    FBBBAimDomainState                           Aim;
 
-    /** 角色体力结果 */
+    /** 移动状态与移动结果 */
     UPROPERTY(Transient)
-    FBBBCharacterStaminaDomainState Stamina;
+    FBBBCharacterLocomotionDomainState           Locomotion;
 
-    /** 物理接管期间的身体状态和布偶快照 */
+    /** 生命阶段 受击 倒地与救援进度 */
+    UPROPERTY(Transient)
+    FBBBCharacterLifeDomainState                 Life;
+
+    /** 体力与恢复状态 */
+    UPROPERTY(Transient)
+    FBBBCharacterStaminaDomainState              Stamina;
+
+    /** 物理接管状态与布偶快照 */
     UPROPERTY(Transient)
     FBBBCharacterPhysicalPresentationDomainState PhysicalPresentation;
 
-    /** 背包里有什么 快捷栏选中了哪一格 */
-    UPROPERTY(Transient)
-    FBBBCharacterItemDomainState Item;
-    /** 角色外观结果与参数 */
-    UPROPERTY(Transient)
-    FBBBCharacterAppearanceDomainState Appearance;
+    //// 物品与交互
 
-    /** 角色手上实际拿着什么 和背包里的选择分开记录 */
+    /** 背包物品位置和快捷栏选择 */
     UPROPERTY(Transient)
-    FBBBCharacterInteractionDomainState Interaction;
+    FBBBCharacterItemDomainState                 Item;
 
-    /** 动画系统采集的状态和交给动画实例的动作 */
+    /** 外观参数与已应用的外观 */
     UPROPERTY(Transient)
-    FBBBCharacterAnimationDomainState Animation;
+    FBBBCharacterAppearanceDomainState           Appearance;
 
-    /** 用来比较前后变化的记录和待处理的网络消息 */
+    /** 实际持有的物品与交互状态 */
     UPROPERTY(Transient)
-    FBBBCharacterNetworkDomainState Network;
+    FBBBCharacterInteractionDomainState          Interaction;
+
+    //// 动画与网络
+
+    /** 动画采样结果与待播放的动作 */
+    UPROPERTY(Transient)
+    FBBBCharacterAnimationDomainState            Animation;
+
+    /** 用于比较状态变化的记录和待处理的网络消息 */
+    UPROPERTY(Transient)
+    FBBBCharacterNetworkDomainState              Network;
 };
