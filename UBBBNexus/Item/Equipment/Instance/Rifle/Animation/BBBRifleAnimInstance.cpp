@@ -12,12 +12,14 @@ void UBBBRifleAnimInstance::PublishRifleSnapshot(
 {
     // 游戏线程统一发布 动画图不再读取装备可变黑板
     check(IsInGameThread());
+    // 先复制本帧的动作结果和采样时间.
     LoadedAmmo = InLoadedAmmo;
     AmmoCapacity = InAmmoCapacity;
     this->bIsReloading = bInReloading;
     TimeSinceLastFireSeconds = InTimeSinceLastFireSeconds;
     FireSequence = InFireSequence;
     SnapshotTimeSeconds = InSnapshotTimeSeconds;
+    // 再从同一份定义读取动画资源与姿态参数.
     RecoilAnimation = Definition.CharacterRecoilAnimation;
     HipFireAimFollowSpeed = Definition.HipFireSettings.AimFollowSpeed;
     AimFireAimFollowSpeed = Definition.AimFireSettings.AimFollowSpeed;
@@ -31,6 +33,7 @@ void UBBBRifleAnimInstance::PublishRifleSnapshot(
     AirborneBackwardRecoilScale = Definition.AirborneModifiers.BackwardRecoilScale;
     AirborneSwayAmplitudeScale = Definition.AirborneModifiers.SwayAmplitudeScale;
     AirborneSwayFrequencyScale = Definition.AirborneModifiers.SwayFrequencyScale;
+    // 镜头配置和姿态修正与本次动作快照一同发布.
     HipFireCameraSettings = Definition.HipFireCameraSettings;
     AimFireCameraSettings = Definition.AimFireCameraSettings;
     AirborneCameraImpulseScale = Definition.AirborneCameraImpulseScale;

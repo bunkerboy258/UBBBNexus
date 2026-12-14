@@ -4,7 +4,7 @@ struct FBBBRifleRuntimeData;
 struct FBBBRifleActionUpdateContext;
 class UBBBRifleDefinition;
 
-/** 步枪动作规则的唯一写入者 */
+/** 消费本轮请求并维护动作状态. 镜像使用已收到的动作序号 不重复执行本地操作判断. */
 class FBBBRifleActionProcessor final
 {
 public:

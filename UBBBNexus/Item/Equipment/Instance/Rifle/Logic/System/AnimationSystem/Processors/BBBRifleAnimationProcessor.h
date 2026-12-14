@@ -2,7 +2,7 @@
 
 struct FBBBRifleAnimationUpdateContext;
 
-/** 发布动作快照并驱动本次实际需要的动画 */
+/** 比较当前动作与上次动画快照. 仅在动作切换时请求蒙太奇 每帧发布动画图所需数据. */
 class FBBBRifleAnimationProcessor final
 {
 public:

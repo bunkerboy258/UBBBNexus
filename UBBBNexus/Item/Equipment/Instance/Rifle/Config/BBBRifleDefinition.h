@@ -14,7 +14,7 @@ class UAnimMontage;
 class UAnimSequence;
 class UBBBProjectileDefinition;
 
-/** 步枪实例的静态资源与数值配置 */
+/** 同一型号共享的静态定义. 角色与装备各自使用独立的动画资源. 每件装备的可变状态保存在 RuntimeData. */
 UCLASS(BlueprintType, PrioritizeCategories = ("物品资料", "装配与握持", "角色动画", "武器动画", "开火与装填", "持枪表现", "镜头后坐力", "专属机制"))
 class ABBB_EVAC_API UBBBRifleDefinition final : public UBBBEquipmentDefinition
 {
@@ -26,6 +26,8 @@ public:
     {
         EquipmentType = EBBBEquipmentType::Rifle;
     }
+
+    //// 角色姿势目标
 
     /** 左手握持目标所使用的装备插槽 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "装配与握持", meta = (DisplayPriority = "4", DisplayName = "左手握持插槽", ToolTip = "武器骨骼网格上的左手握持目标插槽 必须有效 否则取消目标并报警"))
@@ -39,6 +41,8 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "装配与握持", meta = (DisplayPriority = "6", DisplayName = "左手旋转修正 (度)", ToolTip = "单位度 在握持插槽局部空间追加旋转 Pitch 绕 Y 轴 Yaw 绕 Z 轴 Roll 绕 X 轴 再转换到 hand_r 空间"))
     FRotator LeftHandIKRotation = FRotator::ZeroRotator;
 
+    //// 角色动画资源
+
     /** 角色装备步枪时播放的蒙太奇 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "角色动画", meta = (DisplayPriority = "2", DisplayName = "角色装备蒙太奇", ToolTip = "装备时提交给角色播放 使用蒙太奇已注册的角色槽位 不播放在武器网格上"))
     TObjectPtr<UAnimMontage> CharacterEquipMontage = nullptr;
@@ -51,6 +55,8 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "角色动画", meta = (DisplayPriority = "6", DisplayName = "角色后向震动动画", ToolTip = "专属局部空间加法序列 每枪从头求值 按经过秒数播放 强度由持枪配置的后向震动权重控制"))
     TObjectPtr<UAnimSequence> CharacterRecoilAnimation = nullptr;
 
+    //// 装备动画资源
+
     /** 步枪换弹时播放的蒙太奇 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "武器动画", meta = (DisplayPriority = "4", DisplayName = "武器换弹蒙太奇", ToolTip = "播放在本武器骨骼网格上 装弹和操作许可由通知驱动 不用动作时长结算弹药"))
     TObjectPtr<UAnimMontage> EquipmentReloadMontage = nullptr;
@@ -58,6 +64,8 @@ public:
     /** 步枪开火时播放的蒙太奇 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "武器动画", meta = (DisplayPriority = "2", DisplayName = "武器开火蒙太奇", ToolTip = "每次开火更新在本武器网格播放 同帧多枪不逐个排队 特效和音效由动画通知驱动"))
     TObjectPtr<UAnimMontage> EquipmentFireMontage = nullptr;
+
+    //// 实例动作配置
 
     /** 当前步枪发射时使用的本地实体弹丸定义 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "开火与装填", meta = (DisplayPriority = "5", DisplayName = "弹丸配置", ToolTip = "决定每次开火的弹丸数量 散射 弹道 伤害与表现 从本机枪口位置和 X 正轴发射"))
@@ -87,6 +95,8 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "开火与装填", meta = (DisplayPriority = "4", DisplayName = "枪口插槽", ToolTip = "武器网格上的发射插槽 位置为弹丸出生点 X 正轴为散射锥中心方向 同时提供瞄准源"))
     FName MuzzleSocketName = TEXT("Muzzle");
 
+    //// 姿态与镜头表现
+
     /** 腰射的枪口跟随后坐力与摇摆配置 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持枪表现|基础姿态", meta = (DisplayPriority = "1", DisplayName = "腰射持枪组", ToolTip = "没有瞄准意图时选择 只提供目标跟随 枪口冲击 后向震动与摇摆参数 镜头另配"))
     FBBBRifleHandlingSettings HipFireSettings;
@@ -106,7 +116,6 @@ public:
     /** 按地面水平速度归一化的后坐抑制 速度 0 用组内倍率 达到参考速度后回到 1 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持枪表现|姿态倍率", meta = (DisplayPriority = "5", DisplayName = "速度后坐抑制组", ToolTip = "地面水平速度从 0 插值到参考速度 静止用组内倍率 达到参考速度后为 1 可与下蹲倍率叠加"))
     FBBBRifleSpeedRecoilModifiers SpeedRecoilModifiers;
-
 
     /** 腰射时贡献给相机的独立配置 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "镜头后坐力|基础姿态", meta = (DisplayPriority = "1", DisplayName = "腰射镜头组", ToolTip = "相机蓝图按角色瞄准意图选择 只影响镜头冲击 回零及纵向保留 不替代枪口方向冲击"))

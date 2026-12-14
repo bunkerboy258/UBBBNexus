@@ -3,7 +3,7 @@
 class UAnimMontage;
 struct FBBBRifleAnimationUpdateContext;
 
-/** 已成立动作的直接表现操作 */
+/** 角色蒙太奇按 Slot 提交给角色. 装备蒙太奇交给装备自己的动画实例. */
 class FBBBRiflePresentationProcessor final
 {
 public:

@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionInputState.h"
 
-/** 收到换弹结束通知 动作是否正常完成还要看本轮的装入结果 */
+/** 登记动画生命周期结束通知. 是否中断由动作处理器结合本帧完成标记判断 */
 struct FBBBRifleInterruptReloadLocalControlPacket final : public FBBBEquipmentInterruptReloadLocalControlPacket<FBBBRifleInterruptReloadLocalControlPacket>
 {
     /** @return 输入数据是否有效 */
@@ -13,7 +13,10 @@ struct FBBBRifleInterruptReloadLocalControlPacket final : public FBBBEquipmentIn
         return true;
     }
 
-    /** @return 输入是否可写入本帧状态 */
+    /**
+     * @param State	当前动作状态
+     * @return 输入是否可写入本帧状态
+     */
     bool CanApply(const FBBBRifleActionState &State) const
     {
         return true;

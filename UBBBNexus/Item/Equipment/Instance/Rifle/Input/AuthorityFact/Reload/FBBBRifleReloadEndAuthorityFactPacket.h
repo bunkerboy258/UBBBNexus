@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionState.h"
 
-/** 房主分发的换弹结束状态 */
+/** 权威端下发的换弹结束事件. 同一下标的序号和完成标记属于同一次动作. */
 struct FBBBRifleReloadEndAuthorityFactPacket final
 {
     /** 本帧收到的动作序号 */
@@ -25,7 +25,10 @@ struct FBBBRifleReloadEndAuthorityFactPacket final
             && !Revisions.Contains(uint64(0));
     }
 
-    /** @param State	本类装备当前动作事实 @return 是否有更新的结果 */
+    /**
+     * @param State	本类装备当前动作事实
+     * @return 是否有更新的结果
+     */
     bool CanApply(const FBBBRifleActionState &State) const
     {
         return Revisions.ContainsByPredicate([&State](uint64 Value)
@@ -34,7 +37,10 @@ struct FBBBRifleReloadEndAuthorityFactPacket final
         });
     }
 
-    /** @param State	本类装备的动作事实 @return 无 */
+    /**
+     * @param State	本类装备的动作事实
+     * @return 无
+     */
     void Apply(FBBBRifleActionState &State) const
     {
         for (int32 Index = 0; Index < Sequences.Num(); ++Index)

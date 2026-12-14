@@ -38,6 +38,7 @@ void FBBBRifleNetworkProcessor::Update(FBBBRifleNetworkUpdateContext &Context)
         Sent.FireSequence = Action.FireSequence;
     }
 
+    // 序号区分不同动作. 同一序号从进行中变为结束也要发布.
     if (!Sent.bPublished || Sent.ReloadSequence != Action.ReloadSequence || Sent.bReloading != Action.bIsReloading)
     {
         bool bSent = false;
@@ -56,5 +57,6 @@ void FBBBRifleNetworkProcessor::Update(FBBBRifleNetworkUpdateContext &Context)
         Sent.ReloadSequence = Action.ReloadSequence;
         Sent.bReloading = Action.bIsReloading;
     }
+    // 本次持有的首次发布只有在所有必要消息都被接受后才算完成.
     Sent.bPublished = true;
 }

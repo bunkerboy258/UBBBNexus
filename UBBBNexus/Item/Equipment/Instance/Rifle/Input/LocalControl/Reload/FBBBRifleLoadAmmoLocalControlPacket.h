@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionInputState.h"
 
-/** 动画到达装入帧 先记下通知 等动作处理器统一更新 */
+/** 将动画通知转为一次本地请求. 解析阶段不直接修改动作结果 */
 struct FBBBRifleLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoLocalControlPacket<FBBBRifleLoadAmmoLocalControlPacket>
 {
     /** @return 输入数据是否有效 */
@@ -13,7 +13,10 @@ struct FBBBRifleLoadAmmoLocalControlPacket final : public FBBBEquipmentLoadAmmoL
         return true;
     }
 
-    /** @return 输入是否可写入本帧状态 */
+    /**
+     * @param State	当前动作状态
+     * @return 输入是否可写入本帧状态
+     */
     bool CanApply(const FBBBRifleActionState &State) const
     {
         return true;

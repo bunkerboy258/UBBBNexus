@@ -24,6 +24,7 @@ void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
 
     const bool bMirror = !Context.bCausal;
 
+    // 按轨道名选择角色槽位. 同一槽位在本地控制和镜像路径使用不同的输入包.
     for (const FSlotAnimationTrack &Track : Montage->SlotAnimTracks)
     {
         const EBBBCharacterMontageSlot Slot = ABBBCharacter::ClassifyMontageSlot(Track.SlotName);
@@ -90,6 +91,8 @@ void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
         ensureMsgf(false, TEXT("装备蒙太奇使用未注册角色槽位 %s"), *Track.SlotName.ToString());
     }
 }
+
+//// 装备动画直接提交给装备动画实例 不经过角色的输入槽位
 
 void FBBBRiflePresentationProcessor::PlayEquipmentMontage(
     const FBBBRifleAnimationUpdateContext &Context, UAnimMontage *Montage)

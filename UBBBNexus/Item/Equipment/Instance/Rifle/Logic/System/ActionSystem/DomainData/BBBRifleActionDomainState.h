@@ -3,7 +3,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionInputState.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionState.h"
 
-/** 保存待处理的请求和处理后的动作状态 */
+/** 隔离本轮请求与已成立的动作结果. 其他系统通过只读接口观察状态. */
 struct FBBBRifleActionDomainState final
 {
     /** @return 装备上次处理完动作后留下的状态 */

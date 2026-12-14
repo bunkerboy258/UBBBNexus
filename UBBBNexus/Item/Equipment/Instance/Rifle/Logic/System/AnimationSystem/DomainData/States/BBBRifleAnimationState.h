@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Animation/BBBEquipmentAnimationFacts.h"
 
-/** 动画发布快照与已经表现的动作结果 */
+/** 保存手部姿势和已表现的动作序号. 同一个动作持续多帧时不重复启动蒙太奇. */
 struct FBBBRifleAnimationState final
 {
     /** 游戏线程计算的握持与瞄准目标 */

@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/AnimationSystem/DomainData/States/BBBRifleAnimationState.h"
 
-/** 记录动画实例已经接收的结果 避免每帧重新播放 */
+/** 持有姿势与上次已表现的动作记录. 动画处理器用它区分持续状态和新事件. */
 struct FBBBRifleAnimationDomainState final
 {
     /** @return 上次更新动画时记录的状态 */

@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "BBBRifleSpeedRecoilModifiers.generated.h"
 
-/** 步枪按地面水平速度归一化的后坐抑制 速度 0 用下列倍率 达到参考速度后回到 1 可与下蹲叠加 */
+/** 动画表现按水平速度在静止倍率和 1 之间插值. ReferenceSpeed 定义插值区间的上限. */
 USTRUCT(BlueprintType)
 struct FBBBRifleSpeedRecoilModifiers
 {

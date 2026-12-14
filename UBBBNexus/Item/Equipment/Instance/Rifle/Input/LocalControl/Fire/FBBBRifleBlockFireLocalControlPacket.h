@@ -4,7 +4,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionInputState.h"
 
-/** 动画进入限制区间 请求暂时禁止开火 */
+/** 网格可见时接收动画区间的限制通知. 仅登记本轮请求 */
 struct FBBBRifleBlockFireLocalControlPacket final : public FBBBEquipmentBlockFireLocalControlPacket<FBBBRifleBlockFireLocalControlPacket>
 {
     /** @return 请求有效 */
@@ -13,13 +13,19 @@ struct FBBBRifleBlockFireLocalControlPacket final : public FBBBEquipmentBlockFir
         return true;
     }
 
-    /** @return 可以写入本帧请求 */
+    /**
+     * @param State	当前动作状态
+     * @return 可以写入本帧请求
+     */
     bool CanApply(const FBBBRifleActionState &State) const
     {
         return !State.bHide;
     }
 
-    /** @param State	步枪动作输入 @return 无 */
+    /**
+     * @param State	步枪动作输入
+     * @return 无
+     */
     void Apply(FBBBRifleActionInputState &State) const
     {
         State.bBlockFireRequested = true;

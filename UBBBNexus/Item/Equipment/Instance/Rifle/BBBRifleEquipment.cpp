@@ -41,6 +41,8 @@ bool ABBBRifleEquipment::TryGetMuzzleTransform(FTransform &OutTransform) const
     return true;
 }
 
+//// 生命周期. Tick 只转交主管线 系统顺序见 FBBBRifleUpdatePipeline::UpdateInstance
+
 bool ABBBRifleEquipment::InitializeRuntimeData()
 {
     return FBBBRifleInitializer{}.Initialize(*this);
@@ -57,6 +59,8 @@ void ABBBRifleEquipment::Tick(const float DeltaSeconds)
     FBBBRifleUpdatePipeline{}.Update(*this);
 }
 
+//// 公共接口. 将角色提交的通用请求转换为本实例的包类型
+
 void ABBBRifleEquipment::QueueInput(FBBBEquipmentEquipLocalControlPacket<> Packet)
 {
     QueueInput(FBBBRifleEquipLocalControlPacket{});
@@ -72,12 +76,12 @@ void ABBBRifleEquipment::QueueInput(FBBBEquipmentPrimaryLocalControlPacket<> Pac
     QueueInput(FBBBRiflePrimaryLocalControlPacket{{Packet.PressCount}});
 }
 
-
-
 void ABBBRifleEquipment::QueueInput(FBBBEquipmentSecondaryLocalControlPacket<> Packet)
 {
     QueueInput(FBBBRifleSecondaryLocalControlPacket{});
 }
+
+//// 实例入口. 具体包统一交给 ParseProcessor::Submit 选择槽位
 
 void ABBBRifleEquipment::QueueInput(FBBBRifleEquipLocalControlPacket Packet)
 {
@@ -127,7 +131,7 @@ void ABBBRifleEquipment::QueueInput(FBBBRifleInterruptReloadLocalControlPacket P
     FBBBRifleParseProcessor::Submit(RuntimeData, MoveTemp(Packet));
 }
 
-
+//// 控制端上报的批量事件
 
 void ABBBRifleEquipment::QueueInput(FBBBRifleFireRemoteMessagePacket Packet)
 {
@@ -146,6 +150,8 @@ void ABBBRifleEquipment::QueueInput(FBBBRifleReloadEndRemoteMessagePacket Packet
 
     FBBBRifleParseProcessor::Submit(RuntimeData, MoveTemp(Packet));
 }
+
+//// 权威端下发的批量事件
 
 void ABBBRifleEquipment::QueueInput(FBBBRifleFireAuthorityFactPacket Packet)
 {
@@ -190,6 +196,8 @@ void ABBBRifleEquipment::QueueInput(FBBBEquipmentInterruptReloadLocalControlPack
     QueueInput(FBBBRifleInterruptReloadLocalControlPacket{});
 }
 
+//// 界面读取当前动作结果 不维护第二份计数
+
 bool ABBBRifleEquipment::ReadAmmoDisplay(int32 &Loaded, int32 &Capacity, bool &bContinuous) const
 {
     Loaded = GetLoadedAmmo();
@@ -204,7 +212,8 @@ bool ABBBRifleEquipment::CanQuickUse() const
     return !State.bIsReloading && !State.bFireBlocked;
 }
 
-/** 本类拒绝不支持的操作 */
+//// 区间通知保留原始编号并入槽. 对应输入包在 CanApply 中统一拒绝这些请求.
+
 void ABBBRifleEquipment::QueueInput(FBBBEquipmentBeginActionLocalControlPacket<> Packet)
 {
     FBBBRifleBeginActionLocalControlPacket Concrete;
@@ -212,7 +221,6 @@ void ABBBRifleEquipment::QueueInput(FBBBEquipmentBeginActionLocalControlPacket<>
     QueueInput(MoveTemp(Concrete));
 }
 
-/** 本类拒绝不支持的操作 */
 void ABBBRifleEquipment::QueueInput(FBBBEquipmentBeginContactLocalControlPacket<> Packet)
 {
     FBBBRifleBeginContactLocalControlPacket Concrete;
@@ -220,7 +228,6 @@ void ABBBRifleEquipment::QueueInput(FBBBEquipmentBeginContactLocalControlPacket<
     QueueInput(MoveTemp(Concrete));
 }
 
-/** 本类拒绝不支持的操作 */
 void ABBBRifleEquipment::QueueInput(FBBBEquipmentEndActionLocalControlPacket<> Packet)
 {
     FBBBRifleEndActionLocalControlPacket Concrete;
@@ -228,7 +235,6 @@ void ABBBRifleEquipment::QueueInput(FBBBEquipmentEndActionLocalControlPacket<> P
     QueueInput(MoveTemp(Concrete));
 }
 
-/** 本类拒绝不支持的操作 */
 void ABBBRifleEquipment::QueueInput(FBBBEquipmentEndContactLocalControlPacket<> Packet)
 {
     FBBBRifleEndContactLocalControlPacket Concrete;
@@ -240,6 +246,8 @@ bool ABBBRifleEquipment::IsMeshHidden() const
 {
     return RuntimeData.Action.ReadRifleActionState().bHide;
 }
+
+//// 显隐请求与镜像同步
 
 void ABBBRifleEquipment::QueueInput(FBBBEquipmentHideLocalControlPacket<> Packet)
 {

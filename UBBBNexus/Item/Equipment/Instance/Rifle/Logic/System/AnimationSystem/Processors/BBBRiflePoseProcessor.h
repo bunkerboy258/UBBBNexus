@@ -2,7 +2,7 @@
 
 struct FBBBRifleAnimationUpdateContext;
 
-/** 在游戏线程计算当前握持目标 */
+/** 从装备网格读取姿势目标并转换到角色动画所需的坐标空间. 目标无效时清空旧值. */
 class FBBBRiflePoseProcessor final
 {
 public:
