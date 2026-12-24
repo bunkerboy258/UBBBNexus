@@ -17,9 +17,9 @@ class FBBBCharacterAnimationSystem;
 struct FBBBCharacterRecoilState;
 struct FBBBCharacterWeaponHandlingState;
 class UBBBEquipmentAnimInstance;
+class UBBBLocomotionDatabaseSet;
 class UAnimMontage;
 class UAnimSequence;
-class UChooserTable;
 class UPoseSearchDatabase;
 
 namespace BBBCharacterMontageSlots
@@ -57,6 +57,29 @@ public:
      */
     UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "MotionMatching", meta = (BlueprintThreadSafe))
     void ConstrainPredictedFacing(UPARAM(ref) FTransformTrajectory& Trajectory, const FTransform& BodyRoot) const;
+
+    /**
+     * @param MachineName    状态机名称
+     * @return 该状态机本帧当前激活状态名（工作线程安全）
+     */
+    UFUNCTION(BlueprintPure, Category = "MotionMatching", meta = (BlueprintThreadSafe))
+    FName GetStateMachineCurrentStateName(FName MachineName) const;
+
+    /**
+     * 按状态机当前状态名与本帧运动条件，从当前链接层库表收集待搜索的运动匹配数据库
+     */
+    UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "MotionMatching", meta = (BlueprintThreadSafe))
+    void CollectStateMachineDatabases(
+        FName StateName,
+        float Speed2D,
+        bool bIsStarting,
+        bool bIsPivoting,
+        bool bShouldTurnInPlace,
+        bool bShouldSpinTransition,
+        bool bJustLandedLight,
+        bool bJustLandedHeavy,
+        float TimeToLand,
+        TArray<UPoseSearchDatabase *> &OutDatabases) const;
 
     /**
      * @param Node           当前运动匹配节点
@@ -110,13 +133,13 @@ public:
     {
         return GetBBBMainAnimInstanceThreadSafe()->bSourceUseRecoveryPose;
     }
-    /** 当前动画层提供的不可变搜索库选择配置 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "运动匹配", meta = (DisplayName = "基础运动搜索配置"))
-    TObjectPtr<UChooserTable> LocomotionDatabaseChooser = nullptr;
+    /** 当前动画层提供的运动匹配数据库映射表 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "运动匹配", meta = (DisplayName = "运动匹配库表"))
+    TObjectPtr<UBBBLocomotionDatabaseSet> LocomotionDatabaseSet = nullptr;
 
-    /** 已链接动画层的搜索配置事实 候选库由工作线程的蓝图制造 */
+    /** 已链接动画层的运动匹配库表只读快照 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    TObjectPtr<UChooserTable> SourceLocomotionDatabaseChooser = nullptr;
+    TObjectPtr<const UBBBLocomotionDatabaseSet> SourceLocomotionDatabaseSet = nullptr;
 
     /** 本帧生命阶段 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")

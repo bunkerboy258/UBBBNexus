@@ -11,7 +11,8 @@
 #include "PoseSearch/PoseSearchDatabase.h"
 #include "PoseSearch/PoseSearchSchema.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Chooser.h"
+#include "Animation/AnimNode_StateMachine.h"
+#include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionDatabaseSet.h"
 #include "Core/BBBMotionMatchingLibrary.h"
 
 bool UBBBAnimInstance::IsStationaryAim() const
@@ -42,6 +43,48 @@ void UBBBAnimInstance::ConstrainPredictedFacing(FTransformTrajectory& Trajectory
             }
         }
     }
+}
+
+FName UBBBAnimInstance::GetStateMachineCurrentStateName(const FName MachineName) const
+{
+    if (const FAnimNode_StateMachine *Machine = GetStateMachineInstanceFromName(MachineName))
+    {
+        return Machine->GetCurrentStateName();
+    }
+    return NAME_None;
+}
+
+void UBBBAnimInstance::CollectStateMachineDatabases(
+    const FName StateName,
+    const float Speed2D,
+    const bool bIsStarting,
+    const bool bIsPivoting,
+    const bool bShouldTurnInPlace,
+    const bool bShouldSpinTransition,
+    const bool bJustLandedLight,
+    const bool bJustLandedHeavy,
+    const float TimeToLand,
+    TArray<UPoseSearchDatabase *> &OutDatabases) const
+{
+    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
+    if (!Main || !Main->SourceLocomotionDatabaseSet)
+    {
+        OutDatabases.Reset();
+        return;
+    }
+
+    Main->SourceLocomotionDatabaseSet->CollectDatabasesForState(
+        StateName,
+        Speed2D,
+        Main->bSourceAiming,
+        bIsStarting,
+        bIsPivoting,
+        bShouldTurnInPlace,
+        bShouldSpinTransition,
+        bJustLandedLight,
+        bJustLandedHeavy,
+        TimeToLand,
+        OutDatabases);
 }
 
 bool UBBBAnimInstance::IsMatchedTurnInsufficient(const FMotionMatchingAnimNodeReference& Node, const FTransform& BodyRoot) const
@@ -194,7 +237,7 @@ void UBBBAnimInstance::PublishAnimationFacts(
     PublishedFireSequence = FactState.WeaponFireSequence;
     PublishedSecondsSinceFire = FactState.WeaponSecondsSinceFire;
     SourceLifePhase = FactState.LifePhase;
-    SourceLocomotionDatabaseChooser = FactState.LocomotionDatabaseChooser;
+    SourceLocomotionDatabaseSet = FactState.LocomotionDatabaseSet;
     // 角色的移动和动作都更新完再复制到动画实例
     // 动画图从这份数据取值 不需要在求姿势时再去角色身上逐项查
     SourceActorLocation = FactState.ActorLocation;
