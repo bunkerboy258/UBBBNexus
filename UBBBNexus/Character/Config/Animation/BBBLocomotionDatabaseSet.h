@@ -24,8 +24,8 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "站立静止", meta = (DisplayName = "站立原地转身"))
     TObjectPtr<UPoseSearchDatabase> StandTurnInPlace = nullptr;
 
-    /** 站立瞄准原地转身库（可选，未配置时回退站立原地转身） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "站立静止", meta = (DisplayName = "站立瞄准原地转身"))
+    /** 站立瞄准/开火小幅度原地转身库（可选，未配置时回退站立原地转身） */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "站立静止", meta = (DisplayName = "站立瞄准/开火原地转身"))
     TObjectPtr<UPoseSearchDatabase> StandTurnInPlaceAim = nullptr;
 
     /** 站立步行制动停步库 */

@@ -51,14 +51,6 @@ public:
     bool IsStationaryAim() const;
 
     /**
-     * @param Trajectory     本次轨迹生成与碰撞处理后的样本
-     * @param BodyRoot       本次查询使用的身体根变换
-     * @return 无
-     */
-    UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "MotionMatching", meta = (BlueprintThreadSafe))
-    void ConstrainPredictedFacing(UPARAM(ref) FTransformTrajectory& Trajectory, const FTransform& BodyRoot) const;
-
-    /**
      * @param MachineName    状态机名称
      * @return 该状态机本帧当前激活状态名（工作线程安全）
      */
@@ -80,14 +72,6 @@ public:
         bool bJustLandedHeavy,
         float TimeToLand,
         TArray<UPoseSearchDatabase *> &OutDatabases) const;
-
-    /**
-     * @param Node           当前运动匹配节点
-     * @param BodyRoot       本次查询使用的身体根变换
-     * @return 正在续播的非循环片段能否确认转向不足或方向相反
-     */
-    UFUNCTION(BlueprintPure, Category = "MotionMatching", meta = (BlueprintThreadSafe))
-    bool IsMatchedTurnInsufficient(const FMotionMatchingAnimNodeReference& Node, const FTransform& BodyRoot) const;
 
     /**
      * @param Current        刷新后的速度

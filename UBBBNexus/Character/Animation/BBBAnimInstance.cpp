@@ -13,36 +13,12 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimNode_StateMachine.h"
 #include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionDatabaseSet.h"
-#include "Core/BBBMotionMatchingLibrary.h"
 
 bool UBBBAnimInstance::IsStationaryAim() const
 {
     const UBBBAnimInstance* Main = GetBBBMainAnimInstanceThreadSafe();
     return Main->bSourceAiming && Main->bSourceMovingOnGround
         && Main->SourceVelocity.SizeSquared() == 0.0 && Main->SourceMovementInput.SizeSquared() == 0.0;
-}
-
-void UBBBAnimInstance::ConstrainPredictedFacing(FTransformTrajectory& Trajectory, const FTransform& BodyRoot) const
-{
-    if (!IsStationaryAim())
-    {
-        return;
-    }
-    const UBBBAnimInstance* Main = GetBBBMainAnimInstanceThreadSafe();
-    const FRotator MeshRotation = Main->SourceMeshWorldTransform.Rotator();
-    const FQuat MeshFacing = MeshRotation.Quaternion();
-    const float TargetYaw = FRotator::NormalizeAxis(Main->SourceFacingWorld.Yaw - BodyRoot.Rotator().Yaw);
-    for (FTransformTrajectorySample& Sample : Trajectory.Samples)
-    {
-        if (Sample.TimeInSeconds > 0.0f)
-        {
-            const float SampleYaw = FRotator::NormalizeAxis(Sample.Facing.Rotator().Yaw - MeshRotation.Yaw);
-            if (FMath::Abs(static_cast<double>(TargetYaw) + SampleYaw) > 180.0)
-            {
-                Sample.Facing = MeshFacing;
-            }
-        }
-    }
 }
 
 FName UBBBAnimInstance::GetStateMachineCurrentStateName(const FName MachineName) const
@@ -76,7 +52,7 @@ void UBBBAnimInstance::CollectStateMachineDatabases(
     Main->SourceLocomotionDatabaseSet->CollectDatabasesForState(
         StateName,
         Speed2D,
-        Main->bSourceAiming,
+        Main->bSourceAiming || Main->bSourceFire,
         bIsStarting,
         bIsPivoting,
         bShouldTurnInPlace,
@@ -85,26 +61,6 @@ void UBBBAnimInstance::CollectStateMachineDatabases(
         bJustLandedHeavy,
         TimeToLand,
         OutDatabases);
-}
-
-bool UBBBAnimInstance::IsMatchedTurnInsufficient(const FMotionMatchingAnimNodeReference& Node, const FTransform& BodyRoot) const
-{
-    FPoseSearchBlueprintResult Match;
-    bool bValid = false;
-    UMotionMatchingAnimNodeLibrary::GetMotionMatchingSearchResult(Node, Match, bValid);
-    if (!bValid || !Match.bIsContinuingPoseSearch || Match.bLoop || Match.bIsMirrored)
-    {
-        return false;
-    }
-
-    const float TargetYaw = FRotator::NormalizeAxis(GetBBBMainAnimInstanceThreadSafe()->SourceFacingWorld.Yaw - BodyRoot.Rotator().Yaw);
-    if (FMath::Abs(TargetYaw) <= 20.0f)
-    {
-        return false;
-    }
-    float ClipYaw = 0.0f;
-    return UBBBMotionMatchingLibrary::TryGetAnimationRootYawDelta(Match.SelectedAnim, Match.SelectedTime, Match.WantedPlayRate * 0.2f, ClipYaw)
-        && (static_cast<double>(TargetYaw) * ClipYaw <= 0.0 || FMath::Abs(ClipYaw) < 2.0f);
 }
 
 FVector UBBBAnimInstance::CalculateVelocityAcceleration(FVector Current, FVector Previous, double DeltaTime)
