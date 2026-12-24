@@ -115,7 +115,8 @@ void UBBBAnimInstance::HandleLocomotionTrajectoryWorldCollisions(
         return;
     }
 
-    // 空中态按实际竖直初速度与重力做真实抛物线分段检测，仅在轨迹真正落到可行走表面时落地截断
+    // 空中态按实际竖直初速度与重力保持连续抛物线轨迹，并同步分段检测可行走着地面计算精确 TimeToLand 与 LandSpeed
+    // 空中阶段绝不把未来样本 Z 拍平到地面高度，避免 PoseSearch 在下落中误选起跳前地面直立帧
     TArray<FTransformTrajectorySample> &Samples = OutTrajectory.Samples;
     const float LastTime = Samples.Last().TimeInSeconds;
     OutCollisionResult.TimeToLand = FMath::Max(LastTime, 0.0f);
@@ -134,7 +135,6 @@ void UBBBAnimInstance::HandleLocomotionTrajectoryWorldCollisions(
     }
 
     bool bLanded = false;
-    double LandedZ = OriginZ;
     FVector PrevPos = OriginSample.Position;
     float PrevTime = 0.0f;
 
@@ -146,19 +146,13 @@ void UBBBAnimInstance::HandleLocomotionTrajectoryWorldCollisions(
         }
 
         const float Time = Sample.TimeInSeconds;
-        if (bLanded)
-        {
-            Sample.Position.Z = LandedZ;
-            continue;
-        }
-
         const double BallisticZ = OriginZ
             + static_cast<double>(InitialVelocityZ) * static_cast<double>(Time)
             + 0.5 * static_cast<double>(GravityZ) * static_cast<double>(Time) * static_cast<double>(Time);
-        FVector CurrPos(Sample.Position.X, Sample.Position.Y, BallisticZ);
+        const FVector CurrPos(Sample.Position.X, Sample.Position.Y, BallisticZ);
 
-        // 仅在抛物线实际段上检测可行走着地面，绝不从上方 150cm 向下吸附到未到达的平台或台阶顶面
-        if (World && FloorCollisionsOffset > 0.0f && CurrPos.Z < PrevPos.Z)
+        // 仅在抛物线实际下落段上检测首个可行走着地面，用来提供精确落地倒计时与落地速度
+        if (!bLanded && World && FloorCollisionsOffset > 0.0f && CurrPos.Z < PrevPos.Z)
         {
             FHitResult Hit;
             if (World->LineTraceSingleByChannel(Hit, PrevPos, CurrPos, ECC_Visibility, QueryParams)
@@ -167,9 +161,7 @@ void UBBBAnimInstance::HandleLocomotionTrajectoryWorldCollisions(
                 && Hit.ImpactNormal.Z >= 0.5f)
             {
                 bLanded = true;
-                LandedZ = Hit.ImpactPoint.Z + static_cast<double>(FloorCollisionsOffset);
                 OutCollisionResult.TimeToLand = FMath::Lerp(PrevTime, Time, Hit.Time);
-                CurrPos.Z = LandedZ;
             }
         }
 

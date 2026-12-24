@@ -387,7 +387,8 @@ void FBBBCharacterLocomotionProcessor::Update(
     }
     else
     {
-        Movement.RotationRate.Yaw = Movement.IsMovingOnGround() ? 540.0f : 360.0f;
+        // 与急转动画及轨迹预测转向角速度对齐 避免 180 度转身在未来采样窗前翻转丢失转向符号
+        Movement.RotationRate.Yaw = 360.0f;
     }
 
     const auto &Stamina = Context.Data.Stamina.ReadStaminaState();
@@ -466,11 +467,10 @@ void FBBBCharacterLocomotionProcessor::Update(
             bCanSprint);
     }
 
-    // 同样的输入强度 向前走和侧着走可以用不同速度
-    const float DirectionMap = ResolveDirectionMap(
-        Character,
-        Movement,
-        StrafeSpeedMapCurve);
+    // 仅在瞄准或开火扫射朝向下按方向差限速 自由朝向始终保持前向全速 避免冲刺急转掉速打断冲刺态
+    const float DirectionMap = bStrafeFacing
+        ? ResolveDirectionMap(Character, Movement, StrafeSpeedMapCurve)
+        : 0.0f;
 
     const auto *Equipment = Cast<ABBBEquipment>(Context.MainHandItem);
     const auto *Definition = IsValid(Equipment) ? Equipment->GetDefinition() : nullptr;
