@@ -21,6 +21,15 @@ bool UBBBAnimInstance::IsStationaryAim() const
         && Main->SourceVelocity.SizeSquared() == 0.0 && Main->SourceMovementInput.SizeSquared() == 0.0;
 }
 
+bool UBBBAnimInstance::IsFacingWithinAimCone(const float MaxAngleDegrees) const
+{
+    const UBBBAnimInstance* Main = GetBBBMainAnimInstanceThreadSafe();
+    const float DeltaYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(
+        Main->SourceActorRotation.Yaw,
+        Main->SourceFacingWorld.Yaw));
+    return DeltaYaw <= FMath::Max(MaxAngleDegrees, 0.0f);
+}
+
 FName UBBBAnimInstance::GetStateMachineCurrentStateName(const FName MachineName) const
 {
     if (const FAnimNode_StateMachine *Machine = GetStateMachineInstanceFromName(MachineName))
@@ -233,6 +242,7 @@ void UBBBAnimInstance::PublishAnimationFacts(
 
     bSourceMovingOnGround = FactState.bIsMovingOnGround;
     bSourceCrouching = FactState.bIsCrouching;
+    bSourceOrientToMovement = FactState.bOrientRotationToMovement;
     GroundDistance = FactState.GroundDistance;
     bSourceAiming = FactState.bIsAiming;
     SourceEquipmentType = FactState.EquipmentType;

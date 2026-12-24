@@ -50,6 +50,24 @@ public:
     UFUNCTION(BlueprintPure, Category = "MotionMatching", meta = (BlueprintThreadSafe))
     bool IsStationaryAim() const;
 
+    /** @return 当前是否处于自由朝向移动模式（非瞄准且非开火时随移动方向转向） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool IsOrientToMovement() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->bSourceOrientToMovement;
+    }
+
+    /** @return 当前是否处于视角扫射朝向模式（瞄准或开火时面向视角） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool IsStrafeFacing() const
+    {
+        return !IsOrientToMovement();
+    }
+
+    /** @return 角色身体朝向与目标视角水平夹角是否处于给定前向扇区内 */
+    UFUNCTION(BlueprintPure, Category = "Aiming", meta = (BlueprintThreadSafe))
+    bool IsFacingWithinAimCone(float MaxAngleDegrees = 75.0f) const;
+
     /**
      * @param MachineName    状态机名称
      * @return 该状态机本帧当前激活状态名（工作线程安全）
@@ -244,6 +262,10 @@ public:
     /** 本帧是否处于蹲伏 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     bool bSourceCrouching = false;
+
+    /** 本帧是否处于自由朝向移动模式 */
+    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
+    bool bSourceOrientToMovement = true;
 
 protected:
     /** 工作线程更新躯干倾斜平滑量 */

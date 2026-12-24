@@ -229,4 +229,5 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.bUseSeparateBrakingFriction = Movement->bUseSeparateBrakingFriction;
     FactState.bIsMovingOnGround = Movement->IsMovingOnGround();
     FactState.bIsCrouching = Movement->IsCrouching();
+    FactState.bOrientRotationToMovement = Movement->bOrientRotationToMovement;
 }

@@ -163,7 +163,7 @@ void UBBBLocomotionDatabaseSet::CollectDatabasesForState(
 
     if (StateName == NameCrouchIdle)
     {
-        if (Speed2D <= 20.0f)
+        if (Speed2D <= 20.0f && !bShouldTurnInPlace)
         {
             AppendIfValid(OutDatabases, CrouchIdles);
         }

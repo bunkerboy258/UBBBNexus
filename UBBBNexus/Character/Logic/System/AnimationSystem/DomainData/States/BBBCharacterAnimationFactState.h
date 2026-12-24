@@ -175,6 +175,10 @@ struct FBBBCharacterAnimationFactState final
     UPROPERTY(Transient)
     bool bIsCrouching = false;
 
+    /** 当前是否处于自由移动朝向模式 (CMC bOrientRotationToMovement) */
+    UPROPERTY(Transient)
+    bool bOrientRotationToMovement = true;
+
     /** 已绑定武器动画实例 */
     bool bWeaponAnimationBound = false;
     /** 绑定武器的开火序号 */

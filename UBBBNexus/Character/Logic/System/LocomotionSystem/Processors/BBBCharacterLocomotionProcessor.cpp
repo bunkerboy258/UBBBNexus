@@ -35,7 +35,8 @@ FVector ResolveWorldMoveDirection(
 bool CanRun(
     const ACharacter &Character,
     const FBBBCharacterControlState &ControlData,
-    const FBBBCharacterLocomotionConfig &Config)
+    const FBBBCharacterLocomotionConfig &Config,
+    const bool bStrafeFacing)
 {
     if (!ControlData.bRun)
     {
@@ -48,8 +49,14 @@ bool CanRun(
         return false;
     }
 
+    // 自由朝向模式下角色面向移动方向 任意方向均允许奔跑与冲刺
+    if (!bStrafeFacing)
+    {
+        return true;
+    }
+
     const float DirectionYaw = WorldMoveDirection.Rotation().Yaw;
-    // 转身时胶囊可能还没转到位 用玩家想朝向的方向判断这次移动能不能跑
+    // 扫射/开火模式下只允许朝向视角前向扇区奔跑
     const float DirectionDelta = FMath::Abs(FMath::FindDeltaAngleDegrees(
         ControlData.FacingWorld.Yaw,
         DirectionYaw));
@@ -62,7 +69,8 @@ bool ResolveRun(
     const FBBBCharacterControlState &ControlData,
     const FBBBCharacterLocomotionConfig &Config,
     const bool bWasRunning,
-    const FVector &CurrentVelocity)
+    const FVector &CurrentVelocity,
+    const bool bStrafeFacing)
 {
     const bool bFullMovementInput = ControlData.MoveWorld.Size() >= Config.AnalogRunThreshold;
 
@@ -78,7 +86,7 @@ bool ResolveRun(
         return true;
     }
 
-    return bFullMovementInput && CanRun(Character, ControlData, Config);
+    return bFullMovementInput && CanRun(Character, ControlData, Config, bStrafeFacing);
 }
 
 // 体力不足时冲刺回落普通奔跑
@@ -340,6 +348,7 @@ void FBBBCharacterLocomotionProcessor::Update(
         Movement.CurrentRootMotion.Clear();
         Movement.RootMotionParams.Clear();
         Movement.DisableMovement();
+        Movement.bOrientRotationToMovement = false;
         Movement.bUseControllerDesiredRotation = false;
         Movement.NetworkSmoothingMode = ENetworkSmoothingMode::Disabled;
         Character.GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -364,12 +373,21 @@ void FBBBCharacterLocomotionProcessor::Update(
     }
     const FBBBCharacterLocomotionConfig &Config = Context.Config;
     const UCurveFloat &StrafeSpeedMapCurve = Context.StrafeSpeedMapCurve;
-    // 镜像使用 CMC 已接收的控制朝向还原旋转 地面保持即时到达 空中保留追向速率
-    Movement.bUseControllerDesiredRotation = Context.Execution.bIsMirror;
-    Movement.RotationRate.Yaw = Movement.IsMovingOnGround() ? 360.0f : 480.0f;
-    if (Context.Execution.bIsMirror && Movement.IsMovingOnGround())
+    // 仅在瞄准或开火时切入视角扫射朝向 其余常规移动采用自由朝向(OrientToMovement)
+    const bool bStrafeFacing = ControlData.bAim || ControlData.bFire;
+    Movement.bOrientRotationToMovement = !bStrafeFacing;
+    Movement.bUseControllerDesiredRotation = Context.Execution.bIsMirror && bStrafeFacing;
+    if (bStrafeFacing)
     {
-        Movement.RotationRate.Yaw = -1.0f;
+        Movement.RotationRate.Yaw = Movement.IsMovingOnGround() ? 360.0f : 480.0f;
+        if (Context.Execution.bIsMirror && Movement.IsMovingOnGround())
+        {
+            Movement.RotationRate.Yaw = -1.0f;
+        }
+    }
+    else
+    {
+        Movement.RotationRate.Yaw = Movement.IsMovingOnGround() ? 540.0f : 360.0f;
     }
 
     const auto &Stamina = Context.Data.Stamina.ReadStaminaState();
@@ -404,6 +422,8 @@ void FBBBCharacterLocomotionProcessor::Update(
 
     if (RuntimeData.bSlide)
     {
+        Movement.bOrientRotationToMovement = false;
+        Movement.bUseControllerDesiredRotation = false;
         ApplySlideMovement(
             Character,
             Movement,
@@ -416,28 +436,28 @@ void FBBBCharacterLocomotionProcessor::Update(
         return;
     }
 
-    // 使用输入包给出的世界朝向 这个处理器不需要持有玩家控制器
+    // 瞄准或开火时本机即时对齐控制视角朝向 自由朝向模式由 CMC 按移动加速度自动旋转并保持静止朝向
     if (bIsLocal)
     {
-        // NOTE: 重大技术路线 BUG
-        // 之前这里加了 360°/秒限速 让胶囊本身也慢慢转过去
-        // 因为这条限速代码，改变了 MM 判断“现在需要怎样转身”的依据
-        // 导致“大转身没有及时出现，身体一直用小碎步蹭过去”的表现问题
-        float Yaw = ControlData.FacingWorld.Yaw;
-        if (!Movement.IsMovingOnGround())
+        if (bStrafeFacing)
         {
-            const float YawStep = FMath::Max(Movement.RotationRate.Yaw, 0.0f)
-                * FMath::Max(Context.DeltaSeconds, 0.0f);
-            Yaw = FMath::FixedTurn(Character.GetActorRotation().Yaw, Yaw, YawStep);
+            float Yaw = ControlData.FacingWorld.Yaw;
+            if (!Movement.IsMovingOnGround())
+            {
+                const float YawStep = FMath::Max(Movement.RotationRate.Yaw, 0.0f)
+                    * FMath::Max(Context.DeltaSeconds, 0.0f);
+                Yaw = FMath::FixedTurn(Character.GetActorRotation().Yaw, Yaw, YawStep);
+            }
+            Character.SetActorRotation(FRotator(0.0f, Yaw, 0.0f));
         }
-        Character.SetActorRotation(FRotator(0.0f, Yaw, 0.0f));
         // 跑步与冲刺只表示站立移动档位 蹲伏由 CMC 独立维护和复制
         RuntimeData.bRun = ResolveRun(
             Character,
             ControlData,
             Config,
             RuntimeData.bRun,
-            Movement.Velocity);
+            Movement.Velocity,
+            bStrafeFacing);
         RuntimeData.bSprint = ResolveSprint(
             RuntimeData.bRun,
             ControlData,
