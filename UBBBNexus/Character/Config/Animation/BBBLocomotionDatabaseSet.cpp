@@ -82,17 +82,20 @@ void UBBBLocomotionDatabaseSet::CollectDatabasesForState(
     {
         if (bNotLanding)
         {
-            if (bIsStarting)
-            {
-                AppendIfValid(OutDatabases, StandWalkStarts);
-            }
-            AppendIfValid(OutDatabases, StandWalkLoops);
-            if (bIsPivoting)
+            if (bIsPivoting && StandWalkPivots)
             {
                 AppendIfValid(OutDatabases, StandWalkPivots);
             }
+            else
+            {
+                if (bIsStarting)
+                {
+                    AppendIfValid(OutDatabases, StandWalkStarts);
+                }
+                AppendIfValid(OutDatabases, StandWalkLoops);
+            }
         }
-        if (bShouldSpinTransition)
+        if (!bIsPivoting && bShouldSpinTransition)
         {
             AppendIfValid(OutDatabases, StandWalkSpinTransition);
         }
@@ -111,14 +114,17 @@ void UBBBLocomotionDatabaseSet::CollectDatabasesForState(
     {
         if (bNotLanding)
         {
-            if (bIsStarting)
-            {
-                AppendIfValid(OutDatabases, StandRunStarts);
-            }
-            AppendIfValid(OutDatabases, StandRunLoops);
-            if (bIsPivoting)
+            if (bIsPivoting && StandRunPivots)
             {
                 AppendIfValid(OutDatabases, StandRunPivots);
+            }
+            else
+            {
+                if (bIsStarting)
+                {
+                    AppendIfValid(OutDatabases, StandRunStarts);
+                }
+                AppendIfValid(OutDatabases, StandRunLoops);
             }
         }
         if (!bIsPivoting && bShouldSpinTransition)
@@ -180,14 +186,17 @@ void UBBBLocomotionDatabaseSet::CollectDatabasesForState(
 
     if (StateName == NameCrouchWalk)
     {
-        if (bIsStarting)
-        {
-            AppendIfValid(OutDatabases, CrouchWalkStarts);
-        }
-        AppendIfValid(OutDatabases, CrouchWalkLoops);
-        if (bIsPivoting)
+        if (bIsPivoting && CrouchWalkPivots)
         {
             AppendIfValid(OutDatabases, CrouchWalkPivots);
+        }
+        else
+        {
+            if (bIsStarting)
+            {
+                AppendIfValid(OutDatabases, CrouchWalkStarts);
+            }
+            AppendIfValid(OutDatabases, CrouchWalkLoops);
         }
         return;
     }

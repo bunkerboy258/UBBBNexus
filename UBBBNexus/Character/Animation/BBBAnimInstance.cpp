@@ -11,6 +11,8 @@
 #include "PoseSearch/PoseSearchDatabase.h"
 #include "PoseSearch/PoseSearchSchema.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "Animation/AnimNode_StateMachine.h"
 #include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionDatabaseSet.h"
 
@@ -77,11 +79,118 @@ FVector UBBBAnimInstance::CalculateVelocityAcceleration(FVector Current, FVector
     return (Current - Previous) / FMath::Max(DeltaTime, 0.001);
 }
 
+void UBBBAnimInstance::HandleLocomotionTrajectoryWorldCollisions(
+    const FTransformTrajectory &InTrajectory,
+    const float FloorCollisionsOffset,
+    FTransformTrajectory &OutTrajectory,
+    FPoseSearchTrajectory_WorldCollisionResults &OutCollisionResult) const
+{
+    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
+    OutTrajectory = InTrajectory;
+    OutCollisionResult = FPoseSearchTrajectory_WorldCollisionResults{};
+
+    if (!Main || OutTrajectory.Samples.IsEmpty())
+    {
+        return;
+    }
+
+    // 地面态沿用引擎地面碰撞贴合，并将越障高度收紧至接近台阶高度，避免贴近高平台边沿时把未来轨迹拉到平台顶面
+    if (Main->bSourceMovingOnGround)
+    {
+        TArray<AActor *> IgnoredActors;
+        UPoseSearchTrajectoryLibrary::HandleTransformTrajectoryWorldCollisions(
+            Main,
+            Main,
+            InTrajectory,
+            true,
+            FloorCollisionsOffset,
+            OutTrajectory,
+            OutCollisionResult,
+            UEngineTypes::ConvertToTraceType(ECC_Visibility),
+            false,
+            IgnoredActors,
+            EDrawDebugTrace::None,
+            true,
+            50.0f);
+        return;
+    }
+
+    // 空中态按实际竖直初速度与重力做真实抛物线分段检测，仅在轨迹真正落到可行走表面时落地截断
+    TArray<FTransformTrajectorySample> &Samples = OutTrajectory.Samples;
+    const float LastTime = Samples.Last().TimeInSeconds;
+    OutCollisionResult.TimeToLand = FMath::Max(LastTime, 0.0f);
+
+    const float GravityZ = FMath::IsNearlyZero(Main->SourceGravityZ) ? -980.0f : Main->SourceGravityZ;
+    const float InitialVelocityZ = static_cast<float>(Main->SourceVelocity.Z);
+    const FTransformTrajectorySample OriginSample = OutTrajectory.GetSampleAtTime(0.0f);
+    const double OriginZ = OriginSample.Position.Z;
+
+    const AActor *Owner = Main->GetOwningActor();
+    const UWorld *World = Owner ? Owner->GetWorld() : Main->GetWorld();
+    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(BBBAirborneTrajectoryCollision), false);
+    if (Owner)
+    {
+        QueryParams.AddIgnoredActor(Owner);
+    }
+
+    bool bLanded = false;
+    double LandedZ = OriginZ;
+    FVector PrevPos = OriginSample.Position;
+    float PrevTime = 0.0f;
+
+    for (FTransformTrajectorySample &Sample : Samples)
+    {
+        if (Sample.TimeInSeconds <= 0.0f)
+        {
+            continue;
+        }
+
+        const float Time = Sample.TimeInSeconds;
+        if (bLanded)
+        {
+            Sample.Position.Z = LandedZ;
+            continue;
+        }
+
+        const double BallisticZ = OriginZ
+            + static_cast<double>(InitialVelocityZ) * static_cast<double>(Time)
+            + 0.5 * static_cast<double>(GravityZ) * static_cast<double>(Time) * static_cast<double>(Time);
+        FVector CurrPos(Sample.Position.X, Sample.Position.Y, BallisticZ);
+
+        // 仅在抛物线实际段上检测可行走着地面，绝不从上方 150cm 向下吸附到未到达的平台或台阶顶面
+        if (World && FloorCollisionsOffset > 0.0f && CurrPos.Z < PrevPos.Z)
+        {
+            FHitResult Hit;
+            if (World->LineTraceSingleByChannel(Hit, PrevPos, CurrPos, ECC_Visibility, QueryParams)
+                && Hit.bBlockingHit
+                && !Hit.bStartPenetrating
+                && Hit.ImpactNormal.Z >= 0.5f)
+            {
+                bLanded = true;
+                LandedZ = Hit.ImpactPoint.Z + static_cast<double>(FloorCollisionsOffset);
+                OutCollisionResult.TimeToLand = FMath::Lerp(PrevTime, Time, Hit.Time);
+                CurrPos.Z = LandedZ;
+            }
+        }
+
+        Sample.Position = CurrPos;
+        PrevPos = CurrPos;
+        PrevTime = Time;
+    }
+
+    OutCollisionResult.LandSpeed = InitialVelocityZ + GravityZ * OutCollisionResult.TimeToLand;
+}
+
 bool UBBBAnimInstance::MatchesLandingSpeed(FVector Landing, double Threshold, bool bHeavy)
 {
-    const double Speed = FMath::Abs(Landing.Z);
+    constexpr double MinLightLandDownwardSpeed = 140.0;
+    const double DownwardSpeed = -Landing.Z;
     const double Limit = FMath::Abs(Threshold);
-    return bHeavy ? Speed >= Limit : Speed < Limit;
+    if (bHeavy)
+    {
+        return DownwardSpeed >= Limit;
+    }
+    return DownwardSpeed >= MinLightLandDownwardSpeed && DownwardSpeed < Limit;
 }
 
 bool UBBBAnimInstance::ShouldContinueMatchedTransition(

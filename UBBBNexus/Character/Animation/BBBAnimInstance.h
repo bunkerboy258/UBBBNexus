@@ -6,6 +6,7 @@
 #include "Animation/PoseSnapshot.h"
 #include "Animation/TrajectoryTypes.h"
 #include "PoseSearch/MotionMatchingAnimNodeLibrary.h"
+#include "PoseSearch/PoseSearchTrajectoryLibrary.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/DomainData/Definitions/BBBCharacterPhysicalPhase.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AnimationSystem/DomainData/States/BBBCharacterAnimationFactState.h"
 #include "BBBAnimInstance.generated.h"
@@ -99,6 +100,17 @@ public:
      */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     static FVector CalculateVelocityAcceleration(FVector Current, FVector Previous, double DeltaTime);
+
+    /**
+     * 处理运动匹配轨迹与场景地面的碰撞：
+     * 地面态按台阶高度约束做地形贴合；空中态按真实抛物线分段检测着地，避免被附近高台阶或平台拉平。
+     */
+    UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "MotionMatching", meta = (BlueprintThreadSafe))
+    void HandleLocomotionTrajectoryWorldCollisions(
+        const FTransformTrajectory &InTrajectory,
+        float FloorCollisionsOffset,
+        FTransformTrajectory &OutTrajectory,
+        FPoseSearchTrajectory_WorldCollisionResults &OutCollisionResult) const;
 
     /**
      * @param Landing        落地前缓存的速度
