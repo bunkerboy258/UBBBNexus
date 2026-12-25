@@ -240,33 +240,38 @@ void UBBBAnimInstance::NativeThreadSafeUpdateAnimation(const float DeltaSeconds)
     }
 
     const FVector PlanarVelocity(SourceVelocity.X, SourceVelocity.Y, 0.0f);
-    const float ActorYaw = SourceActorRotation.Yaw;
     if (!bLeanInitialized || DeltaSeconds <= UE_KINDA_SMALL_NUMBER)
     {
         PreviousPlanarVelocity = PlanarVelocity;
-        PreviousActorYaw = ActorYaw;
         bLeanInitialized = true;
         return;
     }
 
-    const FVector VelocityDelta = (PlanarVelocity - PreviousPlanarVelocity) / DeltaSeconds;
-    const float YawRate = FMath::FindDeltaAngleDegrees(PreviousActorYaw, ActorYaw) / DeltaSeconds;
+    // 对齐 GASP Get_LeanAmount / CalculateRelativeAccelerationAmount：
+    // 仅基于归一化后的角色局部侧向加速度驱动轻度压弯，不再叠加鼠标转向角速度 YawRate
+    const FVector VelocityAcceleration = (PlanarVelocity - PreviousPlanarVelocity) / DeltaSeconds;
     PreviousPlanarVelocity = PlanarVelocity;
-    PreviousActorYaw = ActorYaw;
 
-    const FRotator YawRotator(0.0f, ActorYaw, 0.0f);
-    const FVector LocalAccel = YawRotator.UnrotateVector(VelocityDelta);
+    const bool bAccelerating = FVector::DotProduct(SourceAcceleration, SourceVelocity) > 0.0;
+    const float NormDivisor = bAccelerating
+        ? FMath::Max(SourceMaxAcceleration, 1.0f)
+        : FMath::Max(SourceBrakingDecelerationWalking, 1.0f);
+    const FVector ClampedAccel = VelocityAcceleration.GetClampedToMaxSize(NormDivisor) / NormDivisor;
+    const FRotator YawRotator(0.0f, SourceActorRotation.Yaw, 0.0f);
+    const FVector LocalRelativeAccel = YawRotator.UnrotateVector(ClampedAccel);
+
     const float PlanarSpeed = PlanarVelocity.Size();
-    const float SpeedAlpha = FMath::GetMappedRangeValueClamped(
-        FVector2D(80.0f, 520.0f),
+    const float SpeedScale = FMath::GetMappedRangeValueClamped(
+        FVector2D(165.0f, 375.0f),
+        FVector2D(0.5f, 1.0f),
+        PlanarSpeed);
+    const float MovingAlpha = FMath::GetMappedRangeValueClamped(
+        FVector2D(80.0f, 220.0f),
         FVector2D(0.0f, 1.0f),
         PlanarSpeed);
 
-    // 横向压弯倾斜角结合转向角速度与侧向加速度 映射至 [-20, 20] 匹配 Lyra BS_MM_Rifle_Jog_Leans
-    const float TargetLeanAngle = FMath::Clamp(
-        (YawRate / 360.0f) * 20.0f * SpeedAlpha + (LocalAccel.Y / 2200.0f) * 12.0f * SpeedAlpha,
-        -20.0f,
-        20.0f);
+    // 映射至 [-16, 16] 度并配合克制权重，避免与冲刺转向动画自带压弯双重叠加
+    const float TargetLeanAngle = FMath::Clamp(LocalRelativeAccel.Y * SpeedScale * 16.0f, -16.0f, 16.0f);
 
     const bool bCanLean = bSourceMovingOnGround
         && !bSourceSliding
@@ -274,11 +279,11 @@ void UBBBAnimInstance::NativeThreadSafeUpdateAnimation(const float DeltaSeconds)
         && SourceLifePhase == EBBBCharacterLifePhase::Alive
         && SourcePhysicalPhase == EBBBCharacterPhysicalPhase::Animated;
     const float TargetAlpha = bCanLean
-        ? (bSourceAiming ? 0.30f * SpeedAlpha : 0.85f * SpeedAlpha)
+        ? (bSourceAiming ? 0.25f * MovingAlpha : 0.50f * MovingAlpha)
         : 0.0f;
 
-    LeanAngle = FMath::FInterpTo(LeanAngle, TargetLeanAngle, DeltaSeconds, 8.0f);
-    LeanAlpha = FMath::FInterpTo(LeanAlpha, TargetAlpha, DeltaSeconds, 10.0f);
+    LeanAngle = FMath::FInterpTo(LeanAngle, TargetLeanAngle, DeltaSeconds, 5.0f);
+    LeanAlpha = FMath::FInterpTo(LeanAlpha, TargetAlpha, DeltaSeconds, 8.0f);
 }
 
 UBBBAnimInstance *UBBBAnimInstance::GetBBBMainAnimInstanceThreadSafe() const

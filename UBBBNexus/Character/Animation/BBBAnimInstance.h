@@ -617,9 +617,6 @@ private:
     /** 上一帧水平速度 用于计算帧间加速度 */
     FVector PreviousPlanarVelocity = FVector::ZeroVector;
 
-    /** 上一帧朝向偏航 用于计算转向角速度 */
-    float PreviousActorYaw = 0.0f;
-
     /** 是否已初始化倾斜采样基准 */
     bool bLeanInitialized = false;
 

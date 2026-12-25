@@ -36,6 +36,8 @@ void FBBBCharacterInitializer::Initialize(ABBBCharacter &Character)
         return;
     }
     if (!ensureMsgf(FMath::IsFinite(Config.MaximumStamina) && Config.MaximumStamina >= 0.0f
+        && FMath::IsFinite(Config.SprintMinimumStaminaFraction)
+        && Config.SprintMinimumStaminaFraction >= 0.0f && Config.SprintMinimumStaminaFraction <= 1.0f
         && FMath::IsFinite(Config.SprintDrainPerSecond) && Config.SprintDrainPerSecond >= 0.0f
         && FMath::IsFinite(Config.SlideDrainPerSecond) && Config.SlideDrainPerSecond >= 0.0f
         && FMath::IsFinite(Config.MeleeAttackCost) && Config.MeleeAttackCost >= 0.0f
@@ -141,7 +143,7 @@ void FBBBCharacterInitializer::Initialize(ABBBCharacter &Character)
     Movement->BrakingFrictionFactor = FMath::Max(
         Config.Locomotion.BrakingFrictionFactor,
         0.0f);
-    Movement->bUseSeparateBrakingFriction = false;
+    Movement->bUseSeparateBrakingFriction = true;
     Movement->BrakingSubStepTime = Config.Locomotion.BrakingSubStepTime;
     Movement->AirControl = Config.Locomotion.AirControl;
     Movement->GravityScale = Config.Locomotion.GravityScale;
@@ -150,7 +152,7 @@ void FBBBCharacterInitializer::Initialize(ABBBCharacter &Character)
     Movement->JumpZVelocity = Config.Locomotion.JumpZVelocity;
     Movement->bOrientRotationToMovement = false;
     Movement->bUseControllerDesiredRotation = false;
-    Movement->RotationRate = FRotator(0.0f, 360.0f, 0.0f);
+    Movement->RotationRate = FRotator(0.0f, -1.0f, 0.0f);
 
     Movement->GetNavAgentPropertiesRef().bCanCrouch = true;
     Movement->SetCrouchedHalfHeight(FMath::Max(Config.Locomotion.CrouchedHalfHeight, 1.0f));

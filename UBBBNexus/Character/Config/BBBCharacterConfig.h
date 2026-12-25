@@ -64,7 +64,10 @@ class ABBB_EVAC_API UBBBCharacterConfig final : public UPrimaryDataAsset
 
     /** 体力上限与出生体力 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "最大体力", ClampMin = "0"))
-    float MaximumStamina = 150.0f;
+    float MaximumStamina = 100.0f;
+    /** 未处于冲刺态时重新进入冲刺所需的最低体力比例 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "起冲最低体力比例", ClampMin = "0", ClampMax = "1"))
+    float SprintMinimumStaminaFraction = 0.35f;
     /** 站立冲刺每秒消耗 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "冲刺每秒消耗", ClampMin = "0"))
     float SprintDrainPerSecond = 36.0f;

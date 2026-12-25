@@ -15,6 +15,9 @@ struct FBBBCharacterStaminaState final
     /** 当前体力上限 */
     float Maximum = 0.0f;
 
+    /** 重新进入冲刺所需的最低体力比例 */
+    float SprintMinimumFraction = 0.35f;
+
     /** 已成立结果的递增标识 */
     uint64 Revision = 0;
 

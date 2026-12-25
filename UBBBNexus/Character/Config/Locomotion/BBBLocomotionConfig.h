@@ -41,25 +41,41 @@ struct FBBBCharacterLocomotionConfig
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (ClampMin = "0.0", ClampMax = "180.0", DisplayName = "奔跑方向限制"))
     float RunDirectionLimit = 50.0f;
 
-    /** 地面移动最大加速度 */
+    /** 地面移动基础最大加速度（步行与奔跑，以及冲刺低速端） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|加速度", meta = (ClampMin = "0.0", DisplayName = "最大加速度"))
-    float MaxAcceleration = 2400.0f;
+    float MaxAcceleration = 800.0f;
 
-    /** 地面移动制动减速度 */
+    /** 冲刺达到高速端时的最小加速度（对齐 GASP 300..700 -> 800..300 惯性弧线） */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|加速度", meta = (ClampMin = "0.0", DisplayName = "冲刺高速最小加速度"))
+    float SprintMinAcceleration = 300.0f;
+
+    /** 无移动输入松手刹停时的地面制动减速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|制动", meta = (ClampMin = "0.0", DisplayName = "制动减速度"))
-    float BrakingDeceleration = 1400.0f;
+    float BrakingDeceleration = 2000.0f;
 
-    /** 地面移动摩擦 */
+    /** 保持移动输入转向/变向时的地面制动减速度 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|制动", meta = (ClampMin = "0.0", DisplayName = "输入中制动减速度"))
+    float BrakingDecelerationWithInput = 500.0f;
+
+    /** 地面移动基础摩擦（步行与奔跑，以及冲刺低速端） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|摩擦力", meta = (ClampMin = "0.0", DisplayName = "地面摩擦力"))
-    float GroundFriction = 8.0f;
+    float GroundFriction = 5.0f;
 
-    /** 制动时使用的独立摩擦 */
+    /** 冲刺达到高速端时的最小地面摩擦（对齐 GASP 0..500 -> 5.0..3.0） */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|摩擦力", meta = (ClampMin = "0.0", DisplayName = "冲刺高速最小摩擦力"))
+    float SprintMinGroundFriction = 3.0f;
+
+    /** 无加速度刹停时使用的独立制动摩擦 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|摩擦力", meta = (ClampMin = "0.0", DisplayName = "制动摩擦力"))
-    float BrakingFriction = 6.0f;
+    float BrakingFriction = 3.0f;
 
     /** 制动摩擦倍率 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|摩擦力", meta = (ClampMin = "0.0", DisplayName = "制动摩擦系数"))
     float BrakingFrictionFactor = 1.0f;
+
+    /** 空中转向角速度（对齐 GASP 空中 200 度/秒；地面使用 -1 由 OffsetRootBone 平滑表现） */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|空中", meta = (ClampMin = "0.0", DisplayName = "空中转向速度"))
+    float AirRotationRateYaw = 200.0f;
 
     /** 垂直起跳速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|空中", meta = (ClampMin = "0.0", DisplayName = "跳跃垂直速度"))

@@ -22,11 +22,14 @@ void FBBBCharacterStaminaProcessor::Update(FBBBCharacterStaminaUpdateContext &Co
     {
         State.Maximum = Maximum;
         State.Current = Maximum;
+        State.SprintMinimumFraction = FMath::Clamp(Config.SprintMinimumStaminaFraction, 0.0f, 1.0f);
         State.SecondsSinceDrain = Config.RegenDelaySeconds;
         State.bLockedUntilFull = false;
         State.bInitialized = true;
         ++State.Revision;
     }
+
+    State.SprintMinimumFraction = FMath::Clamp(Config.SprintMinimumStaminaFraction, 0.0f, 1.0f);
 
     if (!FMath::IsNearlyEqual(State.Maximum, Maximum))
     {

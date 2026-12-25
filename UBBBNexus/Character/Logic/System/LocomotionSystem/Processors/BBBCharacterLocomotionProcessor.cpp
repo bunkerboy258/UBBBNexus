@@ -16,8 +16,6 @@
 
 namespace
 {
-constexpr float SprintRecoveryFraction = 0.20f;
-
 float ResolveMovementScale(const float Scale)
 {
     return FMath::IsFinite(Scale) && Scale > 0.0f ? Scale : 1.0f;
@@ -374,30 +372,21 @@ void FBBBCharacterLocomotionProcessor::Update(
     const FBBBCharacterLocomotionConfig &Config = Context.Config;
     const UCurveFloat &StrafeSpeedMapCurve = Context.StrafeSpeedMapCurve;
     // 仅在瞄准或开火时切入视角扫射朝向 其余常规移动采用自由朝向(OrientToMovement)
+    // 对齐 GASP UpdateRotation_PreCMC：地面 RotationRate.Yaw = -1 由 OffsetRootBone 平滑表现，空中限制转向角速度
     const bool bStrafeFacing = ControlData.bAim || ControlData.bFire;
     Movement.bOrientRotationToMovement = !bStrafeFacing;
     Movement.bUseControllerDesiredRotation = Context.Execution.bIsMirror && bStrafeFacing;
-    if (bStrafeFacing)
-    {
-        Movement.RotationRate.Yaw = Movement.IsMovingOnGround() ? 360.0f : 480.0f;
-        if (Context.Execution.bIsMirror && Movement.IsMovingOnGround())
-        {
-            Movement.RotationRate.Yaw = -1.0f;
-        }
-    }
-    else
-    {
-        // 与急转动画及轨迹预测转向角速度对齐 避免 180 度转身在未来采样窗前翻转丢失转向符号
-        Movement.RotationRate.Yaw = 360.0f;
-    }
+    Movement.RotationRate.Yaw = Movement.IsMovingOnGround()
+        ? -1.0f
+        : FMath::Max(Config.AirRotationRateYaw, 0.0f);
 
     const auto &Stamina = Context.Data.Stamina.ReadStaminaState();
     const bool bCanSpendStamina =
         Stamina.bInitialized && !Stamina.bLockedUntilFull && Stamina.Current > 0.0f;
-    // 耗尽后回复到两成便可恢复冲刺 已起跑则可用到零 避免在门槛附近每帧反复换挡
+    // 已在冲刺允许持续用到耗尽；未在冲刺时重新起冲统一要求体力达到配置的最低起冲比例
+    const float MinSprintStamina = Stamina.Maximum * FMath::Clamp(Stamina.SprintMinimumFraction, 0.0f, 1.0f);
     const bool bCanSprint = Stamina.bInitialized && Stamina.Current > 0.0f
-        && (!Stamina.bLockedUntilFull || RuntimeData.bSprint
-            || Stamina.Current >= Stamina.Maximum * SprintRecoveryFraction);
+        && (RuntimeData.bSprint || Stamina.Current >= MinSprintStamina);
     if (bIsLocal)
     {
         // 使用蹲伏与普通步态限速生效之前的水平速度裁决滑铲
@@ -487,13 +476,35 @@ void FBBBCharacterLocomotionProcessor::Update(
         ResolveDirectionalSpeed(Config.CrouchSpeeds, DirectionMap),
         1.0f) * SpeedScale;
 
-    Movement.MaxAcceleration = FMath::Max(Config.MaxAcceleration, 0.0f)
+    // 对齐 GASP SandboxCharacter_CMC：冲刺随速度平滑降低加速度与地面摩擦，制动区分有输入/松手与刹停摩擦
+    const float Speed2D = Movement.Velocity.Size2D();
+    const float BaseMaxAcceleration = RuntimeData.bSprint
+        ? FMath::GetMappedRangeValueClamped(
+            FVector2D(300.0f, 700.0f),
+            FVector2D(FMath::Max(Config.MaxAcceleration, 0.0f), FMath::Max(Config.SprintMinAcceleration, 0.0f)),
+            Speed2D)
+        : FMath::Max(Config.MaxAcceleration, 0.0f);
+    const float GroundFriction = RuntimeData.bSprint
+        ? FMath::GetMappedRangeValueClamped(
+            FVector2D(0.0f, 500.0f),
+            FVector2D(FMath::Max(Config.GroundFriction, 0.0f), FMath::Max(Config.SprintMinGroundFriction, 0.0f)),
+            Speed2D)
+        : FMath::Max(Config.GroundFriction, 0.0f);
+    const bool bHasMoveInput = !ControlData.MoveWorld.IsNearlyZero();
+    const float BrakingDeceleration = bHasMoveInput
+        ? FMath::Max(Config.BrakingDecelerationWithInput, 0.0f)
+        : FMath::Max(Config.BrakingDeceleration, 0.0f);
+    const float BrakingFriction = Movement.GetCurrentAcceleration().IsNearlyZero()
+        ? FMath::Max(Config.BrakingFriction, 0.0f)
+        : 0.0f;
+
+    Movement.MaxAcceleration = BaseMaxAcceleration
         * ResolveMovementScale(EquipmentScale.MaxAccelerationScale);
-    Movement.BrakingDecelerationWalking = FMath::Max(Config.BrakingDeceleration, 0.0f);
-    Movement.GroundFriction = FMath::Max(Config.GroundFriction, 0.0f);
-    Movement.BrakingFriction = FMath::Max(Config.BrakingFriction, 0.0f);
+    Movement.BrakingDecelerationWalking = BrakingDeceleration;
+    Movement.GroundFriction = GroundFriction;
+    Movement.BrakingFriction = BrakingFriction;
     Movement.BrakingFrictionFactor = FMath::Max(Config.BrakingFrictionFactor, 0.0f);
-    Movement.bUseSeparateBrakingFriction = false;
+    Movement.bUseSeparateBrakingFriction = true;
 
     // 镜像使用已恢复的移动档位更新共同配置 不重新执行输入或产生移动事实
     if (Context.Execution.bIsMirror)
