@@ -86,6 +86,10 @@ void UBBBLocomotionDatabaseSet::CollectDatabasesForState(
             {
                 AppendIfValid(OutDatabases, StandWalkPivots);
             }
+            else if (bShouldSpinTransition && StandWalkSpinTransition)
+            {
+                AppendIfValid(OutDatabases, StandWalkSpinTransition);
+            }
             else
             {
                 if (bIsStarting)
@@ -94,10 +98,6 @@ void UBBBLocomotionDatabaseSet::CollectDatabasesForState(
                 }
                 AppendIfValid(OutDatabases, StandWalkLoops);
             }
-        }
-        if (!bIsPivoting && bShouldSpinTransition)
-        {
-            AppendIfValid(OutDatabases, StandWalkSpinTransition);
         }
         if (bJustLandedLight && !bJustLandedHeavy)
         {
@@ -118,6 +118,10 @@ void UBBBLocomotionDatabaseSet::CollectDatabasesForState(
             {
                 AppendIfValid(OutDatabases, StandRunPivots);
             }
+            else if (bShouldSpinTransition && StandRunSpinTransition)
+            {
+                AppendIfValid(OutDatabases, StandRunSpinTransition);
+            }
             else
             {
                 if (bIsStarting)
@@ -126,10 +130,6 @@ void UBBBLocomotionDatabaseSet::CollectDatabasesForState(
                 }
                 AppendIfValid(OutDatabases, StandRunLoops);
             }
-        }
-        if (!bIsPivoting && bShouldSpinTransition)
-        {
-            AppendIfValid(OutDatabases, StandRunSpinTransition);
         }
         if (bJustLandedLight && !bJustLandedHeavy)
         {
