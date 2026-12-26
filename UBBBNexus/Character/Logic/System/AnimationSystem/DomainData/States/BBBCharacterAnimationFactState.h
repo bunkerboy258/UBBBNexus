@@ -8,16 +8,16 @@
 #include "BBBCharacterAnimationFactState.generated.h"
 
 class UAnimSequence;
-class UBBBLocomotionDatabaseSet;
+class UBBBLocomotionAnimSet;
 
 /** 游戏线程维护并提交给动画实例的角色动画事实状态 */
 USTRUCT()
 struct FBBBCharacterAnimationFactState final
 {
     GENERATED_BODY()
-    /** 已成立的动画层运动匹配库表引用 */
+    /** 已成立的动画层纯状态机运动资产集引用 */
     UPROPERTY(Transient)
-    TObjectPtr<const UBBBLocomotionDatabaseSet> LocomotionDatabaseSet = nullptr;
+    TObjectPtr<const UBBBLocomotionAnimSet> LocomotionAnimSet = nullptr;
 
     /** 当前实际持有物品的静态类别 */
     EBBBItemType ItemType = EBBBItemType::Misc;

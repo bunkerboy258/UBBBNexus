@@ -4,31 +4,63 @@
 #include "BBBWork/UBBBNexus/Character/Config/Animation/BBBCharacterAnimationConfig.h"
 #include "BBBWork/UBBBNexus/Character/Animation/BBBAnimInstance.h"
 #include "Animation/AnimMontage.h"
-#include "Animation/AnimSequence.h"
-#include "Animation/Skeleton.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Engine/SkeletalMesh.h"
-#include "PoseSearch/PoseSearchDatabase.h"
-#include "PoseSearch/PoseSearchHistory.h"
-#include "PoseSearch/PoseSearchLibrary.h"
-#include "PoseSearch/PoseSearchResult.h"
 
 namespace
 {
-/** 将已经完成物理混合的网格姿态提供给标准姿态搜索接口 */
-class FGetUpPoseProvider final : public UE::PoseSearch::IComponentSpacePoseProvider
+enum class EGetUpOrientation : uint8
 {
-public:
-    /** @param InMesh 当前身体网格 */
-    explicit FGetUpPoseProvider(const USkeletalMeshComponent &InMesh) : Mesh(InMesh) {}
-    const USkeleton *GetSkeletonAsset() const override { return Mesh.GetSkeletalMeshAsset()->GetSkeleton(); }
-    FTransform CalculateComponentSpaceTransform(FSkeletonPoseBoneIndex Index) override
-    {
-        return Mesh.GetSocketTransform(GetSkeletonAsset()->GetReferenceSkeleton().GetBoneName(Index.GetInt()), RTS_Component);
-    }
-private:
-    const USkeletalMeshComponent &Mesh;
+    Front,
+    Back,
+    Left,
+    Right
 };
+
+/** 通过躯干与骨盆几何位置直接判定布娃娃倒地朝向（无骨骼轴向假设，零 PoseSearch） */
+EGetUpOrientation DetectRagdollOrientation(const USkeletalMeshComponent &Mesh)
+{
+    const FVector PelvisPos = Mesh.GetSocketLocation(TEXT("pelvis"));
+    const FVector SpinePos = Mesh.GetSocketLocation(TEXT("spine_03"));
+    const FVector ThighLPos = Mesh.GetSocketLocation(TEXT("thigh_l"));
+    const FVector ThighRPos = Mesh.GetSocketLocation(TEXT("thigh_r"));
+
+    const FVector TorsoUp = (SpinePos - PelvisPos).GetSafeNormal();
+    const FVector HipRight = (ThighRPos - ThighLPos).GetSafeNormal();
+    const FVector ChestForward = FVector::CrossProduct(HipRight, TorsoUp).GetSafeNormal();
+
+    if (ChestForward.Z <= -0.5f)
+    {
+        return EGetUpOrientation::Front;
+    }
+    if (ChestForward.Z >= 0.5f)
+    {
+        return EGetUpOrientation::Back;
+    }
+    return HipRight.Z >= 0.0f ? EGetUpOrientation::Left : EGetUpOrientation::Right;
+}
+
+UAnimMontage *PickDirectionalMontage(const FBBBGetUpDirectionalMontages &Set, const EGetUpOrientation Orientation)
+{
+    switch (Orientation)
+    {
+    case EGetUpOrientation::Front:
+        if (Set.Front) return Set.Front.Get();
+        break;
+    case EGetUpOrientation::Back:
+        if (Set.Back) return Set.Back.Get();
+        break;
+    case EGetUpOrientation::Left:
+        if (Set.Left) return Set.Left.Get();
+        break;
+    case EGetUpOrientation::Right:
+        if (Set.Right) return Set.Right.Get();
+        break;
+    }
+    if (Set.Front) return Set.Front.Get();
+    if (Set.Back) return Set.Back.Get();
+    if (Set.Left) return Set.Left.Get();
+    return Set.Right.Get();
+}
 }
 
 void FBBBCharacterGetUpAnimationProcessor::Update(FBBBCharacterAnimationUpdateContext &Context) const
@@ -71,85 +103,45 @@ void FBBBCharacterGetUpAnimationProcessor::Update(FBBBCharacterAnimationUpdateCo
         {
             const auto &Control = Context.RuntimeData.Parse.ReadControlState();
             const bool bHasMoveInput = !Control.MoveWorld.IsNearlyZero();
-            UPoseSearchDatabase *Database = nullptr;
+            const EGetUpOrientation Orientation = DetectRagdollOrientation(Mesh);
+            UAnimMontage *Picked = nullptr;
             if (Physical.bGetUpCrouched)
             {
-                Database = Context.AnimationConfig.GetUpCrouchDatabase.Get();
+                Picked = PickDirectionalMontage(Context.AnimationConfig.GetUpCrouch, Orientation);
             }
             else if (bHasMoveInput && (Control.bJump || (Physical.bFallRagdoll && Control.bRun)))
             {
-                Database = Context.AnimationConfig.GetUpRollDatabase.Get();
-                if (!Database)
+                Picked = (Orientation == EGetUpOrientation::Left || Orientation == EGetUpOrientation::Front)
+                    ? (Context.AnimationConfig.GetUpRollLeft ? Context.AnimationConfig.GetUpRollLeft.Get() : Context.AnimationConfig.GetUpRollRight.Get())
+                    : (Context.AnimationConfig.GetUpRollRight ? Context.AnimationConfig.GetUpRollRight.Get() : Context.AnimationConfig.GetUpRollLeft.Get());
+                if (!Picked)
                 {
-                    Database = Context.AnimationConfig.GetUpRunDatabase.Get();
+                    Picked = PickDirectionalMontage(Context.AnimationConfig.GetUpRun, Orientation);
                 }
             }
             else if (bHasMoveInput && Control.bRun)
             {
-                Database = Context.AnimationConfig.GetUpRunDatabase.Get();
+                Picked = PickDirectionalMontage(Context.AnimationConfig.GetUpRun, Orientation);
             }
             else if (bHasMoveInput)
             {
-                Database = Context.AnimationConfig.GetUpWalkDatabase.Get();
+                Picked = PickDirectionalMontage(Context.AnimationConfig.GetUpWalk, Orientation);
             }
-            if (!Database)
+            if (!Picked)
             {
-                Database = Context.AnimationConfig.GetUpStandDatabase.Get();
+                Picked = PickDirectionalMontage(Context.AnimationConfig.GetUpStand, Orientation);
             }
-            if (!ensureMsgf(Database, TEXT("起身搜索库尚未配置")))
+            if (!Picked)
             {
-                return;
-            }
-            UE::PoseSearch::FPoseHistory History;
-            History.Initialize_AnyThread(2, 0.0f);
-            FGetUpPoseProvider Provider(Mesh);
-            TArray<FBoneIndexType> Bones;
-            const int32 Count = Provider.GetSkeletonAsset()->GetReferenceSkeleton().GetNum();
-            for (int32 Index = 0; Index < Count; ++Index)
-            {
-                Bones.Add(static_cast<FBoneIndexType>(Index));
-            }
-            History.EvaluateComponentSpace_AnyThread(0.0f, Provider, false, 0.0f, 0.0f, 0.0f, true, true, Bones);
-            const UObject *Contexts[] = {&Anim};
-            const UE::PoseSearch::FRole Roles[] = {UE::PoseSearch::DefaultRole};
-            const UE::PoseSearch::IPoseHistory *Histories[] = {&History};
-            const UObject *Assets[] = {Database};
-            const auto Match = UPoseSearchLibrary::MotionMatch(Contexts, Roles, Histories, Assets,
-                FPoseSearchContinuingProperties(), FPoseSearchFutureProperties(), FPoseSearchEvent());
-            if (Match.IsValid())
-            {
-                auto *Sequence = const_cast<UAnimSequence *>(Cast<UAnimSequence>(Match.GetCurrentResultAnimationAsset()));
-                const auto *Montage = Context.AnimationConfig.GetUpMontages.Find(Sequence);
-                if (Montage && *Montage)
-                {
-                    State.SelectedMontage = *Montage;
-                    State.SelectedTime = Match.GetAssetTime();
-                    State.SelectedEpisode = Result.Episode;
-                }
-            }
-            // 找不到合适的起身片段时尝试默认动作
-            if (State.SelectedEpisode != Result.Episode || !State.SelectedMontage)
-            {
-                UAnimMontage *Fallback = Physical.bGetUpCrouched
+                Picked = Physical.bGetUpCrouched
                     ? Context.AnimationConfig.RecoverCrouchMontage.Get()
                     : Context.AnimationConfig.RecoverStandMontage.Get();
-                if (!Fallback)
-                {
-                    for (const auto &Pair : Context.AnimationConfig.GetUpMontages)
-                    {
-                        if (Pair.Value)
-                        {
-                            Fallback = Pair.Value.Get();
-                            break;
-                        }
-                    }
-                }
-                if (Fallback)
-                {
-                    State.SelectedMontage = Fallback;
-                    State.SelectedTime = 0.0f;
-                    State.SelectedEpisode = Result.Episode;
-                }
+            }
+            if (Picked)
+            {
+                State.SelectedMontage = Picked;
+                State.SelectedTime = 0.0f;
+                State.SelectedEpisode = Result.Episode;
             }
         }
     }

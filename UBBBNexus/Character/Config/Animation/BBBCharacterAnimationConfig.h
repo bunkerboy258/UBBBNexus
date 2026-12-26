@@ -5,6 +5,31 @@
 #include "BBBCharacterAnimationConfig.generated.h"
 
 class UAnimInstance;
+class UAnimMontage;
+
+/** 布娃娃起身四向蒙太奇组（俯卧/仰卧/左侧卧/右侧卧） */
+USTRUCT(BlueprintType)
+struct FBBBGetUpDirectionalMontages
+{
+    GENERATED_BODY()
+
+    /** 俯卧（面朝下）起身蒙太奇 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "俯卧起身 (F)"))
+    TObjectPtr<UAnimMontage> Front = nullptr;
+
+    /** 仰卧（面朝上）起身蒙太奇 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "仰卧起身 (B)"))
+    TObjectPtr<UAnimMontage> Back = nullptr;
+
+    /** 左侧卧起身蒙太奇 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "左侧卧起身 (L)"))
+    TObjectPtr<UAnimMontage> Left = nullptr;
+
+    /** 右侧卧起身蒙太奇 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "右侧卧起身 (R)"))
+    TObjectPtr<UAnimMontage> Right = nullptr;
+};
+
 /**
  * 配置动画系统从角色实际运动中识别表现事实所需的阈值
  */
@@ -12,24 +37,24 @@ USTRUCT(BlueprintType)
 struct FBBBCharacterAnimationConfig
 {
     GENERATED_BODY()
-    /** 布娃娃静止站立起身候选库 只索引允许进入起身的前段 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "站立起身搜索库"))
-    TObjectPtr<class UPoseSearchDatabase> GetUpStandDatabase = nullptr;
-    /** 布娃娃蹲伏起身候选库 低顶或按住蹲伏时使用 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "蹲伏起身搜索库"))
-    TObjectPtr<class UPoseSearchDatabase> GetUpCrouchDatabase = nullptr;
-    /** 布娃娃步行起身候选库 存在移动输入时使用 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "步行起身搜索库"))
-    TObjectPtr<class UPoseSearchDatabase> GetUpWalkDatabase = nullptr;
-    /** 布娃娃奔跑起身候选库 存在奔跑移动输入时使用 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "奔跑起身搜索库"))
-    TObjectPtr<class UPoseSearchDatabase> GetUpRunDatabase = nullptr;
-    /** 布娃娃翻滚起身候选库 高处坠落或跳跃输入起身时使用 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "翻滚起身搜索库"))
-    TObjectPtr<class UPoseSearchDatabase> GetUpRollDatabase = nullptr;
-    /** 搜索命中的序列到固定全身槽蒙太奇的映射 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "起身序列动作映射"))
-    TMap<TObjectPtr<class UAnimSequence>, TObjectPtr<class UAnimMontage>> GetUpMontages;
+    /** 布娃娃静止站立四向起身蒙太奇 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "站立起身蒙太奇"))
+    FBBBGetUpDirectionalMontages GetUpStand;
+    /** 布娃娃蹲伏四向起身蒙太奇 低顶或按住蹲伏时使用 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "蹲伏起身蒙太奇"))
+    FBBBGetUpDirectionalMontages GetUpCrouch;
+    /** 布娃娃步行四向起身蒙太奇 存在移动输入时使用 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "步行起身蒙太奇"))
+    FBBBGetUpDirectionalMontages GetUpWalk;
+    /** 布娃娃奔跑四向起身蒙太奇 存在奔跑移动输入时使用 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "奔跑起身蒙太奇"))
+    FBBBGetUpDirectionalMontages GetUpRun;
+    /** 布娃娃左翻滚起身蒙太奇 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "左翻滚起身 (L)"))
+    TObjectPtr<UAnimMontage> GetUpRollLeft = nullptr;
+    /** 布娃娃右翻滚起身蒙太奇 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "右翻滚起身 (R)"))
+    TObjectPtr<UAnimMontage> GetUpRollRight = nullptr;
     /** 高处失重坠落期间循环播放的挣扎全身动作 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "起身", meta = (DisplayName = "坠落失重挣扎动作"))
     TArray<TObjectPtr<class UAnimMontage>> FallFlailMontages;

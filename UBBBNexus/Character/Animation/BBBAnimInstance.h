@@ -4,9 +4,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/PoseSnapshot.h"
-#include "Animation/TrajectoryTypes.h"
-#include "PoseSearch/MotionMatchingAnimNodeLibrary.h"
-#include "PoseSearch/PoseSearchTrajectoryLibrary.h"
+#include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionAnimSet.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/DomainData/Definitions/BBBCharacterPhysicalPhase.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AnimationSystem/DomainData/States/BBBCharacterAnimationFactState.h"
 #include "BBBAnimInstance.generated.h"
@@ -18,10 +16,10 @@ class FBBBCharacterAnimationSystem;
 struct FBBBCharacterRecoilState;
 struct FBBBCharacterWeaponHandlingState;
 class UBBBEquipmentAnimInstance;
-class UBBBLocomotionDatabaseSet;
+class UBBBLocomotionAnimSet;
+class UAimOffsetBlendSpace;
 class UAnimMontage;
 class UAnimSequence;
-class UPoseSearchDatabase;
 
 namespace BBBCharacterMontageSlots
 {
@@ -48,7 +46,7 @@ class ABBB_EVAC_API UBBBAnimInstance : public UAnimInstance
 
 public:
     /** @return 本次快照是否为地面静止瞄准 */
-    UFUNCTION(BlueprintPure, Category = "MotionMatching", meta = (BlueprintThreadSafe))
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     bool IsStationaryAim() const;
 
     /** @return 当前是否处于自由朝向移动模式（非瞄准且非开火时随移动方向转向） */
@@ -69,28 +67,135 @@ public:
     UFUNCTION(BlueprintPure, Category = "Aiming", meta = (BlueprintThreadSafe))
     bool IsFacingWithinAimCone(float MaxAngleDegrees = 75.0f) const;
 
-    /**
-     * @param MachineName    状态机名称
-     * @return 该状态机本帧当前激活状态名（工作线程安全）
-     */
-    UFUNCTION(BlueprintPure, Category = "MotionMatching", meta = (BlueprintThreadSafe))
-    FName GetStateMachineCurrentStateName(FName MachineName) const;
+    /** @return 角色当前是否处于主动移动状态 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool IsMoving() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->bIsMoving;
+    }
 
-    /**
-     * 按状态机当前状态名与本帧运动条件，从当前链接层库表收集待搜索的运动匹配数据库
-     */
-    UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "MotionMatching", meta = (BlueprintThreadSafe))
-    void CollectStateMachineDatabases(
-        FName StateName,
-        float Speed2D,
-        bool bIsStarting,
-        bool bIsPivoting,
-        bool bShouldTurnInPlace,
-        bool bShouldSpinTransition,
-        bool bJustLandedLight,
-        bool bJustLandedHeavy,
-        float TimeToLand,
-        TArray<UPoseSearchDatabase *> &OutDatabases) const;
+    /** @return 当前水平移动速度（cm/s） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    float GetSpeed2D() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->Speed2D;
+    }
+
+    /** @return 相对角色朝向的水平移动角（度，[-180, 180]） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    float GetLocomotionAngle() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->LocomotionAngle;
+    }
+
+    /** @return 相对当前选定循环片段基准角的残余扭曲角（度，供 OrientationWarping 使用） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    float GetOrientationWarpingAngle() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->OrientationWarpingAngle;
+    }
+
+    /** @return 匹配当前速度与步态基准速度的循环播放倍率 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    float GetCyclePlayRate() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->CyclePlayRate;
+    }
+
+    /** @return 静止扫射态视角偏角超过阈值时请求原地转身 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool ShouldTurnInPlace() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->bShouldTurnInPlace;
+    }
+
+    /** @return 移动中输入急剧反向时请求折返急停 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool ShouldPivot() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->bShouldPivot;
+    }
+
+    /** @return 是否处于起跳上升阶段 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool IsJumpingUp() const
+    {
+        const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
+        return !Main->bSourceMovingOnGround && Main->SourceVelocity.Z > 80.0f;
+    }
+
+    /** @return 瞄准偏移水平角 [-90, 90] */
+    UFUNCTION(BlueprintPure, Category = "Aiming", meta = (BlueprintThreadSafe))
+    float GetAimOffsetYaw() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->AimOffsetYaw;
+    }
+
+    /** @return 瞄准偏移俯仰角 [-90, 90] */
+    UFUNCTION(BlueprintPure, Category = "Aiming", meta = (BlueprintThreadSafe))
+    float GetAimOffsetPitch() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->AimOffsetPitch;
+    }
+
+    /** @return 瞄准偏移叠加权重 [0, 1] */
+    UFUNCTION(BlueprintPure, Category = "Aiming", meta = (BlueprintThreadSafe))
+    float GetAimOffsetAlpha() const
+    {
+        return GetBBBMainAnimInstanceThreadSafe()->AimOffsetAlpha;
+    }
+
+    /** @return 当前动画层的 9 向瞄准偏移资产 */
+    UFUNCTION(BlueprintPure, Category = "Aiming", meta = (BlueprintThreadSafe))
+    UAimOffsetBlendSpace *GetCurrentAimOffset() const;
+
+    /** @return 待机状态播放序列（站立/瞄准/蹲伏） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectIdleSequence() const;
+
+    /** @return 原地转身播放序列（90/180 左右，按状态锁存） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectTurnInPlaceSequence() const;
+
+    /** @return 起步播放序列（按进入移动瞬间方向锁存） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectStartSequence() const;
+
+    /** @return 循环移动播放序列（自由朝向前向 / 扫射 8 向 / 蹲伏 4 向 / 冲刺） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectCycleSequence() const;
+
+    /** @return 折返急停播放序列（按触发瞬间方向锁存） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectPivotSequence() const;
+
+    /** @return 停步播放序列（按停止瞬间方向锁存） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectStopSequence() const;
+
+    /** @return 起跳动画序列 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectJumpStartSequence() const;
+
+    /** @return 滞空下落循环序列 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectFallLoopSequence() const;
+
+    /** @return 落地缓冲序列 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectLandSequence() const;
+
+    /** @return 滑铲进入序列（按进入瞬间锁存） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectSlideEntrySequence() const;
+
+    /** @return 滑铲循环序列 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectSlideLoopSequence() const;
+
+    /** @return 滑铲退出序列（按退出瞬间蹲伏与速度/步态锁存） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    UAnimSequence *SelectSlideExitSequence() const;
 
     /**
      * @param Current        刷新后的速度
@@ -100,17 +205,6 @@ public:
      */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     static FVector CalculateVelocityAcceleration(FVector Current, FVector Previous, double DeltaTime);
-
-    /**
-     * 处理运动匹配轨迹与场景地面的碰撞：
-     * 地面态按台阶高度约束做地形贴合；空中态按真实抛物线分段检测着地，避免被附近高台阶或平台拉平。
-     */
-    UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "MotionMatching", meta = (BlueprintThreadSafe))
-    void HandleLocomotionTrajectoryWorldCollisions(
-        const FTransformTrajectory &InTrajectory,
-        float FloorCollisionsOffset,
-        FTransformTrajectory &OutTrajectory,
-        FPoseSearchTrajectory_WorldCollisionResults &OutCollisionResult) const;
 
     /**
      * @param Landing        落地前缓存的速度
@@ -147,13 +241,13 @@ public:
     {
         return GetBBBMainAnimInstanceThreadSafe()->bSourceUseRecoveryPose;
     }
-    /** 当前动画层提供的运动匹配数据库映射表 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "运动匹配", meta = (DisplayName = "运动匹配库表"))
-    TObjectPtr<UBBBLocomotionDatabaseSet> LocomotionDatabaseSet = nullptr;
+    /** 当前动画层提供的纯状态机运动资产集 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Locomotion", meta = (DisplayName = "运动动画资产集"))
+    TObjectPtr<UBBBLocomotionAnimSet> LocomotionAnimSet = nullptr;
 
-    /** 已链接动画层的运动匹配库表只读快照 */
+    /** 已链接动画层的运动动画资产集只读快照 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    TObjectPtr<const UBBBLocomotionDatabaseSet> SourceLocomotionDatabaseSet = nullptr;
+    TObjectPtr<const UBBBLocomotionAnimSet> SourceLocomotionAnimSet = nullptr;
 
     /** 本帧生命阶段 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
@@ -340,12 +434,6 @@ public:
     {
         return GetBBBMainAnimInstanceThreadSafe()->bSourceSliding;
     }
-
-    /** @return 当前匹配片段仍需播放至其动画交接标记 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    static bool ShouldContinueMatchedTransition(
-        const FMotionMatchingAnimNodeReference &Node,
-        const UPoseSearchDatabase *Database);
 
     /** @return 玩家是否持续请求蹲伏 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
@@ -619,6 +707,41 @@ private:
 
     /** 是否已初始化倾斜采样基准 */
     bool bLeanInitialized = false;
+
+    /** 纯状态机工作线程派生运动状态 */
+    float Speed2D = 0.0f;
+    bool bIsMoving = false;
+    bool bPreviousMoving = false;
+    bool bPreviousSliding = false;
+    bool bPreviousTurnInPlace = false;
+    bool bPreviousPivot = false;
+    bool bShouldTurnInPlace = false;
+    bool bShouldPivot = false;
+    bool bSlideUseRightFoot = false;
+    float LocomotionAngle = 0.0f;
+    float LastLocomotionAngle = 0.0f;
+    float InputAngle = 0.0f;
+    float OrientationWarpingAngle = 0.0f;
+    float CyclePlayRate = 1.0f;
+    float AimOffsetYaw = 0.0f;
+    float AimOffsetPitch = 0.0f;
+    float AimOffsetAlpha = 0.0f;
+    EBBBLocomotionDirection8 Direction8 = EBBBLocomotionDirection8::Forward;
+    EBBBLocomotionDirection4 Direction4 = EBBBLocomotionDirection4::Forward;
+
+    /** 一次性状态进入瞬间锁存序列（避免播放中因微小抖动切段） */
+    UPROPERTY(Transient)
+    TObjectPtr<UAnimSequence> LatchedTurnInPlaceSequence = nullptr;
+    UPROPERTY(Transient)
+    TObjectPtr<UAnimSequence> LatchedStartSequence = nullptr;
+    UPROPERTY(Transient)
+    TObjectPtr<UAnimSequence> LatchedPivotSequence = nullptr;
+    UPROPERTY(Transient)
+    TObjectPtr<UAnimSequence> LatchedStopSequence = nullptr;
+    UPROPERTY(Transient)
+    TObjectPtr<UAnimSequence> LatchedSlideEntrySequence = nullptr;
+    UPROPERTY(Transient)
+    TObjectPtr<UAnimSequence> LatchedSlideExitSequence = nullptr;
 
     UPROPERTY(Transient)
     bool bSourceSliding = false;

@@ -13,7 +13,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionDatabaseSet.h"
+#include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionAnimSet.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Animation/BBBEquipmentAnimInstance.h"
 
 namespace
@@ -49,7 +49,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
     const FBBBAimState &AimState = RuntimeData.Aim.ReadAimState();
     UClass* LayerClass = RuntimeData.Animation.ReadAnimationLayerState().LinkedAnimationLayerClass.Get();
     const UBBBAnimInstance* LayerDefaults = LayerClass ? LayerClass->GetDefaultObject<UBBBAnimInstance>() : nullptr;
-    FactState.LocomotionDatabaseSet = LayerDefaults ? LayerDefaults->LocomotionDatabaseSet.Get() : nullptr;
+    FactState.LocomotionAnimSet = LayerDefaults ? LayerDefaults->LocomotionAnimSet.Get() : nullptr;
     FactState.LifePhase = RuntimeData.Life.ReadLifeState().Phase;
     const UBBBItemDefinition *ItemDefinition = Character.GetHeldItemDefinition();
     FactState.ItemType = ItemDefinition ? ItemDefinition->ItemType : EBBBItemType::Misc;
