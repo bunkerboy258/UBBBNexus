@@ -256,7 +256,7 @@ public:
     UFUNCTION(BlueprintPure, Category = "Equipment", meta = (BlueprintThreadSafe))
     bool IsWeaponReady() const;
 
-    /** @return 当前是否应使用战斗抵肩瞄准动画（瞄准中或非冲刺开火及其 0.5s 停留期） */
+    /** @return 当前是否应使用战斗抵肩瞄准动画（瞄准中或开火及其 0.5s 停留期） */
     UFUNCTION(BlueprintPure, Category = "Equipment", meta = (BlueprintThreadSafe))
     bool IsCombatAimPose() const;
 
@@ -275,18 +275,6 @@ public:
     /** @return 落地缓冲序列 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     UAnimSequence *SelectLandSequence() const;
-
-    /** @return 滑铲进入序列（按进入瞬间锁存） */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    UAnimSequence *SelectSlideEntrySequence() const;
-
-    /** @return 滑铲循环序列 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    UAnimSequence *SelectSlideLoopSequence() const;
-
-    /** @return 滑铲退出序列（按退出瞬间蹲伏与速度/步态锁存） */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    UAnimSequence *SelectSlideExitSequence() const;
 
     /** @return 本帧是否已绑定武器动画实例 */
     UFUNCTION(BlueprintPure, Category = "WeaponHandling", meta = (BlueprintThreadSafe))
@@ -326,16 +314,12 @@ public:
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     EBBBCharacterLifePhase SourceLifePhase = EBBBCharacterLifePhase::Alive;
 
-
-
     /** @return 实际持有装备的类型快照是否为步枪 */
     UFUNCTION(BlueprintPure, Category = "Equipment", meta = (BlueprintThreadSafe))
     bool IsRifle() const
     {
         return GetBBBMainAnimInstanceThreadSafe()->SourceEquipmentType == EBBBEquipmentType::Rifle;
     }
-
-
 
     /** @return 当前动画层配置的手雷投掷动作 */
     UFUNCTION(BlueprintImplementableEvent, BlueprintPure, Category = "Equipment", meta = (BlueprintThreadSafe))
@@ -412,55 +396,15 @@ public:
     bool IsWalking() const
     {
         const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-        return !Main->bSourceCrouching && !IsRunning() && !IsSprinting();
+        return !Main->bSourceCrouching && !IsRunning();
     }
 
-    /** @return 角色动画层是否处于站立跑步档位 低移速倍率武器冲刺时自动降档至跑步 */
+    /** @return 角色是否处于站立奔跑档位 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     bool IsRunning() const
     {
-        const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-        if (Main->bSourceCrouching || (!Main->bSourceRunning && !Main->bSourceSprinting))
-        {
-            return false;
-        }
-        return !IsSprinting();
-    }
-
-    /** @return 角色动画层是否处于站立冲刺档位 仅实际速度上限满足冲刺步幅时进入 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool IsSprinting() const
-    {
-        const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-        return Main->bSourceSprinting && !Main->bSourceCrouching;
-    }
-
-    /** @return 角色是否处于站立跑步或冲刺档位 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool IsRunningOrSprinting() const
-    {
-        return IsRunning() || IsSprinting();
-    }
-
-    /** @return 角色是否正在滑铲 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool IsSliding() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->bSourceSliding;
-    }
-
-    /** @return 玩家是否持续请求蹲伏 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool WantsCrouch() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->bSourceCrouchRequested;
-    }
-
-    /** @return 玩家是否持续请求跑步 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool WantsRun() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->bSourceRunRequested;
+        const auto *Main = GetBBBMainAnimInstanceThreadSafe();
+        return Main->bSourceRunning && !Main->bSourceCrouching;
     }
 
     /** @return 玩家是否具有瞄准意图 */
@@ -483,7 +427,6 @@ public:
     {
         return GetBBBMainAnimInstanceThreadSafe()->SourceRecoilAngles;
     }
-
 
     /**
      * 读取主动画实例曲线供关联层内部计算权重
@@ -557,8 +500,6 @@ public:
     /** @return 武器左手目标是否有效 未装备时返回 false */
     UFUNCTION(BlueprintPure, Category = "Equipment", meta = (BlueprintThreadSafe))
     bool HasLeftHandIKTarget() const;
-
-
 
     /** 角色胶囊体底部到地面的距离 供动画属性存取节点直接读取 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
@@ -710,9 +651,6 @@ private:
     UPROPERTY(Transient)
     bool bSourceRunning = false;
 
-    UPROPERTY(Transient)
-    bool bSourceSprinting = false;
-
     /** 地面运动事实由动画系统一次发布 */
     FBBBGroundMotion Ground;
     float GetCycleReferenceSpeed() const;
@@ -725,21 +663,10 @@ private:
     /** @return 当前地面状态正在求值的片段 */
     const UAnimationAsset *GroundAsset() const;
 
-    bool bPreviousSliding = false;
     float OrientationWarpingAngle = 0.0f;
     float AimOffsetYaw = 0.0f;
     float AimOffsetPitch = 0.0f;
     float AimOffsetAlpha = 0.0f;
-
-    UPROPERTY(Transient)
-    TObjectPtr<UAnimSequence> LatchedSlideEntrySequence = nullptr;
-    UPROPERTY(Transient)
-    TObjectPtr<UAnimSequence> LatchedSlideExitSequence = nullptr;
-
-    UPROPERTY(Transient)
-    bool bSourceSliding = false;
-    bool bSourceCrouchRequested = false;
-    bool bSourceRunRequested = false;
 
     UPROPERTY(Transient)
     bool bSourceAiming = false;

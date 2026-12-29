@@ -40,7 +40,6 @@ void FBBBCharacterInputProcessor::Update(
     Process(InputState.AimState, Context);
     Process(InputState.FireIntent, Context);
     Process(InputState.RunState, Context);
-    Process(InputState.SlideState, Context);
     Process(InputState.StaminaState, Context);
     Process(InputState.RemoteAcceleration, Context);
     Process(InputState.AuthorityAcceleration, Context);
@@ -76,8 +75,6 @@ void FBBBCharacterInputProcessor::Update(
     Process(InputState.EquipmentEndAction, Context);
     Process(InputState.EquipmentBeginContact, Context);
     Process(InputState.EquipmentEndContact, Context);
-
-
 
     Process(InputState.Movement, Context);
     Process(InputState.Run, Context);

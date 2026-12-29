@@ -18,9 +18,6 @@ struct FBBBEquipmentMovementScale
 {
     GENERATED_BODY()
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持握移动", meta = (DisplayName = "速度上限倍率", ClampMin = "0.01"))
-    float MaxSpeedScale = 1.0f;
-
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "持握移动", meta = (DisplayName = "最大加速度倍率", ClampMin = "0.01"))
     float MaxAccelerationScale = 1.0f;
 };

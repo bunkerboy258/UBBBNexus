@@ -134,10 +134,6 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
     FBBBLocomotionDirectional8 CrouchAimCycles8;
 
-    /** 冲刺方向循环 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    FBBBLocomotionDirectional8 SprintCycles;
-
     /** 定向起跑片段 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
     FBBBLocomotionDirectional8 WalkStarts;
@@ -156,9 +152,6 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
     FBBBLocomotionDirectional8 CrouchAimStarts;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 SprintStarts;
 
     /** 定向停步片段（主槽/左脚抬起停步） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
@@ -197,12 +190,6 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
     FBBBLocomotionDirectional8 CrouchAimStopsRightUp;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 SprintStops;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 SprintStopsRightUp;
-
     /** 空中三段 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中")
     TObjectPtr<UAnimSequence> JumpStart = nullptr;
@@ -239,46 +226,18 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "蹲走右脚急转", ToolTip = "按离开急转点的方向选择片段"))
     FBBBLocomotionDirectional8 CrouchPivotsRight;
 
-    /** 滑铲进出与循环（纯状态机驱动，零 PoseSearch） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")
-    TObjectPtr<UAnimSequence> SlideEntryLeft = nullptr;
+    /**
+     * 选择当前地面步态对应的循环片段
+     * @param Direction 角色局部移动方向
+     * @param bCrouch 是否蹲伏
+     * @param bRun 是否奔跑
+     * @param bAim 是否处于举枪姿态
+     * @return 运动配置中的方向循环
+     */
+    UAnimSequence *SelectCycle(EBBBLocomotionDirection8 Direction, bool bCrouch, bool bRun, bool bAim) const;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")
-    TObjectPtr<UAnimSequence> SlideEntryRight = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")
-    TObjectPtr<UAnimSequence> SlideLoop = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")
-    TObjectPtr<UAnimSequence> SlideExitStandIdle = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")
-    TObjectPtr<UAnimSequence> SlideExitCrouchIdle = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")
-    TObjectPtr<UAnimSequence> SlideExitWalk = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")
-    TObjectPtr<UAnimSequence> SlideExitRun = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")
-    TObjectPtr<UAnimSequence> SlideExitCrouchWalk = nullptr;
-
-    /** 各步态循环动画基准速度（用于步速匹配与步幅缩放） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "速度基准")
-    float WalkRefSpeed = 165.0f;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "速度基准")
-    float AimWalkRefSpeed = 165.0f;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "速度基准")
-    float CrouchRefSpeed = 150.0f;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "速度基准")
-    float JogRefSpeed = 375.0f;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "速度基准")
-    float SprintRefSpeed = 600.0f;
+    /** @param Cycle 方向循环 @return 循环原速对应的地面速度 单位厘米每秒 */
+    static float GetCycleSpeed(const UAnimSequence *Cycle);
 
     /** @return 八向枚举对应的制作基准角（度，左负右正） */
     static float GetAuthoredAngle8(EBBBLocomotionDirection8 Direction);

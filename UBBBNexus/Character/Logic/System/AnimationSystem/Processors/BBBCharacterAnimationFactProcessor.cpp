@@ -45,7 +45,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
         return;
     }
 
-    const bool bWasGrounded = FactState.bIsMovingOnGround && !FactState.bIsSliding;
+    const bool bWasGrounded = FactState.bIsMovingOnGround;
     const FVector LastLocation = FactState.ActorLocation;
     const auto *LastSet = FactState.LocomotionAnimSet.Get();
     const FBBBAimState &AimState = RuntimeData.Aim.ReadAimState();
@@ -160,13 +160,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.FacingWorld = RuntimeData.Locomotion.ReadLocomotionState().FacingWorld;
     FactState.ControlRotation = Character.GetControlRotation();
     const auto &LocomotionState = RuntimeData.Locomotion.ReadLocomotionState();
-    const auto &ControlState = RuntimeData.Parse.ReadControlState();
-    // 想跑和正在跑要分开存 例如玩家还按着跑步键但角色已经停下
     FactState.bIsRunning = LocomotionState.bRun;
-    FactState.bIsSprinting = LocomotionState.bSprint;
-    FactState.bIsSliding = LocomotionState.bSlide;
-    FactState.bCrouchRequested = ControlState.bCrouch;
-    FactState.bRunRequested = ControlState.bRun;
     FactState.MovementMode = Movement->MovementMode;
     FactState.MaxSpeed = Movement->GetMaxSpeed();
     FactState.GroundDistance = GroundDistance;
@@ -179,7 +173,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
     const float Delta = Context.WorldState.FrameDeltaSeconds;
     const float Speed = FactState.Velocity.Size2D();
     const FVector Travel = FactState.ActorLocation - LastLocation + FactState.FootBaseTranslationDelta;
-    const bool bReset = !bWasGrounded || !FactState.bIsMovingOnGround || FactState.bIsSliding
+    const bool bReset = !bWasGrounded || !FactState.bIsMovingOnGround
         || LastSet != Set || !Set || Delta <= 0.0f || Delta > 0.15f
         || Travel.SizeSquared2D() > FMath::Square(15.0f + FMath::Max(Speed, Ground.Speed) * Delta * 1.75f);
     const bool bDriven = FactState.MovementInput.SizeSquared2D() > 0.0025f;
@@ -193,7 +187,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
     Ground.bReset = bReset;
     Ground.Travel = bReset ? 0.0f : FMath::Min<float>(Travel.Size2D(), (Speed + LastSpeed) * Delta * 0.75f);
     Ground.Speed = Speed;
-    Ground.FireHold = FactState.bHasMuzzle && !FactState.bIsSliding && !FactState.bIsSprinting
+    Ground.FireHold = FactState.bHasMuzzle
         ? (FactState.bFire ? 0.5f : FMath::Max(Ground.FireHold - Delta, 0.0f)) : 0.0f;
     Ground.bDriven = bDriven && (Speed > 2.0f || FactState.Acceleration.SizeSquared2D() > 25.0f);
     Ground.DrivenSeconds = Ground.bDriven ? Ground.DrivenSeconds + Delta : 0.0f;
@@ -201,7 +195,6 @@ void FBBBCharacterAnimationFactProcessor::Update(
     {
         Ground.ReleaseSpeed = Speed;
         Ground.bReleasedRun = FactState.bIsRunning;
-        Ground.bReleasedSprint = FactState.bIsSprinting;
         // 空手转身会在急转片段内对准离开方向 不能用转身途中的朝向选择侧移片段
         Ground.InputAngle = ItemDefinition
             ? FMath::FindDeltaAngleDegrees(FactState.ActorRotation.Yaw, Intent.Rotation().Yaw)
@@ -221,7 +214,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
         && Speed >= FMath::Clamp(FactState.MaxSpeed * 0.32f, 100.0f, 190.0f);
     Ground.StopDistance = 0.0f;
     Ground.PivotDistance = 0.0f;
-    if (!Set || !FactState.bIsMovingOnGround || FactState.bIsSliding)
+    if (!Set || !FactState.bIsMovingOnGround)
     {
         return;
     }

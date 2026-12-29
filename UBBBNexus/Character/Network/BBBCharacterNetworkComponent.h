@@ -233,11 +233,8 @@ private:
     UPROPERTY(ReplicatedUsing = OnRep_Interaction)
     uint64 ReplicatedInteractionGeneration = 0;
 
-
-
     friend class FBBBAimObservationProcessor;
     friend class FBBBRunObservationProcessor;
-    friend class FBBBSlideObservationProcessor;
     friend class FBBBStaminaObservationProcessor;
     friend class FBBBAccelerationObservationProcessor;
 
@@ -307,12 +304,11 @@ private:
     void ReplicateAimState(const FBBBReplicatedAimState &AimState);
 
     /**
-     * 将权威跑步与冲刺状态复制给模拟代理
+     * 将权威跑步状态复制给模拟代理
      * @param bRun 已经成立的跑步状态
-     * @param bSprint 已经成立的冲刺状态
      * @return 无
      */
-    void ReplicateRunState(bool bRun, bool bSprint);
+    void ReplicateRunState(bool bRun);
 
     /**
      * 将接收的瞄准状态投递为领域输入
@@ -322,12 +318,11 @@ private:
     void SubmitAimStateInput(const FBBBReplicatedAimState &AimState);
 
     /**
-     * 将接收的跑步与冲刺状态投递为领域输入
+     * 将接收的跑步状态投递为领域输入
      * @param bRun 已经成立的跑步状态
-     * @param bSprint 已经成立的冲刺状态
      * @return 无
      */
-    void SubmitRunStateInput(bool bRun, bool bSprint);
+    void SubmitRunStateInput(bool bRun);
 
     /**
      * 接收本机控制客户端最新瞄准状态
@@ -338,13 +333,12 @@ private:
     void ServerSubmitAimState(FBBBReplicatedAimState AimState);
 
     /**
-     * 接收本机控制客户端最新跑步与冲刺状态
+     * 接收本机控制客户端最新跑步状态
      * @param bRun 客户端最新跑步状态
-     * @param bSprint 客户端最新冲刺状态
      * @return 无
      */
-    UFUNCTION(Server, Unreliable)
-    void ServerSubmitRunState(bool bRun, bool bSprint);
+    UFUNCTION(Server, Reliable)
+    void ServerSubmitRunState(bool bRun);
 
     /** 模拟代理收到瞄准状态时投递领域输入 */
     UFUNCTION()
@@ -354,36 +348,6 @@ private:
     UFUNCTION()
     void OnRep_ReplicatedRunState();
 
-    /**
-     * 将权威滑铲状态复制给模拟代理
-     * @param bSlide	已经成立的滑铲状态
-     * @return 无
-     */
-    void ReplicateSlideState(bool bSlide);
-
-    /**
-     * 将接收的滑铲状态投递为领域输入
-     * @param bSlide	已经成立的滑铲状态
-     * @return 无
-     */
-    void SubmitSlideStateInput(bool bSlide);
-
-    /**
-     * 接收本机控制客户端最新滑铲状态
-     * @param bSlide	客户端最新滑铲状态
-     * @return 无
-     */
-    UFUNCTION(Server, Unreliable)
-    void ServerSubmitSlideState(bool bSlide);
-
-    /** 模拟代理收到滑铲状态时投递领域输入 */
-    UFUNCTION()
-    void OnRep_ReplicatedSlideState();
-
-    /** 只复制给模拟代理的当前滑铲状态 */
-    UPROPERTY(ReplicatedUsing = OnRep_ReplicatedSlideState)
-    bool bReplicatedSlide = false;
-
     /** 只复制给模拟代理的瞄准最终状态 */
     UPROPERTY(ReplicatedUsing = OnRep_ReplicatedAimState)
     FBBBReplicatedAimState ReplicatedAimState;
@@ -391,10 +355,6 @@ private:
     /** 只复制给模拟代理的当前跑步状态 */
     UPROPERTY(ReplicatedUsing = OnRep_ReplicatedRunState)
     bool bReplicatedRun = false;
-
-    /** 只复制给模拟代理的当前冲刺状态 */
-    UPROPERTY(ReplicatedUsing = OnRep_ReplicatedRunState)
-    bool bReplicatedSprint = false;
 
     /** 生命周期由角色持有 初始化后始终指向组件所属角色 */
     ABBBCharacter *Character = nullptr;

@@ -5,7 +5,9 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/States/BBBCharacterControlState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/LocomotionSystem/DomainData/States/BBBCharacterLocomotionState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/RuntimeData/ExternalDomain/States/BBBCharacterNetworkIdentityState.h"
-#include "Curves/CurveFloat.h"
+#include "BBBWork/UBBBNexus/Character/Animation/BBBAnimInstance.h"
+#include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
+#include "BBBWork/UBBBNexus/Character/Config/BBBCharacterConfig.h"
 #include "BBBWork/UBBBNexus/Character/Logic/RuntimeData/BBBCharacterRuntimeData.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -16,27 +18,9 @@
 
 namespace
 {
-float ResolveMovementScale(const float Scale)
+float ResolveAccelerationScale(const float Scale)
 {
     return FMath::IsFinite(Scale) && Scale > 0.0f ? Scale : 1.0f;
-}
-
-// 检查冲刺方向是否位于面向前向扇区内
-bool CanSprintDirection(
-    const FBBBCharacterControlState &ControlData,
-    const FBBBCharacterLocomotionConfig &Config)
-{
-    const FVector WorldMoveDirection = ControlData.MoveWorld.GetSafeNormal2D();
-    if (WorldMoveDirection.IsNearlyZero())
-    {
-        return false;
-    }
-
-    const float DirectionYaw = WorldMoveDirection.Rotation().Yaw;
-    const float DirectionDelta = FMath::Abs(FMath::FindDeltaAngleDegrees(
-        ControlData.FacingWorld.Yaw,
-        DirectionYaw));
-    return DirectionDelta < Config.RunDirectionLimit;
 }
 
 // 松开移动后保留制动阶段的跑步状态 避免动画提前退回步行
@@ -63,236 +47,6 @@ bool ResolveRun(
     return ControlData.bRun && bFullMovementInput;
 }
 
-// 体力不足或非前向扇区时冲刺回落为定向奔跑
-bool ResolveSprint(
-    const bool bRun,
-    const FBBBCharacterControlState &ControlData,
-    const FBBBCharacterLocomotionConfig &Config,
-    const bool bWasSprinting,
-    const FVector &CurrentVelocity,
-    const bool bCanSprint)
-{
-    if (!bCanSprint || !bRun)
-    {
-        return false;
-    }
-
-    if (ControlData.MoveWorld.IsNearlyZero())
-    {
-        return bWasSprinting && CurrentVelocity.SizeSquared2D() > FMath::Square(1.0f);
-    }
-
-    return CanSprintDirection(ControlData, Config);
-}
-
-// 根据局部速度和方向曲线得到方向映射值
-float ResolveDirectionMap(
-    const ACharacter &Character,
-    const UCharacterMovementComponent &Movement,
-    const FRichCurve &DirectionCurve)
-{
-    const FVector LocalVelocity = Character.GetActorTransform().InverseTransformVectorNoScale(
-        Movement.Velocity);
-    const float DirectionAngle = FMath::Abs(FMath::RadiansToDegrees(
-        FMath::Atan2(LocalVelocity.Y, LocalVelocity.X)));
-    return FMath::Clamp(DirectionCurve.Eval(DirectionAngle), 0.0f, 2.0f);
-}
-
-// 在不同方向速度之间进行插值
-float ResolveDirectionalSpeed(const FVector &Speeds, const float DirectionMap)
-{
-    if (DirectionMap < 1.0f)
-    {
-        return FMath::Lerp(Speeds.X, Speeds.Y, DirectionMap);
-    }
-
-    return FMath::Lerp(Speeds.Y, Speeds.Z, DirectionMap - 1.0f);
-}
-
-// 根据当前冲刺与跑步状态选择方向速度
-float ResolveMaxSpeed(
-    const FBBBCharacterLocomotionConfig &Config,
-    const bool bRun,
-    const bool bSprint,
-    const float DirectionMap)
-{
-    if (bSprint)
-    {
-        return ResolveDirectionalSpeed(Config.SprintSpeeds, DirectionMap);
-    }
-
-    if (bRun)
-    {
-        return ResolveDirectionalSpeed(Config.RunSpeeds, DirectionMap);
-    }
-
-    return ResolveDirectionalSpeed(Config.WalkSpeeds, DirectionMap);
-}
-
-// 坡度相对滑行方向的有符号角度 下坡为正
-float ResolveSlideSlopeDegrees(const UCharacterMovementComponent &Movement)
-{
-    if (!Movement.CurrentFloor.bBlockingHit)
-    {
-        return 0.0f;
-    }
-
-    const FVector Normal = Movement.CurrentFloor.HitResult.ImpactNormal.GetSafeNormal();
-    if (Normal.IsNearlyZero())
-    {
-        return 0.0f;
-    }
-
-    const float UpDot = FMath::Clamp(FVector::DotProduct(Normal, FVector::UpVector), -1.0f, 1.0f);
-    const float SlopeDegrees = FMath::RadiansToDegrees(FMath::Acos(UpDot));
-    const FVector DownHill = FVector::VectorPlaneProject(FVector::DownVector, Normal).GetSafeNormal();
-    if (DownHill.IsNearlyZero())
-    {
-        return 0.0f;
-    }
-
-    return SlopeDegrees * FVector::DotProduct(Movement.Velocity.GetSafeNormal2D(), DownHill);
-}
-
-float ResolveSlideMaxSpeed(
-    const FBBBCharacterLocomotionConfig &Config,
-    const float SignedSlopeDegrees)
-{
-    if (SignedSlopeDegrees <= Config.SlideShallowSlopeAngle)
-    {
-        return Config.SlideFlatGroundSpeed;
-    }
-
-    const float DownAlpha = FMath::Clamp(
-        FMath::GetRangePct(Config.SlideShallowSlopeAngle, Config.SlideSteepSlopeAngle, SignedSlopeDegrees),
-        0.0f,
-        1.0f);
-    return FMath::Lerp(Config.SlideShallowSlopeSpeed, Config.SlideSteepSlopeSpeed, DownAlpha);
-}
-
-float ResolveSlideDeceleration(
-    const FBBBCharacterLocomotionConfig &Config,
-    const float SignedSlopeDegrees)
-{
-    const float Uphill = -SignedSlopeDegrees;
-    if (Uphill <= Config.SlideShallowSlopeAngle)
-    {
-        return Config.SlideFlatGroundDeceleration;
-    }
-
-    const float UpAlpha = FMath::Clamp(
-        FMath::GetRangePct(Config.SlideShallowSlopeAngle, Config.SlideSteepSlopeAngle, Uphill),
-        0.0f,
-        1.0f);
-    return FMath::Lerp(Config.SlideFlatGroundDeceleration, Config.SlideSteepSlopeDeceleration, UpAlpha);
-}
-
-void UpdateSlideState(
-    FBBBCharacterLocomotionState &RuntimeData,
-    const UCharacterMovementComponent &Movement,
-    const bool bCrouchPressed,
-    const FBBBCharacterLocomotionConfig &Config,
-    const float DeltaSeconds,
-    const bool bCanSpendStamina)
-{
-    const float Speed = Movement.Velocity.Size2D();
-    const bool bOnGround = Movement.IsMovingOnGround();
-    if (RuntimeData.bSlide)
-    {
-        const bool bBelowExitSpeed = Speed < Config.SlideExitSpeed;
-        if (!bOnGround || (bBelowExitSpeed && RuntimeData.bSlideBelowExitSpeed))
-        {
-            RuntimeData.bSlide = false;
-            RuntimeData.SlideElapsed = 0.0f;
-            RuntimeData.bSlideBelowExitSpeed = false;
-        }
-        else
-        {
-            RuntimeData.SlideElapsed += FMath::Max(DeltaSeconds, 0.0f);
-            RuntimeData.bSlideBelowExitSpeed = bBelowExitSpeed;
-        }
-        return;
-    }
-
-    // 这里检查的是刚按下蹲键的那一刻 按住不放不应该连续触发滑铲
-    if (bOnGround && bCrouchPressed && Speed >= Config.SlideEnterSpeed && bCanSpendStamina)
-    {
-        RuntimeData.bSlide = true;
-        RuntimeData.bSlideBelowExitSpeed = false;
-        RuntimeData.SlideElapsed = 0.0f;
-    }
-}
-
-void ApplySlideMovement(
-    ACharacter &Character,
-    UCharacterMovementComponent &Movement,
-    FBBBCharacterLocomotionState &RuntimeData,
-    const FBBBCharacterControlState &ControlData,
-    const FBBBCharacterLocomotionConfig &Config,
-    const float SpeedScale,
-    const bool bMirror,
-    const float DeltaSeconds)
-{
-    const float SignedSlope = ResolveSlideSlopeDegrees(Movement);
-    float MaxSpeed = ResolveSlideMaxSpeed(Config, SignedSlope);
-    const bool bBoost = !bMirror && RuntimeData.SlideElapsed < Config.SlideInitialBoostTime;
-    if (bBoost)
-    {
-        MaxSpeed = FMath::Max(MaxSpeed, Config.SlideInitialBoostSpeed);
-    }
-
-    MaxSpeed = FMath::Max(MaxSpeed * FMath::Max(SpeedScale, 0.0f), 1.0f);
-    Movement.MaxWalkSpeed = MaxSpeed;
-    Movement.MaxWalkSpeedCrouched = MaxSpeed;
-    Movement.GroundFriction = FMath::Max(Config.SlideGroundFriction, 0.0f);
-    Movement.BrakingFriction = 0.0f;
-    Movement.BrakingFrictionFactor = 0.0f;
-    Movement.bUseSeparateBrakingFriction = false;
-    Movement.BrakingDecelerationWalking = FMath::Max(ResolveSlideDeceleration(Config, SignedSlope), 0.0f);
-    Movement.MaxAcceleration = 0.0f;
-    if (bBoost)
-    {
-        Movement.MaxAcceleration = FMath::Max(Config.SlideInitialBoostAcceleration, 0.0f);
-    }
-
-    if (bMirror)
-    {
-        return;
-    }
-
-    const bool bHasInput = !ControlData.MoveWorld.IsNearlyZero();
-    // 平地和上坡在初始加速后进入制动 下坡仍允许输入沿滑行方向加速
-    const bool bDriveDownhill = bHasInput && SignedSlope > Config.SlideShallowSlopeAngle;
-    if (!bBoost && bDriveDownhill)
-    {
-        Movement.MaxAcceleration = FMath::Max(Config.SlideAfterBoostAcceleration, 0.0f);
-    }
-
-    FVector Drive = Movement.Velocity.GetSafeNormal2D();
-    const FVector Wish = ControlData.MoveWorld.GetSafeNormal2D();
-    if (!Drive.IsNearlyZero() && !Wish.IsNearlyZero())
-    {
-        const float DeltaYaw = FMath::FindDeltaAngleDegrees(Drive.Rotation().Yaw, Wish.Rotation().Yaw);
-        const float Yaw = Drive.Rotation().Yaw
-            + DeltaYaw * FMath::Max(Config.SlideTurningStrength, 0.0f) * FMath::Max(DeltaSeconds, 0.0f);
-        const FVector Turned = FRotator(0.0f, Yaw, 0.0f).Vector();
-        const float PlanarSpeed = Movement.Velocity.Size2D();
-        Movement.Velocity = FVector(Turned.X * PlanarSpeed, Turned.Y * PlanarSpeed, Movement.Velocity.Z);
-        Drive = Turned;
-    }
-
-    if (!Drive.IsNearlyZero() && (bBoost || bDriveDownhill))
-    {
-        const float Scale = bBoost ? 1.0f : ControlData.MoveWorld.Size();
-        Character.AddMovementInput(Drive, Scale);
-    }
-
-    if (!Movement.Velocity.GetSafeNormal2D().IsNearlyZero())
-    {
-        Character.SetActorRotation(FRotator(0.0f, Movement.Velocity.Rotation().Yaw, 0.0f));
-    }
-}
-
 }
 
 void FBBBCharacterLocomotionProcessor::Update(
@@ -304,11 +58,6 @@ void FBBBCharacterLocomotionProcessor::Update(
     const FBBBCharacterControlState &ControlData = Context.ControlState;
     const bool bIsLocal = !Context.Execution.bIsMirror;
     const FVector MoveIntent = bIsLocal ? ControlData.MoveWorld : RuntimeData.RestoredMovementInput;
-    const bool bCrouchPressed = bIsLocal && ControlData.bCrouch && !RuntimeData.bWasCrouchRequested;
-    if (bIsLocal)
-    {
-        RuntimeData.bWasCrouchRequested = ControlData.bCrouch;
-    }
 
     if (Context.Data.PhysicalPresentation.ReadPhysicalPresentationState().bRagdoll)
     {
@@ -324,55 +73,24 @@ void FBBBCharacterLocomotionProcessor::Update(
         Movement.NetworkSmoothingMode = ENetworkSmoothingMode::Disabled;
         Character.GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         RuntimeData.bRun = false;
-        RuntimeData.bSprint = false;
-        RuntimeData.bSlide = false;
-        RuntimeData.SlideElapsed = 0.0f;
         return;
     }
     if (Context.Data.PhysicalPresentation.ReadPhysicalPresentationState().RagdollSnapshot.Phase
             == EBBBCharacterPhysicalPhase::Recovering || !Context.Life.bActionsAllowed)
     {
-        if (RuntimeData.bSlide)
-        {
-            RuntimeData.bSlide = false;
-            RuntimeData.SlideElapsed = 0.0f;
-            Movement.GroundFriction = FMath::Max(Context.Config.GroundFriction, 0.0f);
-            Movement.BrakingDecelerationWalking = FMath::Max(Context.Config.BrakingDeceleration, 0.0f);
-            Movement.BrakingFriction = FMath::Max(Context.Config.BrakingFriction, 0.0f);
-        }
         return;
     }
     const FBBBCharacterLocomotionConfig &Config = Context.Config;
     const auto *Equipment = Cast<ABBBEquipment>(Context.MainHandItem);
     const auto *Definition = IsValid(Equipment) ? Equipment->GetDefinition() : nullptr;
-    // 常驻面向相机扫射模式 统一由帧率无关平滑插值驱动偏航转向
+    // 徒手随移动方向转身 手持装备跟随视角
     Movement.bOrientRotationToMovement = false;
     Movement.bUseControllerDesiredRotation = false;
     Movement.RotationRate.Yaw = Movement.IsMovingOnGround()
         ? 900.0f
         : FMath::Max(Config.AirRotationRateYaw, 0.0f);
 
-    const auto &Stamina = Context.Data.Stamina.ReadStaminaState();
-    const bool bCanSpendStamina =
-        Stamina.bInitialized && !Stamina.bLockedUntilFull && Stamina.Current > 0.0f;
-    // 已在冲刺允许持续用到耗尽；未在冲刺时重新起冲统一要求体力达到配置的最低起冲比例
-    const float MinSprintStamina = Stamina.Maximum * FMath::Clamp(Stamina.SprintMinimumFraction, 0.0f, 1.0f);
-    const bool bCanSprint = Stamina.bInitialized && Stamina.Current > 0.0f
-        && (RuntimeData.bSprint || Stamina.Current >= MinSprintStamina);
-    if (bIsLocal)
-    {
-        // 使用蹲伏与普通步态限速生效之前的水平速度裁决滑铲
-        UpdateSlideState(
-            RuntimeData, Movement, bCrouchPressed, Config, Context.DeltaSeconds, bCanSpendStamina);
-        // 滑铲期间本机暂停生成站立跑步与冲刺状态
-        if (RuntimeData.bSlide)
-        {
-            RuntimeData.bRun = false;
-            RuntimeData.bSprint = false;
-        }
-    }
-
-    const bool bWantsCrouch = ControlData.bCrouch || RuntimeData.bSlide;
+    const bool bWantsCrouch = ControlData.bCrouch;
     if (bIsLocal && bWantsCrouch)
     {
         Character.Crouch();
@@ -382,23 +100,6 @@ void FBBBCharacterLocomotionProcessor::Update(
         Character.UnCrouch();
     }
 
-    if (RuntimeData.bSlide)
-    {
-        Movement.bOrientRotationToMovement = false;
-        Movement.bUseControllerDesiredRotation = false;
-        ApplySlideMovement(
-            Character,
-            Movement,
-            RuntimeData,
-            ControlData,
-            Config,
-            Context.Life.MovementSpeedScale,
-            Context.Execution.bIsMirror,
-            Context.DeltaSeconds);
-        return;
-    }
-
-    // 只在控制端决定朝向 镜像保留移动同步提供的旋转
     if (bIsLocal)
     {
         const float CurrentYaw = Character.GetActorRotation().Yaw;
@@ -415,54 +116,40 @@ void FBBBCharacterLocomotionProcessor::Update(
 
     if (bIsLocal)
     {
-        // 跑步与冲刺只表示站立移动档位 蹲伏由 CMC 独立维护和复制
+        // 跑步只表示站立移动档位 蹲伏由 CMC 独立维护和复制
         RuntimeData.bRun = ResolveRun(
             ControlData,
             Config,
             RuntimeData.bRun,
             Movement.Velocity);
-        RuntimeData.bSprint = ResolveSprint(
-            RuntimeData.bRun,
-            ControlData,
-            Config,
-            RuntimeData.bSprint,
-            Movement.Velocity,
-            bCanSprint);
     }
 
-    // 常驻面向相机模式下按移动与朝向夹角平滑缩放侧移与后退速度
-    const float DirectionMap = ResolveDirectionMap(
-        Character,
-        Movement,
-        *Config.StrafeDirectionSpeedCurve.GetRichCurveConst());
-
+    // 按当前装备的静态循环配置选速 首帧不等待动画蓝图求值
+    UClass *Layer = IsValid(Equipment) ? Equipment->GetCharacterAnimationLayerClass().Get() : nullptr;
+    if (!Layer)
+    {
+        Layer = CastChecked<ABBBCharacter>(&Character)->GetCharacterConfig().Animation.DefaultAnimationLayerClass.Get();
+    }
+    const auto *Defaults = Layer ? Layer->GetDefaultObject<UBBBAnimInstance>() : nullptr;
+    if (const auto *Set = Defaults ? Defaults->LocomotionAnimSet.Get() : nullptr)
+    {
+        const auto &Ground = Context.AnimationFacts.Ground;
+        const bool bMoving = Movement.Velocity.SizeSquared2D() > FMath::Square(8.0f);
+        const FVector Direction = bMoving ? Movement.Velocity : MoveIntent;
+        const float Angle = (bMoving || IsValid(Context.MainHandItem)) && !Direction.IsNearlyZero()
+            ? FMath::FindDeltaAngleDegrees(Character.GetActorRotation().Yaw, Direction.Rotation().Yaw) : 0.0f;
+        const auto Heading = UBBBLocomotionAnimSet::SelectDirection8(Angle, Ground.Direction, Ground.bReset ? 0.0f : 5.0f);
+        const bool bAim = Context.Data.Aim.ReadAimState().bIsAiming
+            || (Context.AnimationFacts.bHasMuzzle && (ControlData.bFire || Ground.FireHold > 0.0f));
+        const float Scale = FMath::Max(Context.Life.MovementSpeedScale, 0.0f);
+        Movement.MaxWalkSpeed = Set->GetCycleSpeed(Set->SelectCycle(Heading, false, RuntimeData.bRun, bAim)) * Scale;
+        Movement.MaxWalkSpeedCrouched = Set->GetCycleSpeed(Set->SelectCycle(Heading, true, false, bAim)) * Scale;
+        const float Limit = bWantsCrouch || Character.bIsCrouched ? Movement.MaxWalkSpeedCrouched : Movement.MaxWalkSpeed;
+        Movement.MinAnalogWalkSpeed = FMath::Clamp(Config.MinAnalogWalkSpeed, 0.0f, Limit);
+    }
     const FBBBEquipmentMovementScale EquipmentScale = IsValid(Definition)
         ? Definition->MovementScale
         : FBBBEquipmentMovementScale{};
-    const float SpeedScale = Context.Life.MovementSpeedScale
-        * ResolveMovementScale(EquipmentScale.MaxSpeedScale);
-
-    Movement.MaxWalkSpeed = FMath::Max(
-        ResolveMaxSpeed(Config, RuntimeData.bRun, RuntimeData.bSprint, DirectionMap),
-        1.0f) * SpeedScale;
-    Movement.MaxWalkSpeedCrouched = FMath::Max(
-        ResolveDirectionalSpeed(Config.CrouchSpeeds, DirectionMap),
-        1.0f) * SpeedScale;
-
-    // 对齐 GASP SandboxCharacter_CMC：冲刺随速度平滑降低加速度与地面摩擦，制动区分有输入/松手与刹停摩擦
-    const float Speed2D = Movement.Velocity.Size2D();
-    const float BaseMaxAcceleration = RuntimeData.bSprint
-        ? FMath::GetMappedRangeValueClamped(
-            FVector2D(Config.RunSpeeds.X * 0.6f, Config.SprintSpeeds.X),
-            FVector2D(FMath::Max(Config.MaxAcceleration, 0.0f), FMath::Max(Config.SprintMinAcceleration, 0.0f)),
-            Speed2D)
-        : FMath::Max(Config.MaxAcceleration, 0.0f);
-    const float GroundFriction = RuntimeData.bSprint
-        ? FMath::GetMappedRangeValueClamped(
-            FVector2D(0.0f, Config.RunSpeeds.X),
-            FVector2D(FMath::Max(Config.GroundFriction, 0.0f), FMath::Max(Config.SprintMinGroundFriction, 0.0f)),
-            Speed2D)
-        : FMath::Max(Config.GroundFriction, 0.0f);
     const bool bHasMoveInput = !MoveIntent.IsNearlyZero(0.05f);
     const float BrakingDeceleration = bHasMoveInput
         ? FMath::Max(Config.BrakingDecelerationWithInput, 0.0f)
@@ -471,10 +158,10 @@ void FBBBCharacterLocomotionProcessor::Update(
         ? FMath::Max(Config.BrakingFriction, 0.0f)
         : 0.0f;
 
-    Movement.MaxAcceleration = BaseMaxAcceleration
-        * ResolveMovementScale(EquipmentScale.MaxAccelerationScale);
+    Movement.MaxAcceleration = FMath::Max(Config.MaxAcceleration, 0.0f)
+        * ResolveAccelerationScale(EquipmentScale.MaxAccelerationScale);
     Movement.BrakingDecelerationWalking = BrakingDeceleration;
-    Movement.GroundFriction = GroundFriction;
+    Movement.GroundFriction = FMath::Max(Config.GroundFriction, 0.0f);
     Movement.BrakingFriction = BrakingFriction;
     Movement.BrakingFrictionFactor = FMath::Max(Config.BrakingFrictionFactor, 0.0f);
     Movement.bUseSeparateBrakingFriction = true;
@@ -490,7 +177,6 @@ void FBBBCharacterLocomotionProcessor::Update(
     {
         Character.Jump();
     }
-
 
     if (ControlData.MoveWorld.IsNearlyZero())
     {

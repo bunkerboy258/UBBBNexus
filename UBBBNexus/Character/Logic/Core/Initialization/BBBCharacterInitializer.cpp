@@ -4,6 +4,7 @@
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBCharacterMovementLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Logic/RuntimeData/BBBCharacterRuntimeData.h"
 #include "BBBWork/UBBBNexus/Character/Network/BBBCharacterNetworkComponent.h"
+#include "BBBWork/UBBBNexus/Character/Animation/BBBAnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/Processors/BBBCharacterHitReactionComponent.h"
@@ -36,10 +37,6 @@ void FBBBCharacterInitializer::Initialize(ABBBCharacter &Character)
         return;
     }
     if (!ensureMsgf(FMath::IsFinite(Config.MaximumStamina) && Config.MaximumStamina >= 0.0f
-        && FMath::IsFinite(Config.SprintMinimumStaminaFraction)
-        && Config.SprintMinimumStaminaFraction >= 0.0f && Config.SprintMinimumStaminaFraction <= 1.0f
-        && FMath::IsFinite(Config.SprintDrainPerSecond) && Config.SprintDrainPerSecond >= 0.0f
-        && FMath::IsFinite(Config.SlideDrainPerSecond) && Config.SlideDrainPerSecond >= 0.0f
         && FMath::IsFinite(Config.MeleeAttackCost) && Config.MeleeAttackCost >= 0.0f
         && FMath::IsFinite(Config.RegenPerSecond) && Config.RegenPerSecond >= 0.0f
         && FMath::IsFinite(Config.RegenDelaySeconds) && Config.RegenDelaySeconds >= 0.0f,
@@ -131,9 +128,14 @@ void FBBBCharacterInitializer::Initialize(ABBBCharacter &Character)
         FMath::Max(Config.Locomotion.CapsuleRadius, 1.0f),
         FMath::Max(Config.Locomotion.CapsuleHalfHeight, 1.0f));
 
-    Movement->MaxWalkSpeed = FMath::Max(Config.Locomotion.WalkSpeeds.X, 1.0f);
-    Movement->MaxWalkSpeedCrouched = FMath::Max(Config.Locomotion.CrouchSpeeds.X, 1.0f);
-    Movement->MinAnalogWalkSpeed = FMath::Max(Config.Locomotion.MinAnalogWalkSpeed, 0.0f);
+    const auto *Layer = Config.Animation.DefaultAnimationLayerClass.Get();
+    const auto *Defaults = Layer ? Layer->GetDefaultObject<UBBBAnimInstance>() : nullptr;
+    if (const auto *Set = Defaults ? Defaults->LocomotionAnimSet.Get() : nullptr)
+    {
+        Movement->MaxWalkSpeed = Set->GetCycleSpeed(Set->WalkCycles.Forward.Get());
+        Movement->MaxWalkSpeedCrouched = Set->GetCycleSpeed(Set->CrouchCycles8.Forward.Get());
+    }
+    Movement->MinAnalogWalkSpeed = FMath::Clamp(Config.Locomotion.MinAnalogWalkSpeed, 0.0f, Movement->MaxWalkSpeed);
     Movement->MaxAcceleration = FMath::Max(Config.Locomotion.MaxAcceleration, 0.0f);
     Movement->BrakingDecelerationWalking = FMath::Max(
         Config.Locomotion.BrakingDeceleration,

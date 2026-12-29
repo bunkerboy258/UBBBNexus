@@ -11,7 +11,6 @@
 #include "BBBWork/UBBBNexus/Debug/Mass/MaodieTest/BBBMaodieTest.h"
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Aim/FBBBAimStateAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Locomotion/FBBBRunStateAuthorityFactPacket.h"
-#include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Locomotion/FBBBSlideStateAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Locomotion/FBBBAccelerationAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/RemoteMessage/Locomotion/FBBBAccelerationRemoteMessagePacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/RemoteMessage/Interaction/FBBBCharacterInteractionSelectionRemoteMessagePacket.h"
@@ -127,7 +126,6 @@ void UBBBCharacterNetworkComponent::GetLifetimeReplicatedProps(
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedInteractionId, COND_SimulatedOnly);
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedInteractionGeneration, COND_SimulatedOnly);
 
-
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedRescuePartner, COND_SimulatedOnly);
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedRescueOperation, COND_SimulatedOnly);
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedRescueRound, COND_SimulatedOnly);
@@ -148,14 +146,6 @@ void UBBBCharacterNetworkComponent::GetLifetimeReplicatedProps(
         UBBBCharacterNetworkComponent,
         bReplicatedRun,
         COND_SimulatedOnly);
-    DOREPLIFETIME_CONDITION(
-        UBBBCharacterNetworkComponent,
-        bReplicatedSprint,
-        COND_SimulatedOnly);
-    DOREPLIFETIME_CONDITION(
-        UBBBCharacterNetworkComponent,
-        bReplicatedSlide,
-        COND_SimulatedOnly);
 }
 
 void UBBBCharacterNetworkComponent::ServerSubmitAimState_Implementation(
@@ -175,14 +165,14 @@ void UBBBCharacterNetworkComponent::ServerSubmitAimState_Implementation(
     SubmitAimStateInput(AimState);
 }
 
-void UBBBCharacterNetworkComponent::ServerSubmitRunState_Implementation(const bool bRun, const bool bSprint)
+void UBBBCharacterNetworkComponent::ServerSubmitRunState_Implementation(const bool bRun)
 {
     if (!ensureMsgf(Character && IsOwnerAuthority(), TEXT("跑步状态网络投递被拒绝")))
     {
         return;
     }
 
-    SubmitRunStateInput(bRun, bSprint);
+    SubmitRunStateInput(bRun);
 }
 
 void UBBBCharacterNetworkComponent::OnRep_ReplicatedAimState()
@@ -192,7 +182,7 @@ void UBBBCharacterNetworkComponent::OnRep_ReplicatedAimState()
 
 void UBBBCharacterNetworkComponent::OnRep_ReplicatedRunState()
 {
-    SubmitRunStateInput(bReplicatedRun, bReplicatedSprint);
+    SubmitRunStateInput(bReplicatedRun);
 }
 
 void UBBBCharacterNetworkComponent::ReplicateAcceleration(
@@ -250,7 +240,7 @@ void UBBBCharacterNetworkComponent::ReplicateAimState(
     GetOwner()->ForceNetUpdate();
 }
 
-void UBBBCharacterNetworkComponent::ReplicateRunState(const bool bRun, const bool bSprint)
+void UBBBCharacterNetworkComponent::ReplicateRunState(const bool bRun)
 {
     if (!IsOwnerAuthority())
     {
@@ -258,7 +248,6 @@ void UBBBCharacterNetworkComponent::ReplicateRunState(const bool bRun, const boo
     }
 
     bReplicatedRun = bRun;
-    bReplicatedSprint = bSprint;
     GetOwner()->ForceNetUpdate();
 }
 
@@ -278,45 +267,11 @@ void UBBBCharacterNetworkComponent::SubmitAimStateInput(
     Character->SubmitInput(MoveTemp(Packet));
 }
 
-void UBBBCharacterNetworkComponent::SubmitRunStateInput(const bool bRun, const bool bSprint)
+void UBBBCharacterNetworkComponent::SubmitRunStateInput(const bool bRun)
 {
     if (Character)
     {
-        Character->SubmitInput(FBBBRunStateAuthorityFactPacket{bRun, bSprint});
-    }
-}
-
-void UBBBCharacterNetworkComponent::ServerSubmitSlideState_Implementation(const bool bSlide)
-{
-    if (!ensureMsgf(Character && IsOwnerAuthority(), TEXT("滑铲状态网络投递被拒绝")))
-    {
-        return;
-    }
-
-    SubmitSlideStateInput(bSlide);
-}
-
-void UBBBCharacterNetworkComponent::OnRep_ReplicatedSlideState()
-{
-    SubmitSlideStateInput(bReplicatedSlide);
-}
-
-void UBBBCharacterNetworkComponent::ReplicateSlideState(const bool bSlide)
-{
-    if (!IsOwnerAuthority())
-    {
-        return;
-    }
-
-    bReplicatedSlide = bSlide;
-    GetOwner()->ForceNetUpdate();
-}
-
-void UBBBCharacterNetworkComponent::SubmitSlideStateInput(const bool bSlide)
-{
-    if (Character)
-    {
-        Character->SubmitInput(FBBBSlideStateAuthorityFactPacket{bSlide});
+        Character->SubmitInput(FBBBRunStateAuthorityFactPacket{bRun});
     }
 }
 

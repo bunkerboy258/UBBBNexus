@@ -65,15 +65,6 @@ class ABBB_EVAC_API UBBBCharacterConfig final : public UPrimaryDataAsset
     /** 体力上限与出生体力 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "最大体力", ClampMin = "0"))
     float MaximumStamina = 100.0f;
-    /** 未处于冲刺态时重新进入冲刺所需的最低体力比例 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "起冲最低体力比例", ClampMin = "0", ClampMax = "1"))
-    float SprintMinimumStaminaFraction = 0.35f;
-    /** 站立冲刺每秒消耗 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "冲刺每秒消耗", ClampMin = "0"))
-    float SprintDrainPerSecond = 36.0f;
-    /** 滑铲每秒消耗 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "滑铲每秒消耗", ClampMin = "0"))
-    float SlideDrainPerSecond = 30.0f;
     /** 快速近战与装备近战每次攻击消耗 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "体力", meta = (DisplayName = "近战攻击消耗", ClampMin = "0"))
     float MeleeAttackCost = 24.0f;
@@ -136,7 +127,6 @@ class ABBB_EVAC_API UBBBCharacterConfig final : public UPrimaryDataAsset
     /** 角色移动参数与碰撞配置 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (DisplayName = "移动配置"))
     FBBBCharacterLocomotionConfig Locomotion;
-
 
     /** 角色瞄准动画配置 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (DisplayName = "瞄准动画"))

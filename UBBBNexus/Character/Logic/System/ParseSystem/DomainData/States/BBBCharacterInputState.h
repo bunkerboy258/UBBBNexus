@@ -52,7 +52,6 @@
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Aim/FBBBCharacterAimLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Locomotion/FBBBCharacterMovementLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Locomotion/FBBBRunStateAuthorityFactPacket.h"
-#include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Locomotion/FBBBSlideStateAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Stamina/FBBBStaminaAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Locomotion/FBBBAccelerationAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/RemoteMessage/Locomotion/FBBBAccelerationRemoteMessagePacket.h"
@@ -66,10 +65,6 @@
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Animation/FBBBUpperBodyAdditiveMontageAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/Animation/FBBBAdditiveHitReactMontageAuthorityFactPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Item/FBBBCharacterItemSelectLocalControlPacket.h"
-
-
-
-
 
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Interaction/FBBBCharacterInteractionBeginActionLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Interaction/FBBBCharacterInteractionEndActionLocalControlPacket.h"
@@ -163,8 +158,6 @@ struct FBBBCharacterInputState final
     TBBBCharacterInputSlot<FBBBAimStateAuthorityFactPacket> AimState;
     /** 跑步状态输入槽位 */
     TBBBCharacterInputSlot<FBBBRunStateAuthorityFactPacket> RunState;
-    /** 滑铲状态输入槽位 */
-    TBBBCharacterInputSlot<FBBBSlideStateAuthorityFactPacket> SlideState;
     /** 体力结果输入槽位 */
     TBBBCharacterInputSlot<FBBBStaminaAuthorityFactPacket> StaminaState;
     /** 控制者已经产生的加速度结果 */
@@ -216,7 +209,6 @@ struct FBBBCharacterInputState final
     TBBBCharacterInputSlot<FBBBAdditiveHitReactMontageAuthorityFactPacket> AuthorityAdditiveHitReactMontage;
     /** 摄像机输入槽位 */
     TBBBCharacterInputSlot<FBBBCameraLocalControlPacket> Camera;
-
 
     TBBBCharacterInputSlot<FBBBCharacterRescueBeginLocalControlPacket> RescueBeginLocalControl;
     /** 接受救援动作完成的输入槽位 */

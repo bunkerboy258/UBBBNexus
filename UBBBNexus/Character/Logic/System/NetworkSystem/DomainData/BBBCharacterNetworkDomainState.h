@@ -8,7 +8,6 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/NetworkSystem/DomainData/States/BBBCharacterDamageInboxState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/NetworkSystem/DomainData/States/BBBAimNetworkObservationState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/NetworkSystem/DomainData/States/BBBRunNetworkObservationState.h"
-#include "BBBWork/UBBBNexus/Character/Logic/System/NetworkSystem/DomainData/States/BBBSlideNetworkObservationState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/NetworkSystem/DomainData/States/BBBStaminaNetworkObservationState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/NetworkSystem/DomainData/States/BBBAccelerationNetworkObservationState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/NetworkSystem/DomainData/States/BBBCharacterRescueInboxState.h"
@@ -19,7 +18,6 @@
 
 class FBBBAimObservationProcessor;
 class FBBBRunObservationProcessor;
-class FBBBSlideObservationProcessor;
 class FBBBStaminaObservationProcessor;
 class FBBBCharacterNetworkSystem;
 
@@ -67,12 +65,6 @@ public:
         return RunObservationState;
     }
 
-    /** @return 滑铲网络观察状态 */
-    const FBBBSlideNetworkObservationState &ReadSlideNetworkObservationState() const
-    {
-        return SlideObservationState;
-    }
-
     /** @return 体力网络观察状态 */
     const FBBBStaminaNetworkObservationState &ReadStaminaNetworkObservationState() const
     {
@@ -84,7 +76,6 @@ public:
     {
         return AccelerationObservationState;
     }
-
 
     /** @return 实际持有关系的网络发送基准 */
     const FBBBCharacterInteractionNetworkObservationState &ReadCharacterInteractionNetworkObservationState() const
@@ -143,7 +134,6 @@ private:
 
     friend class FBBBAimObservationProcessor;
     friend class FBBBRunObservationProcessor;
-    friend class FBBBSlideObservationProcessor;
     friend class FBBBStaminaObservationProcessor;
     friend class FBBBCharacterNetworkSystem;
 
@@ -154,10 +144,6 @@ private:
     /** 跑步网络观察状态 */
     UPROPERTY(Transient)
     FBBBRunNetworkObservationState RunObservationState;
-
-    /** 滑铲网络观察状态 */
-    UPROPERTY(Transient)
-    FBBBSlideNetworkObservationState SlideObservationState;
 
     /** 体力网络观察状态 */
     UPROPERTY(Transient)

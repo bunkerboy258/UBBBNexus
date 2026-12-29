@@ -12,9 +12,6 @@ struct FBBBRunStateAuthorityFactPacket final
     /** 是否正在跑步 */
     bool bRun = false;
 
-    /** 是否正在冲刺 */
-    bool bSprint = false;
-
     /**
      * 保留本轮最后一次提交的值
      * @param Other	本次提交的输入包
@@ -41,6 +38,5 @@ struct FBBBRunStateAuthorityFactPacket final
     void Apply(FBBBCharacterInputContext &Context) const
     {
         Context.Locomotion.bRun = bRun;
-        Context.Locomotion.bSprint = bSprint;
     }
 };

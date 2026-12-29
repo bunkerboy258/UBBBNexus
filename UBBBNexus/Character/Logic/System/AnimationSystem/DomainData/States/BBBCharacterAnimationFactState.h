@@ -26,7 +26,6 @@ struct FBBBGroundMotion
     bool bDriven = false;
     bool bReversing = false;
     bool bReset = true;
-    bool bReleasedSprint = false;
     bool bReleasedRun = false;
     EBBBLocomotionDirection4 Cardinal = EBBBLocomotionDirection4::Forward;
     EBBBLocomotionDirection8 Direction = EBBBLocomotionDirection8::Forward;
@@ -67,8 +66,6 @@ struct FBBBCharacterAnimationFactState final
     /** 当前实际装备的父骨骼空间右腕增量 空手时为零 */
     UPROPERTY(Transient)
     FRotator RightHandGripRotationOffset = FRotator::ZeroRotator;
-
-
 
     /** 上次动画采集时全身槽位是否仍在播放 */
     UPROPERTY(Transient)
@@ -123,20 +120,6 @@ struct FBBBCharacterAnimationFactState final
     UPROPERTY(Transient)
     bool bIsRunning = false;
 
-    /** 角色当前是否冲刺 */
-    UPROPERTY(Transient)
-    bool bIsSprinting = false;
-
-    /** 角色当前是否滑铲 */
-    UPROPERTY(Transient)
-    bool bIsSliding = false;
-
-    /** 玩家当前是否保持蹲伏输入 */
-    bool bCrouchRequested = false;
-
-    /** 玩家当前是否保持跑步输入 */
-    bool bRunRequested = false;
-
     /** 移动组件当前移动模式 */
     UPROPERTY(Transient)
     TEnumAsByte<EMovementMode> MovementMode = MOVE_None;
@@ -170,7 +153,6 @@ struct FBBBCharacterAnimationFactState final
     /** 当前是否具有瞄准意图 */
     UPROPERTY(Transient)
     bool bIsAiming = false;
-
 
     /** 角色组件空间中的瞄准目标 */
     UPROPERTY(Transient)

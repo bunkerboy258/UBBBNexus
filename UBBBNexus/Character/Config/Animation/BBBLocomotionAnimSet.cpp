@@ -30,6 +30,22 @@ UAnimSequence *FBBBLocomotionDirectional8::Select(const EBBBLocomotionDirection8
     }
 }
 
+UAnimSequence *UBBBLocomotionAnimSet::SelectCycle(
+    const EBBBLocomotionDirection8 Direction, const bool bCrouch, const bool bRun, const bool bAim) const
+{
+    const auto &Cycles = bCrouch ? (bAim && CrouchAimCycles8.Forward ? CrouchAimCycles8 : CrouchCycles8)
+        : bRun ? (bAim && JogAimCycles.Forward ? JogAimCycles : JogCycles)
+        : bAim && AimWalkCycles.Forward ? AimWalkCycles : WalkCycles;
+    return Cycles.Select(Direction);
+}
+
+float UBBBLocomotionAnimSet::GetCycleSpeed(const UAnimSequence *Cycle)
+{
+    static const FName GroundSpeed(TEXT("GroundSpeed"));
+    const float Speed = Cycle ? Cycle->EvaluateCurveData(GroundSpeed, 0.0f) : 0.0f;
+    return FMath::IsFinite(Speed) ? FMath::Max(Speed, 1.0f) : 1.0f;
+}
+
 float UBBBLocomotionAnimSet::GetAuthoredAngle8(const EBBBLocomotionDirection8 Direction)
 {
     switch (Direction)

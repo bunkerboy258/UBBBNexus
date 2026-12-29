@@ -22,14 +22,11 @@ void FBBBCharacterStaminaProcessor::Update(FBBBCharacterStaminaUpdateContext &Co
     {
         State.Maximum = Maximum;
         State.Current = Maximum;
-        State.SprintMinimumFraction = FMath::Clamp(Config.SprintMinimumStaminaFraction, 0.0f, 1.0f);
         State.SecondsSinceDrain = Config.RegenDelaySeconds;
         State.bLockedUntilFull = false;
         State.bInitialized = true;
         ++State.Revision;
     }
-
-    State.SprintMinimumFraction = FMath::Clamp(Config.SprintMinimumStaminaFraction, 0.0f, 1.0f);
 
     if (!FMath::IsNearlyEqual(State.Maximum, Maximum))
     {
@@ -40,20 +37,9 @@ void FBBBCharacterStaminaProcessor::Update(FBBBCharacterStaminaUpdateContext &Co
     }
 
     const float DeltaSeconds = FMath::Max(Context.Data.External.ReadWorldState().FrameDeltaSeconds, 0.0f);
-    const auto &Locomotion = Context.Data.Locomotion.ReadLocomotionState();
     const auto &Use = Context.Data.Interaction.ReadInteractionUseState();
 
     float Drain = 0.0f;
-    // 滑铲和冲刺按持续时间算消耗 动作则按次数算
-    if (Locomotion.bSlide)
-    {
-        Drain += FMath::Max(Config.SlideDrainPerSecond, 0.0f) * DeltaSeconds;
-    }
-    else if (Locomotion.bSprint && !Locomotion.MovementInput.IsNearlyZero())
-    {
-        Drain += FMath::Max(Config.SprintDrainPerSecond, 0.0f) * DeltaSeconds;
-    }
-
     if (Use.Fact.bQuickMelee && Use.Fact.bActive && Use.UseSerial != State.LastQuickMeleeSerial)
     {
         Drain += FMath::Max(Config.MeleeAttackCost, 0.0f);
