@@ -31,28 +31,6 @@ enum class EBBBLocomotionDirection8 : uint8
     Backward
 };
 
-/** 四向动画槽位集合 */
-USTRUCT(BlueprintType)
-struct ABBB_EVAC_API FBBBLocomotionCardinal4
-{
-    GENERATED_BODY()
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> Forward = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> Backward = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> Left = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> Right = nullptr;
-
-    /** @return 按四向枚举返回对应序列 缺失时回退至前向 */
-    UAnimSequence *Select(EBBBLocomotionDirection4 Direction) const;
-};
-
 /** 八向动画槽位集合 */
 USTRUCT(BlueprintType)
 struct ABBB_EVAC_API FBBBLocomotionDirectional8
@@ -83,6 +61,9 @@ struct ABBB_EVAC_API FBBBLocomotionDirectional8
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
     TObjectPtr<UAnimSequence> Backward = nullptr;
 
+    /** @return 是否配置了独立斜向动画（用于区分 8 向实拍与 4 向循环） */
+    bool HasDiagonals() const;
+
     /** @return 按八向枚举返回对应序列 缺失时回退至邻近四向或前向 */
     UAnimSequence *Select(EBBBLocomotionDirection8 Direction) const;
 };
@@ -109,31 +90,9 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机")
     TObjectPtr<UAnimSequence> CrouchIdle = nullptr;
 
-    /** 站立原地转身 90/180 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "原地转身")
-    TObjectPtr<UAnimSequence> Turn90Left = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "原地转身")
-    TObjectPtr<UAnimSequence> Turn90Right = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "原地转身")
-    TObjectPtr<UAnimSequence> Turn180Left = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "原地转身")
-    TObjectPtr<UAnimSequence> Turn180Right = nullptr;
-
-    /** 瞄准原地转身 90/180 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "原地转身")
-    TObjectPtr<UAnimSequence> AimTurn90Left = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "原地转身")
-    TObjectPtr<UAnimSequence> AimTurn90Right = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "原地转身")
-    TObjectPtr<UAnimSequence> AimTurn180Left = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "原地转身")
-    TObjectPtr<UAnimSequence> AimTurn180Right = nullptr;
+    /** 蹲伏瞄准待机循环（空则回退至 CrouchIdle） */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机")
+    TObjectPtr<UAnimSequence> CrouchAimIdle = nullptr;
 
     /** 八向步行循环 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
@@ -143,59 +102,90 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
     FBBBLocomotionDirectional8 JogCycles;
 
+    /** 八向瞄准跑步循环（空则回退至 JogCycles） */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
+    FBBBLocomotionDirectional8 JogAimCycles;
+
     /** 八向瞄准步行循环 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
     FBBBLocomotionDirectional8 AimWalkCycles;
 
-    /** 四向蹲走循环 */
+    /** 八向蹲走循环 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    FBBBLocomotionCardinal4 CrouchCycles;
+    FBBBLocomotionDirectional8 CrouchCycles8;
 
-    /** 冲刺前向循环 */
+    /** 八向蹲伏瞄准循环（空则回退至 CrouchCycles8） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    TObjectPtr<UAnimSequence> SprintCycle = nullptr;
+    FBBBLocomotionDirectional8 CrouchAimCycles8;
 
-    /** 四向起跑片段 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionCardinal4 WalkStarts;
+    /** 冲刺方向循环 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
+    FBBBLocomotionDirectional8 SprintCycles;
 
+    /** 定向起跑片段 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionCardinal4 JogStarts;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionCardinal4 AimWalkStarts;
+    FBBBLocomotionDirectional8 WalkStarts;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionCardinal4 CrouchStarts;
+    FBBBLocomotionDirectional8 JogStarts;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    TObjectPtr<UAnimSequence> SprintStart = nullptr;
-
-    /** 四向停步片段 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionCardinal4 WalkStops;
+    FBBBLocomotionDirectional8 JogAimStarts;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionCardinal4 JogStops;
+    FBBBLocomotionDirectional8 AimWalkStarts;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionCardinal4 AimWalkStops;
+    FBBBLocomotionDirectional8 CrouchStarts;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionCardinal4 CrouchStops;
+    FBBBLocomotionDirectional8 CrouchAimStarts;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    TObjectPtr<UAnimSequence> SprintStop = nullptr;
+    FBBBLocomotionDirectional8 SprintStarts;
 
-    /** 四向折返急停（Forward=后转前, Backward=前转后, Left=右转左, Right=左转右） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "折返")
-    FBBBLocomotionCardinal4 WalkPivots;
+    /** 定向停步片段（主槽/左脚抬起停步） */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 WalkStops;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "折返")
-    FBBBLocomotionCardinal4 JogPivots;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 WalkStopsRightUp;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "折返")
-    FBBBLocomotionCardinal4 AimWalkPivots;
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 JogStops;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 JogStopsRightUp;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 JogAimStops;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 JogAimStopsRightUp;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 AimWalkStops;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 AimWalkStopsRightUp;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 CrouchStops;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 CrouchStopsRightUp;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 CrouchAimStops;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 CrouchAimStopsRightUp;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 SprintStops;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
+    FBBBLocomotionDirectional8 SprintStopsRightUp;
 
     /** 空中三段 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中")
@@ -207,9 +197,31 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中")
     TObjectPtr<UAnimSequence> JumpLand = nullptr;
 
-    /** 9 向瞄准偏移混合空间（空手可留空） */
+    /** 9 向瞄准偏移混合空间（站姿，空手可留空） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "瞄准偏移")
     TObjectPtr<UAimOffsetBlendSpace> AimOffset = nullptr;
+
+    /** 9 向瞄准偏移混合空间（蹲姿，空则回退至 AimOffset） */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "瞄准偏移")
+    TObjectPtr<UAimOffsetBlendSpace> CrouchAimOffset = nullptr;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "步行左脚急转", ToolTip = "按离开急转点的方向选择片段"))
+    FBBBLocomotionDirectional8 WalkPivots;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "步行右脚急转", ToolTip = "按离开急转点的方向选择片段"))
+    FBBBLocomotionDirectional8 WalkPivotsRight;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "跑步左脚急转", ToolTip = "按离开急转点的方向选择片段"))
+    FBBBLocomotionDirectional8 JogPivots;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "跑步右脚急转", ToolTip = "按离开急转点的方向选择片段"))
+    FBBBLocomotionDirectional8 JogPivotsRight;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "蹲走左脚急转", ToolTip = "按离开急转点的方向选择片段"))
+    FBBBLocomotionDirectional8 CrouchPivots;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "蹲走右脚急转", ToolTip = "按离开急转点的方向选择片段"))
+    FBBBLocomotionDirectional8 CrouchPivotsRight;
 
     /** 滑铲进出与循环（纯状态机驱动，零 PoseSearch） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "滑铲")

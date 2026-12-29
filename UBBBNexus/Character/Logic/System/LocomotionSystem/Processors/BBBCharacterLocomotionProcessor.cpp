@@ -21,40 +21,18 @@ float ResolveMovementScale(const float Scale)
     return FMath::IsFinite(Scale) && Scale > 0.0f ? Scale : 1.0f;
 }
 
-// 将二维移动意图转换为控制器朝向下的世界方向
-FVector ResolveWorldMoveDirection(
-    const ACharacter &Character,
-    const FBBBCharacterControlState &ControlData)
-{
-    return ControlData.MoveWorld.GetSafeNormal2D();
-}
-
-// 检查跑步意图和移动方向是否满足跑步条件
-bool CanRun(
-    const ACharacter &Character,
+// 检查冲刺方向是否位于面向前向扇区内
+bool CanSprintDirection(
     const FBBBCharacterControlState &ControlData,
-    const FBBBCharacterLocomotionConfig &Config,
-    const bool bStrafeFacing)
+    const FBBBCharacterLocomotionConfig &Config)
 {
-    if (!ControlData.bRun)
-    {
-        return false;
-    }
-
-    const FVector WorldMoveDirection = ResolveWorldMoveDirection(Character, ControlData);
+    const FVector WorldMoveDirection = ControlData.MoveWorld.GetSafeNormal2D();
     if (WorldMoveDirection.IsNearlyZero())
     {
         return false;
     }
 
-    // 自由朝向模式下角色面向移动方向 任意方向均允许奔跑与冲刺
-    if (!bStrafeFacing)
-    {
-        return true;
-    }
-
     const float DirectionYaw = WorldMoveDirection.Rotation().Yaw;
-    // 扫射/开火模式下只允许朝向视角前向扇区奔跑
     const float DirectionDelta = FMath::Abs(FMath::FindDeltaAngleDegrees(
         ControlData.FacingWorld.Yaw,
         DirectionYaw));
@@ -63,16 +41,14 @@ bool CanRun(
 
 // 松开移动后保留制动阶段的跑步状态 避免动画提前退回步行
 bool ResolveRun(
-    const ACharacter &Character,
     const FBBBCharacterControlState &ControlData,
     const FBBBCharacterLocomotionConfig &Config,
     const bool bWasRunning,
-    const FVector &CurrentVelocity,
-    const bool bStrafeFacing)
+    const FVector &CurrentVelocity)
 {
     const bool bFullMovementInput = ControlData.MoveWorld.Size() >= Config.AnalogRunThreshold;
 
-    if (ControlData.bAim || ControlData.bCrouch)
+    if (ControlData.bAim || ControlData.bFire || ControlData.bCrouch)
     {
         return false;
     }
@@ -84,23 +60,19 @@ bool ResolveRun(
         return true;
     }
 
-    return bFullMovementInput && CanRun(Character, ControlData, Config, bStrafeFacing);
+    return ControlData.bRun && bFullMovementInput;
 }
 
-// 体力不足时冲刺回落普通奔跑
+// 体力不足或非前向扇区时冲刺回落为定向奔跑
 bool ResolveSprint(
     const bool bRun,
     const FBBBCharacterControlState &ControlData,
+    const FBBBCharacterLocomotionConfig &Config,
     const bool bWasSprinting,
     const FVector &CurrentVelocity,
     const bool bCanSprint)
 {
-    if (!bCanSprint)
-    {
-        return false;
-    }
-
-    if (!bRun)
+    if (!bCanSprint || !bRun)
     {
         return false;
     }
@@ -110,7 +82,7 @@ bool ResolveSprint(
         return bWasSprinting && CurrentVelocity.SizeSquared2D() > FMath::Square(1.0f);
     }
 
-    return true;
+    return CanSprintDirection(ControlData, Config);
 }
 
 // 根据局部速度和方向曲线得到方向映射值
@@ -331,6 +303,7 @@ void FBBBCharacterLocomotionProcessor::Update(
     FBBBCharacterLocomotionState &RuntimeData = Context.LocomotionState;
     const FBBBCharacterControlState &ControlData = Context.ControlState;
     const bool bIsLocal = !Context.Execution.bIsMirror;
+    const FVector MoveIntent = bIsLocal ? ControlData.MoveWorld : RuntimeData.RestoredMovementInput;
     const bool bCrouchPressed = bIsLocal && ControlData.bCrouch && !RuntimeData.bWasCrouchRequested;
     if (bIsLocal)
     {
@@ -370,13 +343,13 @@ void FBBBCharacterLocomotionProcessor::Update(
         return;
     }
     const FBBBCharacterLocomotionConfig &Config = Context.Config;
-    // 仅在瞄准或开火时切入视角扫射朝向 其余常规移动采用自由朝向(OrientToMovement)
-    // 对齐 GASP UpdateRotation_PreCMC：地面 RotationRate.Yaw = -1 由 OffsetRootBone 平滑表现，空中限制转向角速度
-    const bool bStrafeFacing = ControlData.bAim || ControlData.bFire;
-    Movement.bOrientRotationToMovement = !bStrafeFacing;
-    Movement.bUseControllerDesiredRotation = Context.Execution.bIsMirror && bStrafeFacing;
+    const auto *Equipment = Cast<ABBBEquipment>(Context.MainHandItem);
+    const auto *Definition = IsValid(Equipment) ? Equipment->GetDefinition() : nullptr;
+    // 常驻面向相机扫射模式 统一由帧率无关平滑插值驱动偏航转向
+    Movement.bOrientRotationToMovement = false;
+    Movement.bUseControllerDesiredRotation = false;
     Movement.RotationRate.Yaw = Movement.IsMovingOnGround()
-        ? -1.0f
+        ? 900.0f
         : FMath::Max(Config.AirRotationRateYaw, 0.0f);
 
     const auto &Stamina = Context.Data.Stamina.ReadStaminaState();
@@ -425,43 +398,44 @@ void FBBBCharacterLocomotionProcessor::Update(
         return;
     }
 
-    // 瞄准或开火时本机即时对齐控制视角朝向 自由朝向模式由 CMC 按移动加速度自动旋转并保持静止朝向
+    // 只在控制端决定朝向 镜像保留移动同步提供的旋转
     if (bIsLocal)
     {
-        if (bStrafeFacing)
-        {
-            float Yaw = ControlData.FacingWorld.Yaw;
-            if (!Movement.IsMovingOnGround())
-            {
-                const float YawStep = FMath::Max(Movement.RotationRate.Yaw, 0.0f)
-                    * FMath::Max(Context.DeltaSeconds, 0.0f);
-                Yaw = FMath::FixedTurn(Character.GetActorRotation().Yaw, Yaw, YawStep);
-            }
-            Character.SetActorRotation(FRotator(0.0f, Yaw, 0.0f));
-        }
+        const float CurrentYaw = Character.GetActorRotation().Yaw;
+        // 空手静止时保留上一次朝向
+        const bool bFreeFacing = !IsValid(Context.MainHandItem);
+        const float MoveYaw = MoveIntent.IsNearlyZero(0.05f) ? CurrentYaw : MoveIntent.Rotation().Yaw;
+        const float TargetYaw = bFreeFacing ? MoveYaw : ControlData.FacingWorld.Yaw;
+        const float YawInterpSpeed = Movement.IsMovingOnGround() ? 18.0f : 6.0f;
+        const float Alpha = 1.0f - FMath::Exp(-YawInterpSpeed * FMath::Max(Context.DeltaSeconds, 0.0f));
+        const float SmoothYaw = FRotator::NormalizeAxis(
+            CurrentYaw + FMath::FindDeltaAngleDegrees(CurrentYaw, TargetYaw) * Alpha);
+        Character.SetActorRotation(FRotator(0.0f, SmoothYaw, 0.0f));
+    }
+
+    if (bIsLocal)
+    {
         // 跑步与冲刺只表示站立移动档位 蹲伏由 CMC 独立维护和复制
         RuntimeData.bRun = ResolveRun(
-            Character,
             ControlData,
             Config,
             RuntimeData.bRun,
-            Movement.Velocity,
-            bStrafeFacing);
+            Movement.Velocity);
         RuntimeData.bSprint = ResolveSprint(
             RuntimeData.bRun,
             ControlData,
+            Config,
             RuntimeData.bSprint,
             Movement.Velocity,
             bCanSprint);
     }
 
-    // 仅在瞄准或开火扫射朝向下按方向差限速 自由朝向始终保持前向全速 避免冲刺急转掉速打断冲刺态
-    const float DirectionMap = bStrafeFacing
-        ? ResolveDirectionMap(Character, Movement, *Config.StrafeDirectionSpeedCurve.GetRichCurveConst())
-        : 0.0f;
+    // 常驻面向相机模式下按移动与朝向夹角平滑缩放侧移与后退速度
+    const float DirectionMap = ResolveDirectionMap(
+        Character,
+        Movement,
+        *Config.StrafeDirectionSpeedCurve.GetRichCurveConst());
 
-    const auto *Equipment = Cast<ABBBEquipment>(Context.MainHandItem);
-    const auto *Definition = IsValid(Equipment) ? Equipment->GetDefinition() : nullptr;
     const FBBBEquipmentMovementScale EquipmentScale = IsValid(Definition)
         ? Definition->MovementScale
         : FBBBEquipmentMovementScale{};
@@ -479,21 +453,21 @@ void FBBBCharacterLocomotionProcessor::Update(
     const float Speed2D = Movement.Velocity.Size2D();
     const float BaseMaxAcceleration = RuntimeData.bSprint
         ? FMath::GetMappedRangeValueClamped(
-            FVector2D(300.0f, 700.0f),
+            FVector2D(Config.RunSpeeds.X * 0.6f, Config.SprintSpeeds.X),
             FVector2D(FMath::Max(Config.MaxAcceleration, 0.0f), FMath::Max(Config.SprintMinAcceleration, 0.0f)),
             Speed2D)
         : FMath::Max(Config.MaxAcceleration, 0.0f);
     const float GroundFriction = RuntimeData.bSprint
         ? FMath::GetMappedRangeValueClamped(
-            FVector2D(0.0f, 500.0f),
+            FVector2D(0.0f, Config.RunSpeeds.X),
             FVector2D(FMath::Max(Config.GroundFriction, 0.0f), FMath::Max(Config.SprintMinGroundFriction, 0.0f)),
             Speed2D)
         : FMath::Max(Config.GroundFriction, 0.0f);
-    const bool bHasMoveInput = !ControlData.MoveWorld.IsNearlyZero();
+    const bool bHasMoveInput = !MoveIntent.IsNearlyZero(0.05f);
     const float BrakingDeceleration = bHasMoveInput
         ? FMath::Max(Config.BrakingDecelerationWithInput, 0.0f)
         : FMath::Max(Config.BrakingDeceleration, 0.0f);
-    const float BrakingFriction = Movement.GetCurrentAcceleration().IsNearlyZero()
+    const float BrakingFriction = !bHasMoveInput
         ? FMath::Max(Config.BrakingFriction, 0.0f)
         : 0.0f;
 

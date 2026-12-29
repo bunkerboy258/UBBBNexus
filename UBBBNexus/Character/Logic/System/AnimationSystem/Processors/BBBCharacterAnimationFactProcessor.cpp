@@ -10,6 +10,8 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/BBBEquipment.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Config/BBBEquipmentDefinition.h"
 #include "Components/CapsuleComponent.h"
+#include "Animation/AnimSequence.h"
+#include "AnimCharacterMovementLibrary.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -19,9 +21,6 @@
 namespace
 {
 constexpr float GroundTraceDistance = 100000.0f;
-constexpr float ObstacleTraceDistance = 3.0f;
-constexpr float ObstacleRadiusInset = 0.25f;
-constexpr float ObstacleHeightInset = 1.0f;
 }
 
 void FBBBCharacterAnimationFactProcessor::Update(
@@ -46,6 +45,9 @@ void FBBBCharacterAnimationFactProcessor::Update(
         return;
     }
 
+    const bool bWasGrounded = FactState.bIsMovingOnGround && !FactState.bIsSliding;
+    const FVector LastLocation = FactState.ActorLocation;
+    const auto *LastSet = FactState.LocomotionAnimSet.Get();
     const FBBBAimState &AimState = RuntimeData.Aim.ReadAimState();
     UClass* LayerClass = RuntimeData.Animation.ReadAnimationLayerState().LinkedAnimationLayerClass.Get();
     const UBBBAnimInstance* LayerDefaults = LayerClass ? LayerClass->GetDefaultObject<UBBBAnimInstance>() : nullptr;
@@ -120,7 +122,6 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.ActorRotation = Character.GetActorRotation();
     FactState.MeshWorldTransform = CharacterMesh->GetComponentTransform();
     FactState.Velocity = Movement->Velocity;
-    FactState.LastUpdateVelocity = Movement->GetLastUpdateVelocity();
     UPrimitiveComponent* MovingBase = Movement->IsMovingOnGround()
         ? Cast<UPrimitiveComponent>(Movement->GetMovementBaseObject()) : nullptr;
     FactState.FootBaseTranslationDelta = FVector::ZeroVector;
@@ -155,57 +156,6 @@ void FBBBCharacterAnimationFactProcessor::Update(
     // 移动系统已统一本地采样与还原事实 动画发布不再区分来源
     FactState.Acceleration = RuntimeData.Locomotion.ReadLocomotionState().Acceleration;
     FactState.MovementInput = RuntimeData.Locomotion.ReadLocomotionState().MovementInput;
-    FactState.BlockingSurfaceNormal = FVector::ZeroVector;
-    FactState.SecondaryBlockingSurfaceNormal = FVector::ZeroVector;
-
-    const FVector InputDirection = FactState.MovementInput.GetSafeNormal2D();
-    if (Movement->IsMovingOnGround() && !InputDirection.IsNearlyZero())
-    {
-        FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(BBBAnimationBlockingSurface), false, &Character);
-        FCollisionResponseParams ResponseParams;
-        Movement->InitCollisionParams(QueryParams, ResponseParams);
-        QueryParams.AddIgnoredActors(Capsule->GetMoveIgnoreActors());
-        for (const UPrimitiveComponent *Ignored : Capsule->GetMoveIgnoreComponents())
-        {
-            QueryParams.AddIgnoredComponent(Ignored);
-        }
-
-        const FVector Start = Capsule->GetComponentLocation();
-        const float Radius = FMath::Max(Capsule->GetScaledCapsuleRadius() - ObstacleRadiusInset, 1.0f);
-        const float HalfHeight = FMath::Max(Capsule->GetScaledCapsuleHalfHeight() - ObstacleHeightInset, Radius);
-        const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius, HalfHeight);
-        const auto ReadBlockingNormal = [&](const FVector &Direction)
-        {
-            FHitResult Hit;
-            if (!World->SweepSingleByChannel(Hit, Start, Start + Direction * ObstacleTraceDistance,
-                Capsule->GetComponentQuat(), Capsule->GetCollisionObjectType(), Shape, QueryParams, ResponseParams)
-                || !Hit.bBlockingHit || Hit.bStartPenetrating
-                || Hit.ImpactNormal.Z >= Movement->GetWalkableFloorZ()
-                || Hit.ImpactPoint.Z <= Start.Z - Capsule->GetScaledCapsuleHalfHeight() + Movement->MaxStepHeight)
-            {
-                return FVector::ZeroVector;
-            }
-
-            const FVector Normal = Hit.ImpactNormal.GetSafeNormal2D();
-            if (FVector::DotProduct(Direction, Normal) >= -0.01f)
-            {
-                return FVector::ZeroVector;
-            }
-
-            return Normal;
-        };
-
-        FactState.BlockingSurfaceNormal = ReadBlockingNormal(InputDirection);
-        if (!FactState.BlockingSurfaceNormal.IsNearlyZero())
-        {
-            const FVector Tangent = FVector::VectorPlaneProject(InputDirection, FactState.BlockingSurfaceNormal).GetSafeNormal2D();
-            if (!Tangent.IsNearlyZero())
-            {
-                FactState.SecondaryBlockingSurfaceNormal = ReadBlockingNormal(Tangent);
-            }
-        }
-    }
-
     FactState.MaxAcceleration = Movement->GetMaxAcceleration();
     FactState.FacingWorld = RuntimeData.Locomotion.ReadLocomotionState().FacingWorld;
     FactState.ControlRotation = Character.GetControlRotation();
@@ -218,16 +168,73 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.bCrouchRequested = ControlState.bCrouch;
     FactState.bRunRequested = ControlState.bRun;
     FactState.MovementMode = Movement->MovementMode;
-    FactState.GroundFriction = Movement->GroundFriction;
-    FactState.BrakingFriction = Movement->BrakingFriction;
-    FactState.BrakingFrictionFactor = Movement->BrakingFrictionFactor;
-    FactState.BrakingDecelerationWalking = Movement->BrakingDecelerationWalking;
     FactState.MaxSpeed = Movement->GetMaxSpeed();
-    FactState.BrakingSubStepTime = Movement->BrakingSubStepTime;
-    FactState.GravityZ = Movement->GetGravityZ();
     FactState.GroundDistance = GroundDistance;
-    FactState.bUseSeparateBrakingFriction = Movement->bUseSeparateBrakingFriction;
     FactState.bIsMovingOnGround = Movement->IsMovingOnGround();
     FactState.bIsCrouching = Movement->IsCrouching();
-    FactState.bOrientRotationToMovement = Movement->bOrientRotationToMovement;
+
+    // 先扣除移动平台位移 再过滤位置校正产生的距离
+    const UBBBLocomotionAnimSet *Set = FactState.LocomotionAnimSet.Get();
+    auto &Ground = FactState.Ground;
+    const float Delta = Context.WorldState.FrameDeltaSeconds;
+    const float Speed = FactState.Velocity.Size2D();
+    const FVector Travel = FactState.ActorLocation - LastLocation + FactState.FootBaseTranslationDelta;
+    const bool bReset = !bWasGrounded || !FactState.bIsMovingOnGround || FactState.bIsSliding
+        || LastSet != Set || !Set || Delta <= 0.0f || Delta > 0.15f
+        || Travel.SizeSquared2D() > FMath::Square(15.0f + FMath::Max(Speed, Ground.Speed) * Delta * 1.75f);
+    const bool bDriven = FactState.MovementInput.SizeSquared2D() > 0.0025f;
+    const FVector Intent = FactState.MovementInput.GetSafeNormal2D();
+    const float LastSpeed = Ground.Speed;
+    if (bReset)
+    {
+        Ground = {};
+    }
+
+    Ground.bReset = bReset;
+    Ground.Travel = bReset ? 0.0f : FMath::Min<float>(Travel.Size2D(), (Speed + LastSpeed) * Delta * 0.75f);
+    Ground.Speed = Speed;
+    Ground.FireHold = FactState.bHasMuzzle && !FactState.bIsSliding && !FactState.bIsSprinting
+        ? (FactState.bFire ? 0.5f : FMath::Max(Ground.FireHold - Delta, 0.0f)) : 0.0f;
+    Ground.bDriven = bDriven && (Speed > 2.0f || FactState.Acceleration.SizeSquared2D() > 25.0f);
+    Ground.DrivenSeconds = Ground.bDriven ? Ground.DrivenSeconds + Delta : 0.0f;
+    if (Ground.bDriven)
+    {
+        Ground.ReleaseSpeed = Speed;
+        Ground.bReleasedRun = FactState.bIsRunning;
+        Ground.bReleasedSprint = FactState.bIsSprinting;
+        // 空手转身会在急转片段内对准离开方向 不能用转身途中的朝向选择侧移片段
+        Ground.InputAngle = ItemDefinition
+            ? FMath::FindDeltaAngleDegrees(FactState.ActorRotation.Yaw, Intent.Rotation().Yaw)
+            : 0.0f;
+    }
+    if (Speed > 8.0f || Ground.bDriven)
+    {
+        Ground.VelocityAngle = Speed > 8.0f
+            ? FMath::FindDeltaAngleDegrees(FactState.ActorRotation.Yaw, FactState.Velocity.Rotation().Yaw)
+            : Ground.InputAngle;
+        Ground.Cardinal = UBBBLocomotionAnimSet::SelectDirection4(Ground.VelocityAngle, Ground.Cardinal, bReset ? 0.0f : 7.0f);
+        Ground.Direction = UBBBLocomotionAnimSet::SelectDirection8(Ground.VelocityAngle, Ground.Direction, bReset ? 0.0f : 5.0f);
+    }
+
+    const float Alignment = FVector::DotProduct(Intent, FactState.Velocity.GetSafeNormal2D());
+    Ground.bReversing = Ground.bDriven && !bReset && Alignment < -0.60f
+        && Speed >= FMath::Clamp(FactState.MaxSpeed * 0.32f, 100.0f, 190.0f);
+    Ground.StopDistance = 0.0f;
+    Ground.PivotDistance = 0.0f;
+    if (!Set || !FactState.bIsMovingOnGround || FactState.bIsSliding)
+    {
+        return;
+    }
+    if (!Ground.bDriven && Speed > 1.0f)
+    {
+        Ground.StopDistance = UAnimCharacterMovementLibrary::PredictGroundMovementStopLocation(
+            FactState.Velocity, Movement->bUseSeparateBrakingFriction, Movement->BrakingFriction,
+            Movement->GroundFriction, Movement->BrakingFrictionFactor, Movement->GetMaxBrakingDeceleration()).Size2D();
+    }
+    if (Ground.bDriven && Alignment < 0.0f)
+    {
+        const FVector Drive = Intent * FMath::Max<float>(FactState.Acceleration.Size2D(), FactState.MaxAcceleration * 0.1f);
+        Ground.PivotDistance = UAnimCharacterMovementLibrary::PredictGroundMovementPivotLocation(
+            Drive, FactState.Velocity, Movement->GroundFriction).Size2D();
+    }
 }

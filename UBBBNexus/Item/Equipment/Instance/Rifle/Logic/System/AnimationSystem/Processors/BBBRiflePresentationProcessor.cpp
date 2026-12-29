@@ -53,19 +53,21 @@ void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
     const bool bMirror = !Context.bCausal;
 
     // 按轨道名选择角色槽位. 同一槽位在本地控制和镜像路径使用不同的输入包.
-    for (const FSlotAnimationTrack &Track : Montage->SlotAnimTracks)
+    // 双轨动作只提交一次 引擎会一起播放全部轨道
+    if (!Montage->SlotAnimTracks.IsEmpty())
     {
+        const FSlotAnimationTrack &Track = Montage->SlotAnimTracks[0];
         const EBBBCharacterMontageSlot Slot = ABBBCharacter::ClassifyMontageSlot(Track.SlotName);
         if (Slot == EBBBCharacterMontageSlot::FullBody)
         {
             if (bMirror)
             {
                 Context.Character.SubmitInput(FBBBFullBodyMontageAuthorityFactPacket{Montage});
-                continue;
+                return;
             }
 
             Context.Character.SubmitInput(FBBBFullBodyMontageLocalControlPacket{Montage});
-            continue;
+            return;
         }
 
         if (Slot == EBBBCharacterMontageSlot::UpperBody)
@@ -73,11 +75,11 @@ void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
             if (bMirror)
             {
                 Context.Character.SubmitInput(FBBBUpperBodyMontageAuthorityFactPacket{Montage});
-                continue;
+                return;
             }
 
             Context.Character.SubmitInput(FBBBUpperBodyMontageLocalControlPacket{Montage});
-            continue;
+            return;
         }
 
         if (Slot == EBBBCharacterMontageSlot::FullBodyAdditivePreAim)
@@ -85,11 +87,11 @@ void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
             if (bMirror)
             {
                 Context.Character.SubmitInput(FBBBFullBodyAdditivePreAimMontageAuthorityFactPacket{Montage});
-                continue;
+                return;
             }
 
             Context.Character.SubmitInput(FBBBFullBodyAdditivePreAimMontageLocalControlPacket{Montage});
-            continue;
+            return;
         }
 
         if (Slot == EBBBCharacterMontageSlot::UpperBodyAdditive)
@@ -97,11 +99,11 @@ void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
             if (bMirror)
             {
                 Context.Character.SubmitInput(FBBBUpperBodyAdditiveMontageAuthorityFactPacket{Montage});
-                continue;
+                return;
             }
 
             Context.Character.SubmitInput(FBBBUpperBodyAdditiveMontageLocalControlPacket{Montage});
-            continue;
+            return;
         }
 
         if (Slot == EBBBCharacterMontageSlot::AdditiveHitReact)
@@ -109,11 +111,11 @@ void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
             if (bMirror)
             {
                 Context.Character.SubmitInput(FBBBAdditiveHitReactMontageAuthorityFactPacket{Montage});
-                continue;
+                return;
             }
 
             Context.Character.SubmitInput(FBBBAdditiveHitReactMontageLocalControlPacket{Montage});
-            continue;
+            return;
         }
 
         ensureMsgf(false, TEXT("装备蒙太奇使用未注册角色槽位 %s"), *Track.SlotName.ToString());

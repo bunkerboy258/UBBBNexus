@@ -5,10 +5,32 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/LifeSystem/DomainData/Definitions/BBBCharacterLifePhase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Config/BBBEquipmentType.h"
+#include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionAnimSet.h"
 #include "BBBCharacterAnimationFactState.generated.h"
 
 class UAnimSequence;
 class UBBBLocomotionAnimSet;
+
+/** 同一帧的地面运动采样 由角色的所有表现层共用 */
+struct FBBBGroundMotion
+{
+    float Speed = 0.0f;
+    float Travel = 0.0f;
+    float StopDistance = 0.0f;
+    float PivotDistance = 0.0f;
+    float InputAngle = 0.0f;
+    float VelocityAngle = 0.0f;
+    float DrivenSeconds = 0.0f;
+    float ReleaseSpeed = 0.0f;
+    float FireHold = 0.0f;
+    bool bDriven = false;
+    bool bReversing = false;
+    bool bReset = true;
+    bool bReleasedSprint = false;
+    bool bReleasedRun = false;
+    EBBBLocomotionDirection4 Cardinal = EBBBLocomotionDirection4::Forward;
+    EBBBLocomotionDirection8 Direction = EBBBLocomotionDirection8::Forward;
+};
 
 /** 游戏线程维护并提交给动画实例的角色动画事实状态 */
 USTRUCT()
@@ -68,10 +90,6 @@ struct FBBBCharacterAnimationFactState final
     UPROPERTY(Transient)
     FVector Velocity = FVector::ZeroVector;
 
-    /** 移动组件上次更新速度 */
-    UPROPERTY(Transient)
-    FVector LastUpdateVelocity = FVector::ZeroVector;
-
     /** 脚底节点的基座补偿量 包含世界锚点的水平回移及坡面无法解释的高度增量 */
     FVector FootBaseTranslationDelta = FVector::ZeroVector;
 
@@ -101,14 +119,6 @@ struct FBBBCharacterAnimationFactState final
     UPROPERTY(Transient)
     FVector MovementInput = FVector::ZeroVector;
 
-    /** 移动输入方向附近的第一处阻挡面世界法线 未命中时为零 */
-    UPROPERTY(Transient)
-    FVector BlockingSurfaceNormal = FVector::ZeroVector;
-
-    /** 沿第一阻挡面移动时附近的第二处阻挡面世界法线 未命中时为零 */
-    UPROPERTY(Transient)
-    FVector SecondaryBlockingSurfaceNormal = FVector::ZeroVector;
-
     /** 角色当前是否跑步 */
     UPROPERTY(Transient)
     bool bIsRunning = false;
@@ -131,41 +141,13 @@ struct FBBBCharacterAnimationFactState final
     UPROPERTY(Transient)
     TEnumAsByte<EMovementMode> MovementMode = MOVE_None;
 
-    /** 地面摩擦力 */
-    UPROPERTY(Transient)
-    float GroundFriction = 0.0f;
-
-    /** 制动摩擦力 */
-    UPROPERTY(Transient)
-    float BrakingFriction = 0.0f;
-
-    /** 制动摩擦力倍率 */
-    UPROPERTY(Transient)
-    float BrakingFrictionFactor = 0.0f;
-
-    /** 行走制动减速度 */
-    UPROPERTY(Transient)
-    float BrakingDecelerationWalking = 0.0f;
-
     /** 当前移动模式使用的速度上限 */
     UPROPERTY(Transient)
     float MaxSpeed = 0.0f;
 
-    /** 移动组件制动积分使用的子步间隔 */
-    UPROPERTY(Transient)
-    float BrakingSubStepTime = 0.0f;
-
-    /** 当前重力加速度 */
-    UPROPERTY(Transient)
-    float GravityZ = 0.0f;
-
     /** 角色到地面的距离 */
     UPROPERTY(Transient)
     float GroundDistance = -1.0f;
-
-    /** 是否使用独立制动摩擦力 */
-    UPROPERTY(Transient)
-    bool bUseSeparateBrakingFriction = false;
 
     /** 是否正在地面移动 */
     UPROPERTY(Transient)
@@ -175,9 +157,8 @@ struct FBBBCharacterAnimationFactState final
     UPROPERTY(Transient)
     bool bIsCrouching = false;
 
-    /** 当前是否处于自由移动朝向模式 (CMC bOrientRotationToMovement) */
-    UPROPERTY(Transient)
-    bool bOrientRotationToMovement = true;
+    /** 地面运动和转向预测 */
+    FBBBGroundMotion Ground;
 
     /** 已绑定武器动画实例 */
     bool bWeaponAnimationBound = false;
@@ -198,6 +179,10 @@ struct FBBBCharacterAnimationFactState final
     /** 当前枪口在角色 hand_r 骨骼空间中的变换 获取失败时为单位变换 */
     UPROPERTY(Transient)
     FTransform MuzzleTransformHandRSpace = FTransform::Identity;
+
+    /** 最近一次采集枪口时的主手实例代次 */
+    UPROPERTY(Transient)
+    uint64 MuzzleGeneration = 0;
 
     /** 本帧是否成功采集有效枪口 获取失败时禁用瞄准求解 */
     UPROPERTY(Transient)

@@ -4,6 +4,8 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/PoseSnapshot.h"
+#include "Animation/AnimExecutionContext.h"
+#include "Animation/AnimNodeReference.h"
 #include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionAnimSet.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/DomainData/Definitions/BBBCharacterPhysicalPhase.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AnimationSystem/DomainData/States/BBBCharacterAnimationFactState.h"
@@ -45,24 +47,6 @@ class ABBB_EVAC_API UBBBAnimInstance : public UAnimInstance
     friend class FBBBCharacterGetUpAnimationProcessor;
 
 public:
-    /** @return 本次快照是否为地面静止瞄准 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool IsStationaryAim() const;
-
-    /** @return 当前是否处于自由朝向移动模式（非瞄准且非开火时随移动方向转向） */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool IsOrientToMovement() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->bSourceOrientToMovement;
-    }
-
-    /** @return 当前是否处于视角扫射朝向模式（瞄准或开火时面向视角） */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool IsStrafeFacing() const
-    {
-        return !IsOrientToMovement();
-    }
-
     /** @return 角色身体朝向与目标视角水平夹角是否处于给定前向扇区内 */
     UFUNCTION(BlueprintPure, Category = "Aiming", meta = (BlueprintThreadSafe))
     bool IsFacingWithinAimCone(float MaxAngleDegrees = 75.0f) const;
@@ -71,50 +55,135 @@ public:
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     bool IsMoving() const
     {
-        return GetBBBMainAnimInstanceThreadSafe()->bIsMoving;
+        return GetBBBMainAnimInstanceThreadSafe()->Ground.bDriven;
     }
 
     /** @return 当前水平移动速度（cm/s） */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     float GetSpeed2D() const
     {
-        return GetBBBMainAnimInstanceThreadSafe()->Speed2D;
+        return GetBBBMainAnimInstanceThreadSafe()->Ground.Speed;
     }
 
     /** @return 相对角色朝向的水平移动角（度，[-180, 180]） */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     float GetLocomotionAngle() const
     {
-        return GetBBBMainAnimInstanceThreadSafe()->LocomotionAngle;
+        return GetBBBMainAnimInstanceThreadSafe()->Ground.VelocityAngle;
     }
 
-    /** @return 相对当前选定循环片段基准角的残余扭曲角（度，供 OrientationWarping 使用） */
+    /** @return 当前步态是否需要 4 向方向扭曲（8 向实拍自动关闭） */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool ShouldUseOrientationWarping() const;
+
+    /** @return 相对当前 4 向循环基准角的残余扭曲角（度，供 OrientationWarping 使用） */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     float GetOrientationWarpingAngle() const
     {
         return GetBBBMainAnimInstanceThreadSafe()->OrientationWarpingAngle;
     }
 
-    /** @return 匹配当前速度与步态基准速度的循环播放倍率 */
+    /** @return 切换循环片段时的支撑脚相位对齐入点时间（秒） */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    float GetCyclePlayRate() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->CyclePlayRate;
-    }
+    float GetCycleStartTime() const;
 
-    /** @return 静止扫射态视角偏角超过阈值时请求原地转身 */
+    /** @return 匹配当前地面速度与步态周期的循环播放倍率 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool ShouldTurnInPlace() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->bShouldTurnInPlace;
-    }
+    float GetCyclePlayRate() const;
 
-    /** @return 移动中输入急剧反向时请求折返急停 */
+    /** @return 低速起步 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool ShouldPivot() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->bShouldPivot;
-    }
+    bool GroundToStart() const;
+
+    /** @return 持续移动或打断恢复 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool GroundToCycle() const;
+
+    /** @return 松开移动 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool GroundToStop() const;
+
+    /** @return 结束收步 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool GroundToIdle() const;
+
+    /** @return 快速反向 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool GroundToPivot() const;
+
+    /** @return 播放倍率未覆盖的步幅比例 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    float GetStrideScale() const;
+
+    /** @return 网格局部空间的步幅方向 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    FVector GetStrideDirection() const;
+
+    /** @return 地面脚部约束权重 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    float GetFootPlacementAlpha() const;
+
+    /**
+     * 选择起步采样 片段与时间由当前蓝图节点保存
+     * @param Context	动画更新上下文
+     * @param Node		当前序列求值器
+     * @return 无
+     */
+    UFUNCTION(BlueprintCallable, Category = "Locomotion|Start", meta = (BlueprintThreadSafe))
+    void SetupGroundStart(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
+
+    /**
+     * 推进起步采样 片段与时间由当前蓝图节点保存
+     * @param Context	动画更新上下文
+     * @param Node		当前序列求值器
+     * @return 无
+     */
+    UFUNCTION(BlueprintCallable, Category = "Locomotion|Start", meta = (BlueprintThreadSafe))
+    void UpdateGroundStart(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
+
+    /**
+     * 选择急停采样 片段与时间由当前蓝图节点保存
+     * @param Context	动画更新上下文
+     * @param Node		当前序列求值器
+     * @return 无
+     */
+    UFUNCTION(BlueprintCallable, Category = "Locomotion|Stop", meta = (BlueprintThreadSafe))
+    void SetupGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
+
+    /**
+     * 推进急停采样 片段与时间由当前蓝图节点保存
+     * @param Context	动画更新上下文
+     * @param Node		当前序列求值器
+     * @return 无
+     */
+    UFUNCTION(BlueprintCallable, Category = "Locomotion|Stop", meta = (BlueprintThreadSafe))
+    void UpdateGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
+
+    /**
+     * 选择急转采样 片段与时间由当前蓝图节点保存
+     * @param Context	动画更新上下文
+     * @param Node		当前序列求值器
+     * @return 无
+     */
+    UFUNCTION(BlueprintCallable, Category = "Locomotion|Pivot", meta = (BlueprintThreadSafe))
+    void SetupGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
+
+    /**
+     * 推进急转采样 片段与时间由当前蓝图节点保存
+     * @param Context	动画更新上下文
+     * @param Node		当前序列求值器
+     * @return 无
+     */
+    UFUNCTION(BlueprintCallable, Category = "Locomotion|Pivot", meta = (BlueprintThreadSafe))
+    void UpdateGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
+
+    /** @return 指定子状态机当前处于目标叶状态且其非循环序列即将播完或达到上限时长 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool IsNestedStateSequenceNearlyDone(
+        FName MachineName,
+        FName StateName,
+        float RemainingThreshold = 0.18f,
+        float MaxElapsedSeconds = 0.0f) const;
 
     /** @return 是否处于起跳上升阶段 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
@@ -153,23 +222,23 @@ public:
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     UAnimSequence *SelectIdleSequence() const;
 
-    /** @return 原地转身播放序列（90/180 左右，按状态锁存） */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    UAnimSequence *SelectTurnInPlaceSequence() const;
-
     /** @return 起步播放序列（按进入移动瞬间方向锁存） */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     UAnimSequence *SelectStartSequence() const;
 
-    /** @return 循环移动播放序列（自由朝向前向 / 扫射 8 向 / 蹲伏 4 向 / 冲刺） */
+    /** @return 单路循环移动播放序列（8 向优先，无斜向时自动退回 4 向） */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     UAnimSequence *SelectCycleSequence() const;
 
-    /** @return 折返急停播放序列（按触发瞬间方向锁存） */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    UAnimSequence *SelectPivotSequence() const;
+    /** @return 当前是否处于持枪射击或瞄准的有效朝向 */
+    UFUNCTION(BlueprintPure, Category = "Equipment", meta = (BlueprintThreadSafe))
+    bool IsWeaponReady() const;
 
-    /** @return 停步播放序列（按停止瞬间方向锁存） */
+    /** @return 当前是否应使用战斗抵肩瞄准动画（瞄准中或非冲刺开火及其 0.5s 停留期） */
+    UFUNCTION(BlueprintPure, Category = "Equipment", meta = (BlueprintThreadSafe))
+    bool IsCombatAimPose() const;
+
+    /** @return 停步播放序列（按停止瞬间方向与步相锁存） */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     UAnimSequence *SelectStopSequence() const;
 
@@ -196,24 +265,6 @@ public:
     /** @return 滑铲退出序列（按退出瞬间蹲伏与速度/步态锁存） */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     UAnimSequence *SelectSlideExitSequence() const;
-
-    /**
-     * @param Current        刷新后的速度
-     * @param Previous       刷新前缓存的速度
-     * @param DeltaTime      本次动画更新时间
-     * @return 按本次采样间隔换算的世界加速度
-     */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    static FVector CalculateVelocityAcceleration(FVector Current, FVector Previous, double DeltaTime);
-
-    /**
-     * @param Landing        落地前缓存的速度
-     * @param Threshold      重落地垂直速度阈值
-     * @param bHeavy         选择重落地或轻落地
-     * @return 落地速度是否属于指定区间
-     */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    static bool MatchesLandingSpeed(FVector Landing, double Threshold, bool bHeavy);
 
     /** @return 本帧是否已绑定武器动画实例 */
     UFUNCTION(BlueprintPure, Category = "WeaponHandling", meta = (BlueprintThreadSafe))
@@ -288,10 +339,6 @@ public:
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     FVector SourceVelocity = FVector::ZeroVector;
 
-    /** 移动组件上一次更新后的世界速度 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    FVector SourceLastUpdateVelocity = FVector::ZeroVector;
-
     /** 世界脚印的水平回移与移动基座的垂直骨盆补偿 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     FVector SourceFootBaseTranslationDelta = FVector::ZeroVector;
@@ -316,50 +363,13 @@ public:
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     FVector SourceMovementInput = FVector::ZeroVector;
 
-    /** 移动输入方向附近的第一处阻挡面世界法线 未命中时为零 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    FVector SourceBlockingSurfaceNormal = FVector::ZeroVector;
-
-    /** 沿第一阻挡面移动时附近的第二处阻挡面世界法线 未命中时为零 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    FVector SourceSecondaryBlockingSurfaceNormal = FVector::ZeroVector;
-
-
     /** 本帧引擎移动模式 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     TEnumAsByte<EMovementMode> SourceMovementMode = MOVE_None;
 
-    /** 本帧地面摩擦力 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    float SourceGroundFriction = 0.0f;
-
-    /** 本帧制动摩擦力 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    float SourceBrakingFriction = 0.0f;
-
-    /** 本帧制动摩擦系数 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    float SourceBrakingFrictionFactor = 0.0f;
-
-    /** 本帧行走制动减速度 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    float SourceBrakingDecelerationWalking = 0.0f;
-
     /** 当前移动模式在本帧使用的速度上限 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     float SourceMaxSpeed = 0.0f;
-
-    /** 移动组件制动积分使用的子步间隔 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    float SourceBrakingSubStepTime = 0.0f;
-
-    /** 是否使用独立制动摩擦力 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    bool bSourceUseSeparateBrakingFriction = false;
-
-    /** 本帧重力加速度 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    float SourceGravityZ = 0.0f;
 
     /** 本帧是否在地面移动 */
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
@@ -369,12 +379,8 @@ public:
     UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
     bool bSourceCrouching = false;
 
-    /** 本帧是否处于自由朝向移动模式 */
-    UPROPERTY(BlueprintReadOnly, Transient, Category = "Animation|Facts")
-    bool bSourceOrientToMovement = true;
-
 protected:
-    /** 工作线程更新躯干倾斜平滑量 */
+    /** 工作线程更新纯状态机运动派生状态 */
     virtual void NativeThreadSafeUpdateAnimation(float DeltaSeconds) override;
 
 public:
@@ -396,7 +402,7 @@ public:
         {
             return false;
         }
-        return !IsSprinting() && Main->SourceMaxSpeed >= 320.0f;
+        return !IsSprinting();
     }
 
     /** @return 角色动画层是否处于站立冲刺档位 仅实际速度上限满足冲刺步幅时进入 */
@@ -404,7 +410,7 @@ public:
     bool IsSprinting() const
     {
         const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-        return Main->bSourceSprinting && !Main->bSourceCrouching && Main->SourceMaxSpeed >= 580.0f;
+        return Main->bSourceSprinting && !Main->bSourceCrouching;
     }
 
     /** @return 角色是否处于站立跑步或冲刺档位 */
@@ -412,20 +418,6 @@ public:
     bool IsRunningOrSprinting() const
     {
         return IsRunning() || IsSprinting();
-    }
-
-    /** @return 平滑后的横向压弯倾斜角 范围 [-20, 20] 匹配 BS_MM_Rifle_Jog_Leans */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    float GetLeanAngle() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->LeanAngle;
-    }
-
-    /** @return 当前躯干倾斜叠加权重 [0, 1] */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    float GetLeanAlpha() const
-    {
-        return GetBBBMainAnimInstanceThreadSafe()->LeanAlpha;
     }
 
     /** @return 角色是否正在滑铲 */
@@ -628,6 +620,9 @@ private:
     /** 角色动画系统发布的已有开火输入快照 */
     bool bSourceFire = false;
 
+    /** 短按也要让抬枪动作完成 连按时保持同一姿势 */
+    float FirePoseRemaining = 0.0f;
+
     /** 角色动画系统发布的父骨骼空间右腕旋转增量 */
     UPROPERTY(Transient)
     FRotator SourceRightHandGripRotationOffset = FRotator::ZeroRotator;
@@ -696,48 +691,18 @@ private:
     UPROPERTY(Transient)
     bool bSourceSprinting = false;
 
-    /** 平滑后的横向压弯倾斜角 单位度 范围 [-20, 20] */
-    float LeanAngle = 0.0f;
+    /** 地面运动事实由动画系统一次发布 */
+    FBBBGroundMotion Ground;
+    float GetCycleReferenceSpeed() const;
+    bool IsRightFootUp() const;
+    UAnimSequence *SelectPivotSequence() const;
 
-    /** 平滑后的躯干倾斜叠加权重 */
-    float LeanAlpha = 0.0f;
-
-    /** 上一帧水平速度 用于计算帧间加速度 */
-    FVector PreviousPlanarVelocity = FVector::ZeroVector;
-
-    /** 是否已初始化倾斜采样基准 */
-    bool bLeanInitialized = false;
-
-    /** 纯状态机工作线程派生运动状态 */
-    float Speed2D = 0.0f;
-    bool bIsMoving = false;
-    bool bPreviousMoving = false;
     bool bPreviousSliding = false;
-    bool bPreviousTurnInPlace = false;
-    bool bPreviousPivot = false;
-    bool bShouldTurnInPlace = false;
-    bool bShouldPivot = false;
-    bool bSlideUseRightFoot = false;
-    float LocomotionAngle = 0.0f;
-    float LastLocomotionAngle = 0.0f;
-    float InputAngle = 0.0f;
     float OrientationWarpingAngle = 0.0f;
-    float CyclePlayRate = 1.0f;
     float AimOffsetYaw = 0.0f;
     float AimOffsetPitch = 0.0f;
     float AimOffsetAlpha = 0.0f;
-    EBBBLocomotionDirection8 Direction8 = EBBBLocomotionDirection8::Forward;
-    EBBBLocomotionDirection4 Direction4 = EBBBLocomotionDirection4::Forward;
 
-    /** 一次性状态进入瞬间锁存序列（避免播放中因微小抖动切段） */
-    UPROPERTY(Transient)
-    TObjectPtr<UAnimSequence> LatchedTurnInPlaceSequence = nullptr;
-    UPROPERTY(Transient)
-    TObjectPtr<UAnimSequence> LatchedStartSequence = nullptr;
-    UPROPERTY(Transient)
-    TObjectPtr<UAnimSequence> LatchedPivotSequence = nullptr;
-    UPROPERTY(Transient)
-    TObjectPtr<UAnimSequence> LatchedStopSequence = nullptr;
     UPROPERTY(Transient)
     TObjectPtr<UAnimSequence> LatchedSlideEntrySequence = nullptr;
     UPROPERTY(Transient)

@@ -1,20 +1,9 @@
 #include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionAnimSet.h"
 #include "Animation/AnimSequence.h"
 
-UAnimSequence *FBBBLocomotionCardinal4::Select(const EBBBLocomotionDirection4 Direction) const
+bool FBBBLocomotionDirectional8::HasDiagonals() const
 {
-    switch (Direction)
-    {
-    case EBBBLocomotionDirection4::Backward:
-        return Backward ? Backward.Get() : Forward.Get();
-    case EBBBLocomotionDirection4::Left:
-        return Left ? Left.Get() : Forward.Get();
-    case EBBBLocomotionDirection4::Right:
-        return Right ? Right.Get() : Forward.Get();
-    case EBBBLocomotionDirection4::Forward:
-    default:
-        return Forward.Get();
-    }
+    return ForwardLeft && ForwardRight && BackwardLeft && BackwardRight;
 }
 
 UAnimSequence *FBBBLocomotionDirectional8::Select(const EBBBLocomotionDirection8 Direction) const

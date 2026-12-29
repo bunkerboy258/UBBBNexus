@@ -24,19 +24,19 @@ struct FBBBCharacterLocomotionConfig
 
     /** 前进 侧移 后退方向的行走速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (DisplayName = "行走速度"))
-    FVector WalkSpeeds = FVector(200.0f, 180.0f, 150.0f);
+    FVector WalkSpeeds = FVector(190.0f, 170.0f, 155.0f);
 
     /** 前进 侧移 后退方向的奔跑速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (DisplayName = "奔跑速度"))
-    FVector RunSpeeds = FVector(500.0f, 350.0f, 300.0f);
+    FVector RunSpeeds = FVector(510.0f, 400.0f, 340.0f);
 
     /** 前进 侧移 后退方向的冲刺速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (DisplayName = "冲刺速度"))
-    FVector SprintSpeeds = FVector(700.0f, 500.0f, 400.0f);
+    FVector SprintSpeeds = FVector(720.0f, 540.0f, 420.0f);
 
     /** 前进 侧移 后退方向的蹲伏速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (DisplayName = "蹲伏速度"))
-    FVector CrouchSpeeds = FVector(225.0f, 200.0f, 180.0f);
+    FVector CrouchSpeeds = FVector(165.0f, 150.0f, 135.0f);
 
     /** 将移动方向绝对角映射为前进 侧移 后退插值区间的官方曲线 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (DisplayName = "侧移速度映射曲线"))
@@ -52,31 +52,31 @@ struct FBBBCharacterLocomotionConfig
 
     /** 地面移动基础最大加速度（步行与奔跑，以及冲刺低速端） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|加速度", meta = (ClampMin = "0.0", DisplayName = "最大加速度"))
-    float MaxAcceleration = 800.0f;
+    float MaxAcceleration = 2100.0f;
 
     /** 冲刺达到高速端时的最小加速度（对齐 GASP 300..700 -> 800..300 惯性弧线） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|加速度", meta = (ClampMin = "0.0", DisplayName = "冲刺高速最小加速度"))
-    float SprintMinAcceleration = 300.0f;
+    float SprintMinAcceleration = 1250.0f;
 
     /** 无移动输入松手刹停时的地面制动减速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|制动", meta = (ClampMin = "0.0", DisplayName = "制动减速度"))
-    float BrakingDeceleration = 2000.0f;
+    float BrakingDeceleration = 1550.0f;
 
     /** 保持移动输入转向/变向时的地面制动减速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|制动", meta = (ClampMin = "0.0", DisplayName = "输入中制动减速度"))
-    float BrakingDecelerationWithInput = 500.0f;
+    float BrakingDecelerationWithInput = 850.0f;
 
     /** 地面移动基础摩擦（步行与奔跑，以及冲刺低速端） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|摩擦力", meta = (ClampMin = "0.0", DisplayName = "地面摩擦力"))
-    float GroundFriction = 5.0f;
+    float GroundFriction = 4.5f;
 
     /** 冲刺达到高速端时的最小地面摩擦（对齐 GASP 0..500 -> 5.0..3.0） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|摩擦力", meta = (ClampMin = "0.0", DisplayName = "冲刺高速最小摩擦力"))
-    float SprintMinGroundFriction = 3.0f;
+    float SprintMinGroundFriction = 2.75f;
 
     /** 无加速度刹停时使用的独立制动摩擦 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|摩擦力", meta = (ClampMin = "0.0", DisplayName = "制动摩擦力"))
-    float BrakingFriction = 3.0f;
+    float BrakingFriction = 2.0f;
 
     /** 制动摩擦倍率 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|摩擦力", meta = (ClampMin = "0.0", DisplayName = "制动摩擦系数"))
@@ -112,7 +112,7 @@ struct FBBBCharacterLocomotionConfig
 
     /** 制动子步最大时间 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|角色移动组件", meta = (ClampMin = "0.0166", ClampMax = "0.05", DisplayName = "制动子步长"))
-    float BrakingSubStepTime = 0.03f;
+    float BrakingSubStepTime = 0.016f;
 
     /** 站立胶囊半径 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|碰撞", meta = (ClampMin = "0.0", DisplayName = "胶囊体半径"))

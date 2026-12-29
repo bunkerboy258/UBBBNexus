@@ -4,64 +4,102 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Animation/BBBEquipmentAnimInstance.h"
 #include "Animation/AimOffsetBlendSpace.h"
+#include "Animation/AnimClassInterface.h"
+#include "AnimDistanceMatchingLibrary.h"
+#include "AnimExecutionContextLibrary.h"
+#include "AnimNodes/AnimNode_SequenceEvaluator.h"
+#include "SequenceEvaluatorLibrary.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimNode_AssetPlayerBase.h"
+#include "Animation/AnimNode_StateMachine.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSequenceBase.h"
+#include "Animation/Skeleton.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionAnimSet.h"
 
 namespace
 {
-float ComputeRelativePlanarAngle(const FVector &PlanarVector, const float ActorYaw)
+const FName DistanceCurve(TEXT("Distance"));
+
+FSequenceEvaluatorReference AsEvaluator(const FAnimNodeReference &Node)
 {
-    if (PlanarVector.SizeSquared2D() <= 1.0e-4f)
-    {
-        return 0.0f;
-    }
-    const float VectorYaw = FMath::RadiansToDegrees(FMath::Atan2(PlanarVector.Y, PlanarVector.X));
-    return FMath::FindDeltaAngleDegrees(ActorYaw, VectorYaw);
-}
+    EAnimNodeReferenceConversionResult Result;
+    return USequenceEvaluatorLibrary::ConvertToSequenceEvaluator(Node, Result);
 }
 
-bool UBBBAnimInstance::IsStationaryAim() const
+void SetGroundSequence(const FAnimNodeReference &Node, UAnimSequence *Sequence)
 {
-    const UBBBAnimInstance* Main = GetBBBMainAnimInstanceThreadSafe();
-    return Main->bSourceAiming && Main->bSourceMovingOnGround
-        && Main->SourceVelocity.SizeSquared() == 0.0 && Main->SourceMovementInput.SizeSquared() == 0.0;
+    const auto Player = AsEvaluator(Node);
+    USequenceEvaluatorLibrary::SetSequence(Player, Sequence);
+    USequenceEvaluatorLibrary::SetExplicitTime(Player, 0.0f);
+}
+
+void MatchRemaining(const FSequenceEvaluatorReference &Player, float Remaining)
+{
+    const float Previous = USequenceEvaluatorLibrary::GetAccumulatedTime(Player);
+    UAnimDistanceMatchingLibrary::DistanceMatchToTarget(Player, Remaining, DistanceCurve);
+    if (USequenceEvaluatorLibrary::GetAccumulatedTime(Player) < Previous)
+    {
+        USequenceEvaluatorLibrary::SetExplicitTime(Player, Previous);
+    }
+}
+
+EBBBLocomotionDirection8 Direction4ToDirection8(const EBBBLocomotionDirection4 Dir4)
+{
+    switch (Dir4)
+    {
+    case EBBBLocomotionDirection4::Left:     return EBBBLocomotionDirection8::Left;
+    case EBBBLocomotionDirection4::Right:    return EBBBLocomotionDirection8::Right;
+    case EBBBLocomotionDirection4::Backward: return EBBBLocomotionDirection8::Backward;
+    case EBBBLocomotionDirection4::Forward:
+    default:                                 return EBBBLocomotionDirection8::Forward;
+    }
+}
+
+UAnimSequence *PickDirection(const FBBBLocomotionDirectional8 &Clips, float Angle)
+{
+    if (Clips.HasDiagonals())
+    {
+        return Clips.Select(UBBBLocomotionAnimSet::SelectDirection8(Angle, EBBBLocomotionDirection8::Forward, 0.0f));
+    }
+    if (!Clips.Backward)
+    {
+        if (FMath::Abs(Angle) > 22.5f)
+        {
+            return Clips.Select(Angle < 0.0f ? EBBBLocomotionDirection8::ForwardLeft : EBBBLocomotionDirection8::ForwardRight);
+        }
+        return Clips.Forward.Get();
+    }
+    return Clips.Select(Direction4ToDirection8(UBBBLocomotionAnimSet::SelectDirection4(Angle, EBBBLocomotionDirection4::Forward, 0.0f)));
+}
 }
 
 bool UBBBAnimInstance::IsFacingWithinAimCone(const float MaxAngleDegrees) const
 {
-    const UBBBAnimInstance* Main = GetBBBMainAnimInstanceThreadSafe();
+    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
     const float DeltaYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(
         Main->SourceActorRotation.Yaw,
         Main->SourceFacingWorld.Yaw));
     return DeltaYaw <= FMath::Max(MaxAngleDegrees, 0.0f);
 }
 
-FVector UBBBAnimInstance::CalculateVelocityAcceleration(FVector Current, FVector Previous, double DeltaTime)
-{
-    return (Current - Previous) / FMath::Max(DeltaTime, 0.001);
-}
-
-bool UBBBAnimInstance::MatchesLandingSpeed(FVector Landing, double Threshold, bool bHeavy)
-{
-    constexpr double MinLightLandDownwardSpeed = 140.0;
-    const double DownwardSpeed = -Landing.Z;
-    const double Limit = FMath::Abs(Threshold);
-    if (bHeavy)
-    {
-        return DownwardSpeed >= Limit;
-    }
-    return DownwardSpeed >= MinLightLandDownwardSpeed && DownwardSpeed < Limit;
-}
-
 UAimOffsetBlendSpace *UBBBAnimInstance::GetCurrentAimOffset() const
 {
     const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-    return (Main && Main->SourceLocomotionAnimSet) ? Main->SourceLocomotionAnimSet->AimOffset.Get() : nullptr;
+    const UBBBLocomotionAnimSet *Set = Main ? Main->SourceLocomotionAnimSet.Get() : nullptr;
+    if (!Set)
+    {
+        return nullptr;
+    }
+    if (Main->bSourceCrouching && Set->CrouchAimOffset)
+    {
+        return Set->CrouchAimOffset.Get();
+    }
+    return Set->AimOffset.Get();
 }
 
 UAnimSequence *UBBBAnimInstance::SelectIdleSequence() const
@@ -72,98 +110,324 @@ UAnimSequence *UBBBAnimInstance::SelectIdleSequence() const
     {
         return nullptr;
     }
-    if (Main->bSourceCrouching && Set->CrouchIdle)
+    const bool bCombatAim = Main->IsCombatAimPose();
+    if (Main->bSourceCrouching)
     {
-        return Set->CrouchIdle.Get();
+        if (bCombatAim && Set->CrouchAimIdle)
+        {
+            return Set->CrouchAimIdle.Get();
+        }
+        if (Set->CrouchIdle)
+        {
+            return Set->CrouchIdle.Get();
+        }
     }
-    if (Main->IsStrafeFacing() && Set->AimIdle)
+    if (bCombatAim && Set->AimIdle)
     {
         return Set->AimIdle.Get();
     }
     return Set->StandIdle.Get();
 }
 
-UAnimSequence *UBBBAnimInstance::SelectTurnInPlaceSequence() const
-{
-    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-    if (Main && Main->LatchedTurnInPlaceSequence)
-    {
-        return Main->LatchedTurnInPlaceSequence.Get();
-    }
-    return SelectIdleSequence();
-}
-
 UAnimSequence *UBBBAnimInstance::SelectStartSequence() const
 {
-    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-    if (Main && Main->LatchedStartSequence)
-    {
-        return Main->LatchedStartSequence.Get();
-    }
-    return SelectCycleSequence();
-}
-
-UAnimSequence *UBBBAnimInstance::SelectCycleSequence() const
-{
-    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-    const UBBBLocomotionAnimSet *Set = Main ? Main->SourceLocomotionAnimSet.Get() : nullptr;
+    const auto *Set = SourceLocomotionAnimSet.Get();
     if (!Set)
     {
         return nullptr;
     }
-    if (Main->bSourceCrouching)
-    {
-        const EBBBLocomotionDirection4 Dir = Main->IsOrientToMovement() ? EBBBLocomotionDirection4::Forward : Main->Direction4;
-        if (UAnimSequence *Seq = Set->CrouchCycles.Select(Dir))
-        {
-            return Seq;
-        }
-        return Set->CrouchIdle ? Set->CrouchIdle.Get() : Set->StandIdle.Get();
-    }
-    if (Main->IsSprinting() && Set->SprintCycle)
-    {
-        return Set->SprintCycle.Get();
-    }
-    const EBBBLocomotionDirection8 Dir = Main->IsOrientToMovement() ? EBBBLocomotionDirection8::Forward : Main->Direction8;
-    if (Main->IsRunning())
-    {
-        if (UAnimSequence *Seq = Set->JogCycles.Select(Dir))
-        {
-            return Seq;
-        }
-    }
-    if (Main->IsStrafeFacing())
-    {
-        if (UAnimSequence *Seq = Set->AimWalkCycles.Select(Dir))
-        {
-            return Seq;
-        }
-    }
-    if (UAnimSequence *Seq = Set->WalkCycles.Select(Dir))
-    {
-        return Seq;
-    }
-    return Set->StandIdle.Get();
+    const bool bAim = IsCombatAimPose();
+    const auto &Clips = bSourceCrouching ? (bAim && Set->CrouchAimStarts.Forward ? Set->CrouchAimStarts : Set->CrouchStarts)
+        : IsSprinting() ? Set->SprintStarts
+        : IsRunning() ? (bAim && Set->JogAimStarts.Forward ? Set->JogAimStarts : Set->JogStarts)
+        : bAim && Set->AimWalkStarts.Forward ? Set->AimWalkStarts : Set->WalkStarts;
+    return PickDirection(Clips, Ground.InputAngle);
 }
 
-UAnimSequence *UBBBAnimInstance::SelectPivotSequence() const
+UAnimSequence *UBBBAnimInstance::SelectCycleSequence() const
+{
+    const auto *Main = GetBBBMainAnimInstanceThreadSafe();
+    const auto *Set = Main->SourceLocomotionAnimSet.Get();
+    if (!Set)
+    {
+        return nullptr;
+    }
+    if (IsSprinting() || IsSliding())
+    {
+        return PickDirection(Set->SprintCycles, Main->Ground.VelocityAngle);
+    }
+    const bool bAim = IsCombatAimPose();
+    const auto &Clips = Main->bSourceCrouching ? (bAim && Set->CrouchAimCycles8.Forward ? Set->CrouchAimCycles8 : Set->CrouchCycles8)
+        : IsRunning() ? (bAim && Set->JogAimCycles.Forward ? Set->JogAimCycles : Set->JogCycles)
+        : bAim && Set->AimWalkCycles.Forward ? Set->AimWalkCycles : Set->WalkCycles;
+    return Clips.Select(Main->Ground.Direction);
+}
+
+float UBBBAnimInstance::GetCycleReferenceSpeed() const
+{
+    const auto *Set = SourceLocomotionAnimSet.Get();
+    if (!Set)
+    {
+        return 1.0f;
+    }
+    if (const UAnimSequence *Cycle = SelectCycleSequence())
+    {
+        const float AuthoredSpeed = Cycle->EvaluateCurveData(TEXT("GroundSpeed"), 0.0f);
+        if (AuthoredSpeed > 1.0f)
+        {
+            return AuthoredSpeed;
+        }
+    }
+    const float Reference = bSourceCrouching ? Set->CrouchRefSpeed : IsSprinting() ? Set->SprintRefSpeed
+        : IsRunning() ? Set->JogRefSpeed : IsCombatAimPose() ? Set->AimWalkRefSpeed : Set->WalkRefSpeed;
+    return FMath::Max(Reference, 1.0f);
+}
+
+float UBBBAnimInstance::GetCycleStartTime() const
+{
+    const UAnimSequence *Sequence = SelectCycleSequence();
+    if (!Sequence || Ground.bReset)
+    {
+        return 0.0f;
+    }
+    // 采样上一帧真实脚相位 再扣除目标片段首帧相位
+    const float Previous = GetCurveValue(TEXT("StridePhase"));
+    const float Start = Sequence->EvaluateCurveData(TEXT("StridePhase"), 0.0f);
+    return FMath::Frac(2.0f + Previous - Start) * Sequence->GetPlayLength();
+}
+
+float UBBBAnimInstance::GetCyclePlayRate() const
+{
+    return FMath::Clamp(Ground.Speed / GetCycleReferenceSpeed(), 0.76f, 1.42f);
+}
+
+float UBBBAnimInstance::GetStrideScale() const
+{
+    const int32 Index = GetStateMachineIndex(TEXT("Grounded"));
+    if (Index == INDEX_NONE || GetCurrentStateName(Index) != TEXT("Cycle") || !Ground.bDriven)
+    {
+        return 1.0f;
+    }
+    return FMath::Clamp(Ground.Speed / (GetCycleReferenceSpeed() * GetCyclePlayRate()), 0.74f, 1.26f);
+}
+
+FVector UBBBAnimInstance::GetStrideDirection() const
+{
+    return SourceMeshWorldTransform.InverseTransformVectorNoScale(SourceVelocity.GetSafeNormal2D()).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+}
+
+float UBBBAnimInstance::GetFootPlacementAlpha() const
+{
+    return bSourceMovingOnGround && !Ground.bReset && !bSourceSliding && SourceLifePhase == EBBBCharacterLifePhase::Alive
+        && SourcePhysicalPhase == EBBBCharacterPhysicalPhase::Animated ? 1.0f : 0.0f;
+}
+
+bool UBBBAnimInstance::ShouldUseOrientationWarping() const
+{
+    return (Ground.bDriven || Ground.Speed > 5.0f) && bSourceMovingOnGround && !bSourceSliding;
+}
+
+bool UBBBAnimInstance::GroundToStart() const
+{
+    return Ground.bDriven && Ground.Speed < FMath::Max(85.0f, SourceMaxSpeed * 0.38f) && Ground.DrivenSeconds < 0.15f;
+}
+
+bool UBBBAnimInstance::GroundToCycle() const
+{
+    if (!Ground.bDriven || GroundToPivot())
+    {
+        return false;
+    }
+    const int32 Index = GetStateMachineIndex(TEXT("Grounded"));
+    const FName State = Index != INDEX_NONE ? GetCurrentStateName(Index) : NAME_None;
+    if (State == TEXT("Start") || State == TEXT("Pivot"))
+    {
+        const auto *Machine = GetStateMachineInstance(Index);
+        const float Elapsed = Machine ? Machine->GetCurrentStateElapsedTime() : 0.0f;
+        return Ground.bReset || IsNestedStateSequenceNearlyDone(TEXT("Grounded"), State, 0.11f)
+            || (Elapsed > 0.13f && Ground.Speed >= SourceMaxSpeed * 0.88f)
+            || Elapsed > (State == TEXT("Pivot") ? 0.50f : 0.42f);
+    }
+    return !GroundToStart();
+}
+
+bool UBBBAnimInstance::GroundToStop() const
+{
+    return !Ground.bDriven && !Ground.bReset && Ground.ReleaseSpeed >= 85.0f;
+}
+
+bool UBBBAnimInstance::GroundToIdle() const
+{
+    if (Ground.bDriven)
+    {
+        return false;
+    }
+    return Ground.bReset || Ground.ReleaseSpeed < 85.0f
+        || (Ground.Speed < 3.0f && IsNestedStateSequenceNearlyDone(TEXT("Grounded"), TEXT("Stop"), 0.075f));
+}
+
+bool UBBBAnimInstance::GroundToPivot() const
+{
+    return Ground.bReversing && SelectPivotSequence() != nullptr;
+}
+
+bool UBBBAnimInstance::IsNestedStateSequenceNearlyDone(
+    const FName MachineName,
+    const FName StateName,
+    const float RemainingThreshold,
+    const float MaxElapsedSeconds) const
 {
     const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-    if (Main && Main->LatchedPivotSequence)
+    const int32 MachineIndex = Main->GetStateMachineIndex(MachineName);
+    if (MachineIndex == INDEX_NONE)
     {
-        return Main->LatchedPivotSequence.Get();
+        return false;
     }
-    return SelectCycleSequence();
+    if (Main->GetCurrentStateName(MachineIndex) != StateName)
+    {
+        return false;
+    }
+    const FAnimNode_StateMachine *Machine = Main->GetStateMachineInstance(MachineIndex);
+    if (!Machine || Machine->GetCurrentStateElapsedTime() < 0.04f)
+    {
+        return false;
+    }
+    const FBakedAnimationStateMachine *Desc = Main->GetStateMachineInstanceDesc(MachineName);
+    if (!Desc)
+    {
+        return false;
+    }
+    const int32 StateIndex = Desc->FindStateIndex(StateName);
+    if (StateIndex == INDEX_NONE)
+    {
+        return false;
+    }
+    const FAnimNode_AssetPlayerRelevancyBase *Player =
+        Main->GetRelevantAssetPlayerInterfaceFromState(MachineIndex, StateIndex);
+    if (!Player)
+    {
+        return true;
+    }
+    const float Length = Player->GetCurrentAssetLength();
+    if (Length <= UE_KINDA_SMALL_NUMBER)
+    {
+        return true;
+    }
+    const float Elapsed = Player->GetAccumulatedTime();
+    if (MaxElapsedSeconds > UE_KINDA_SMALL_NUMBER && Elapsed >= MaxElapsedSeconds)
+    {
+        return true;
+    }
+    return (Length - Elapsed) <= FMath::Max(RemainingThreshold, 0.0f);
+}
+
+bool UBBBAnimInstance::IsWeaponReady() const
+{
+    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
+    return Main->bSourceHasMuzzle && !Main->IsSprinting() && !Main->bSourceSliding
+        && (Main->bSourceAiming || Main->bSourceFire || Main->FirePoseRemaining > 0.0f) && Main->IsFacingWithinAimCone(65.0f);
+}
+
+bool UBBBAnimInstance::IsCombatAimPose() const
+{
+    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
+    if (Main->bSourceSliding || Main->IsSprinting())
+    {
+        return false;
+    }
+    return Main->bSourceAiming
+        || (Main->bSourceHasMuzzle && (Main->bSourceFire || Main->FirePoseRemaining > 0.0f));
+}
+
+bool UBBBAnimInstance::IsRightFootUp() const
+{
+    return GetCurveValue(TEXT("RightFootUp")) > 0.0f;
 }
 
 UAnimSequence *UBBBAnimInstance::SelectStopSequence() const
 {
-    const UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
-    if (Main && Main->LatchedStopSequence)
+    const auto *Set = SourceLocomotionAnimSet.Get();
+    if (!Set)
     {
-        return Main->LatchedStopSequence.Get();
+        return nullptr;
     }
-    return SelectIdleSequence();
+    const bool bRight = IsRightFootUp();
+    const bool bAim = IsCombatAimPose();
+    const auto &Clips = bSourceCrouching
+        ? (bAim && Set->CrouchAimStops.Forward ? (bRight ? Set->CrouchAimStopsRightUp : Set->CrouchAimStops)
+            : (bRight ? Set->CrouchStopsRightUp : Set->CrouchStops))
+        : Ground.bReleasedSprint ? (bRight ? Set->SprintStopsRightUp : Set->SprintStops)
+        : Ground.bReleasedRun
+            ? (bAim && Set->JogAimStops.Forward ? (bRight ? Set->JogAimStopsRightUp : Set->JogAimStops)
+                : (bRight ? Set->JogStopsRightUp : Set->JogStops))
+        : bAim && Set->AimWalkStops.Forward ? (bRight ? Set->AimWalkStopsRightUp : Set->AimWalkStops)
+        : (bRight ? Set->WalkStopsRightUp : Set->WalkStops);
+    return PickDirection(Clips, Ground.VelocityAngle);
+}
+
+UAnimSequence *UBBBAnimInstance::SelectPivotSequence() const
+{
+    const auto *Set = SourceLocomotionAnimSet.Get();
+    if (!Set)
+    {
+        return nullptr;
+    }
+    const bool bRight = IsRightFootUp();
+    const auto &Clips = bSourceCrouching ? (bRight && Set->CrouchPivotsRight.Forward ? Set->CrouchPivotsRight : Set->CrouchPivots)
+        : IsRunningOrSprinting() ? (bRight && Set->JogPivotsRight.Forward ? Set->JogPivotsRight : Set->JogPivots)
+        : (bRight && Set->WalkPivotsRight.Forward ? Set->WalkPivotsRight : Set->WalkPivots);
+    return PickDirection(Clips, Ground.InputAngle);
+}
+
+void UBBBAnimInstance::SetupGroundStart(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
+{
+    SetGroundSequence(Node, SelectStartSequence());
+}
+
+void UBBBAnimInstance::UpdateGroundStart(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
+{
+    const auto Player = AsEvaluator(Node);
+    if (Ground.Travel > 0.01f && Ground.bDriven)
+    {
+        UAnimDistanceMatchingLibrary::AdvanceTimeByDistanceMatching(Context, Player, Ground.Travel, DistanceCurve, FVector2D(0.75f, 1.55f));
+        return;
+    }
+    USequenceEvaluatorLibrary::AdvanceTime(Context, Player);
+}
+
+void UBBBAnimInstance::SetupGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
+{
+    SetGroundSequence(Node, SelectStopSequence());
+    MatchRemaining(AsEvaluator(Node), Ground.StopDistance);
+}
+
+void UBBBAnimInstance::UpdateGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
+{
+    const auto Player = AsEvaluator(Node);
+    if (Ground.StopDistance > 0.2f)
+    {
+        MatchRemaining(Player, Ground.StopDistance);
+        return;
+    }
+    USequenceEvaluatorLibrary::AdvanceTime(Context, Player, FMath::GetMappedRangeValueClamped(
+        FVector2D(85.0f, 680.0f), FVector2D(1.45f, 1.0f), Ground.ReleaseSpeed));
+}
+
+void UBBBAnimInstance::SetupGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
+{
+    SetGroundSequence(Node, SelectPivotSequence());
+    MatchRemaining(AsEvaluator(Node), Ground.PivotDistance);
+}
+
+void UBBBAnimInstance::UpdateGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
+{
+    const auto Player = AsEvaluator(Node);
+    if (Ground.PivotDistance > 0.2f)
+    {
+        MatchRemaining(Player, Ground.PivotDistance);
+        return;
+    }
+    UpdateGroundStart(Context, Node);
 }
 
 UAnimSequence *UBBBAnimInstance::SelectJumpStartSequence() const
@@ -220,250 +484,47 @@ void UBBBAnimInstance::NativeThreadSafeUpdateAnimation(const float DeltaSeconds)
 {
     Super::NativeThreadSafeUpdateAnimation(DeltaSeconds);
 
-    if (GetBBBMainAnimInstanceThreadSafe() != this)
+    if (GetBBBMainAnimInstanceThreadSafe() != this || DeltaSeconds <= UE_KINDA_SMALL_NUMBER)
     {
         return;
     }
-
-    const FVector PlanarVelocity(SourceVelocity.X, SourceVelocity.Y, 0.0f);
-    if (!bLeanInitialized || DeltaSeconds <= UE_KINDA_SMALL_NUMBER)
-    {
-        PreviousPlanarVelocity = PlanarVelocity;
-        bLeanInitialized = true;
-        return;
-    }
-
-    // 对齐 GASP Get_LeanAmount / CalculateRelativeAccelerationAmount：
-    // 仅基于归一化后的角色局部侧向加速度驱动轻度压弯，不再叠加鼠标转向角速度 YawRate
-    const FVector VelocityAcceleration = (PlanarVelocity - PreviousPlanarVelocity) / DeltaSeconds;
-    PreviousPlanarVelocity = PlanarVelocity;
-
-    const bool bAccelerating = FVector::DotProduct(SourceAcceleration, SourceVelocity) > 0.0;
-    const float NormDivisor = bAccelerating
-        ? FMath::Max(SourceMaxAcceleration, 1.0f)
-        : FMath::Max(SourceBrakingDecelerationWalking, 1.0f);
-    const FVector ClampedAccel = VelocityAcceleration.GetClampedToMaxSize(NormDivisor) / NormDivisor;
-    const FRotator YawRotator(0.0f, SourceActorRotation.Yaw, 0.0f);
-    const FVector LocalRelativeAccel = YawRotator.UnrotateVector(ClampedAccel);
-
-    const float PlanarSpeed = PlanarVelocity.Size();
-    const float SpeedScale = FMath::GetMappedRangeValueClamped(
-        FVector2D(165.0f, 375.0f),
-        FVector2D(0.5f, 1.0f),
-        PlanarSpeed);
-    const float MovingAlpha = FMath::GetMappedRangeValueClamped(
-        FVector2D(80.0f, 220.0f),
-        FVector2D(0.0f, 1.0f),
-        PlanarSpeed);
-
-    // 映射至 [-16, 16] 度并配合克制权重，避免与冲刺转向动画自带压弯双重叠加
-    const float TargetLeanAngle = FMath::Clamp(LocalRelativeAccel.Y * SpeedScale * 16.0f, -16.0f, 16.0f);
-
-    const bool bCanLean = bSourceMovingOnGround
-        && !bSourceSliding
-        && !bSourceCrouching
-        && SourceLifePhase == EBBBCharacterLifePhase::Alive
-        && SourcePhysicalPhase == EBBBCharacterPhysicalPhase::Animated;
-    const float TargetAlpha = bCanLean
-        ? (bSourceAiming ? 0.25f * MovingAlpha : 0.50f * MovingAlpha)
-        : 0.0f;
-
-    LeanAngle = FMath::FInterpTo(LeanAngle, TargetLeanAngle, DeltaSeconds, 5.0f);
-    LeanAlpha = FMath::FInterpTo(LeanAlpha, TargetAlpha, DeltaSeconds, 8.0f);
-
-    // 刷新纯状态机方向、滞回、扭曲角、播放倍率、瞄准偏移与一次性状态锁存序列
-    Speed2D = PlanarSpeed;
-    const bool bHasMoveInput = SourceMovementInput.SizeSquared2D() > 0.0025f;
-    const bool bHasAccel = SourceAcceleration.SizeSquared2D() > 25.0f;
-    bIsMoving = bHasMoveInput && (Speed2D > 5.0f || bHasAccel);
-
-    const FVector InputVec = bHasAccel ? SourceAcceleration : SourceMovementInput;
-    if (InputVec.SizeSquared2D() > 1.0e-4f)
-    {
-        InputAngle = ComputeRelativePlanarAngle(InputVec, SourceActorRotation.Yaw);
-    }
-    if (Speed2D > 10.0f)
-    {
-        LocomotionAngle = ComputeRelativePlanarAngle(PlanarVelocity, SourceActorRotation.Yaw);
-        LastLocomotionAngle = LocomotionAngle;
-        Direction8 = UBBBLocomotionAnimSet::SelectDirection8(LocomotionAngle, Direction8, 8.0f);
-        Direction4 = UBBBLocomotionAnimSet::SelectDirection4(LocomotionAngle, Direction4, 10.0f);
-    }
-    else if (bIsMoving)
-    {
-        LocomotionAngle = InputAngle;
-        LastLocomotionAngle = InputAngle;
-        Direction8 = UBBBLocomotionAnimSet::SelectDirection8(InputAngle, Direction8, 8.0f);
-        Direction4 = UBBBLocomotionAnimSet::SelectDirection4(InputAngle, Direction4, 10.0f);
-    }
-
-    float TargetWarpAngle = 0.0f;
-    if (bSourceMovingOnGround && bIsMoving && !bSourceSliding)
-    {
-        if (IsOrientToMovement() || IsSprinting())
-        {
-            TargetWarpAngle = FMath::Clamp(LocomotionAngle, -45.0f, 45.0f);
-        }
-        else if (bSourceCrouching)
-        {
-            const float Authored = UBBBLocomotionAnimSet::GetAuthoredAngle4(Direction4);
-            TargetWarpAngle = FMath::Clamp(FMath::FindDeltaAngleDegrees(Authored, LocomotionAngle), -45.0f, 45.0f);
-        }
-        else
-        {
-            const float Authored = UBBBLocomotionAnimSet::GetAuthoredAngle8(Direction8);
-            TargetWarpAngle = FMath::Clamp(FMath::FindDeltaAngleDegrees(Authored, LocomotionAngle), -30.0f, 30.0f);
-        }
-    }
-    OrientationWarpingAngle = FMath::FInterpTo(OrientationWarpingAngle, TargetWarpAngle, DeltaSeconds, 12.0f);
+    const bool bHasMoveInput = Ground.bDriven;
+    const auto *MotionSet = SourceLocomotionAnimSet.Get();
+    const int32 Machine = GetStateMachineIndex(TEXT("Grounded"));
+    const FName State = Machine != INDEX_NONE ? GetCurrentStateName(Machine) : NAME_None;
+    const bool bCardinal = MotionSet && !MotionSet->WalkStarts.HasDiagonals()
+        && (State == TEXT("Start") || State == TEXT("Pivot") || State == TEXT("Stop"));
+    const bool bSprintDiagonal = MotionSet && MotionSet->SprintCycles.ForwardLeft && MotionSet->SprintCycles.ForwardRight;
+    const float AuthoredYaw = IsSprinting() ? (bSprintDiagonal && FMath::Abs(Ground.VelocityAngle) > 22.5f
+        ? FMath::Sign(Ground.VelocityAngle) * 45.0f : 0.0f)
+        : bCardinal ? UBBBLocomotionAnimSet::GetAuthoredAngle4(Ground.Cardinal)
+        : UBBBLocomotionAnimSet::GetAuthoredAngle8(Ground.Direction);
+    const bool bTurningToIntent = SourceItemType == EBBBItemType::Misc
+        && (State == TEXT("Start") || State == TEXT("Pivot"));
+    const float TargetWarpAngle = ShouldUseOrientationWarping() && !bTurningToIntent
+        ? FMath::Clamp(FMath::FindDeltaAngleDegrees(AuthoredYaw, Ground.VelocityAngle), -45.0f, 45.0f) : 0.0f;
+    OrientationWarpingAngle = Ground.bReset ? 0.0f : FMath::FInterpTo(OrientationWarpingAngle, TargetWarpAngle, DeltaSeconds, 15.0f);
 
     const UBBBLocomotionAnimSet *Set = SourceLocomotionAnimSet.Get();
-    float RefSpeed = 165.0f;
-    if (Set)
-    {
-        if (bSourceCrouching)
-        {
-            RefSpeed = Set->CrouchRefSpeed;
-        }
-        else if (IsSprinting())
-        {
-            RefSpeed = Set->SprintRefSpeed;
-        }
-        else if (IsRunning())
-        {
-            RefSpeed = Set->JogRefSpeed;
-        }
-        else
-        {
-            RefSpeed = IsStrafeFacing() ? Set->AimWalkRefSpeed : Set->WalkRefSpeed;
-        }
-    }
-    const float TargetPlayRate = bIsMoving ? FMath::Clamp(Speed2D / FMath::Max(RefSpeed, 50.0f), 0.75f, 1.35f) : 1.0f;
-    CyclePlayRate = FMath::FInterpTo(CyclePlayRate, TargetPlayRate, DeltaSeconds, 10.0f);
-
     const float FacingDeltaYaw = FMath::FindDeltaAngleDegrees(SourceActorRotation.Yaw, SourceFacingWorld.Yaw);
     const float FacingPitch = FMath::Clamp(FMath::UnwindDegrees(SourceFacingWorld.Pitch), -90.0f, 90.0f);
-    const bool bCanAimOffset = Set && Set->AimOffset
+    const bool bCombatAim = IsCombatAimPose();
+    const bool bHasAimOffset = Set && ((bSourceCrouching && Set->CrouchAimOffset) || Set->AimOffset);
+    const bool bCanAimOffset = bHasAimOffset
         && !bSourceSliding
         && SourceLifePhase == EBBBCharacterLifePhase::Alive
         && SourcePhysicalPhase == EBBBCharacterPhysicalPhase::Animated
-        && (IsStrafeFacing() || bSourceAiming);
-    AimOffsetAlpha = FMath::FInterpTo(AimOffsetAlpha, bCanAimOffset ? 1.0f : 0.0f, DeltaSeconds, 10.0f);
+        && bCombatAim;
+    AimOffsetAlpha = FMath::FInterpTo(AimOffsetAlpha, bCanAimOffset ? 1.0f : 0.0f, DeltaSeconds, 12.0f);
     AimOffsetYaw = FMath::FInterpTo(AimOffsetYaw, bCanAimOffset ? FMath::Clamp(FacingDeltaYaw, -90.0f, 90.0f) : 0.0f, DeltaSeconds, 14.0f);
     AimOffsetPitch = FMath::FInterpTo(AimOffsetPitch, bCanAimOffset ? FacingPitch : 0.0f, DeltaSeconds, 14.0f);
-
-    bShouldTurnInPlace = bSourceMovingOnGround
-        && !bIsMoving
-        && !bSourceSliding
-        && !bSourceCrouching
-        && IsStrafeFacing()
-        && FMath::Abs(FacingDeltaYaw) >= 55.0f;
-
-    bShouldPivot = bSourceMovingOnGround
-        && bIsMoving
-        && Speed2D >= 110.0f
-        && !bSourceCrouching
-        && !IsSprinting()
-        && FMath::Abs(FMath::FindDeltaAngleDegrees(LocomotionAngle, InputAngle)) >= 135.0f;
 
     // 状态进入瞬间锁存一次性过渡序列
     if (Set)
     {
-        if (bShouldTurnInPlace && !bPreviousTurnInPlace)
-        {
-            const bool bRight = FacingDeltaYaw >= 0.0f;
-            const bool bLarge = FMath::Abs(FacingDeltaYaw) >= 135.0f;
-            const bool bAim = IsStrafeFacing() && Set->AimIdle != nullptr;
-            if (bAim)
-            {
-                LatchedTurnInPlaceSequence = bLarge
-                    ? (bRight ? Set->AimTurn180Right : Set->AimTurn180Left)
-                    : (bRight ? Set->AimTurn90Right : Set->AimTurn90Left);
-            }
-            if (!bAim || !LatchedTurnInPlaceSequence)
-            {
-                LatchedTurnInPlaceSequence = bLarge
-                    ? (bRight ? Set->Turn180Right : Set->Turn180Left)
-                    : (bRight ? Set->Turn90Right : Set->Turn90Left);
-            }
-        }
-
-        if (bIsMoving && !bPreviousMoving)
-        {
-            const EBBBLocomotionDirection4 StartDir = IsOrientToMovement()
-                ? EBBBLocomotionDirection4::Forward
-                : UBBBLocomotionAnimSet::SelectDirection4(InputAngle, Direction4, 0.0f);
-            if (bSourceCrouching)
-            {
-                LatchedStartSequence = Set->CrouchStarts.Select(StartDir);
-            }
-            else if (IsSprinting() && Set->SprintStart)
-            {
-                LatchedStartSequence = Set->SprintStart;
-            }
-            else if (IsRunning())
-            {
-                LatchedStartSequence = Set->JogStarts.Select(StartDir);
-            }
-            else if (IsStrafeFacing() && Set->AimWalkStarts.Forward)
-            {
-                LatchedStartSequence = Set->AimWalkStarts.Select(StartDir);
-            }
-            else
-            {
-                LatchedStartSequence = Set->WalkStarts.Select(StartDir);
-            }
-        }
-
-        if (!bIsMoving && bPreviousMoving)
-        {
-            const EBBBLocomotionDirection4 StopDir = IsOrientToMovement()
-                ? EBBBLocomotionDirection4::Forward
-                : UBBBLocomotionAnimSet::SelectDirection4(LastLocomotionAngle, Direction4, 0.0f);
-            if (bSourceCrouching)
-            {
-                LatchedStopSequence = Set->CrouchStops.Select(StopDir);
-            }
-            else if (IsSprinting() && Set->SprintStop)
-            {
-                LatchedStopSequence = Set->SprintStop;
-            }
-            else if (IsRunning())
-            {
-                LatchedStopSequence = Set->JogStops.Select(StopDir);
-            }
-            else if (IsStrafeFacing() && Set->AimWalkStops.Forward)
-            {
-                LatchedStopSequence = Set->AimWalkStops.Select(StopDir);
-            }
-            else
-            {
-                LatchedStopSequence = Set->WalkStops.Select(StopDir);
-            }
-        }
-
-        if (bShouldPivot && !bPreviousPivot)
-        {
-            const EBBBLocomotionDirection4 PivotDir = IsOrientToMovement()
-                ? EBBBLocomotionDirection4::Forward
-                : UBBBLocomotionAnimSet::SelectDirection4(InputAngle, Direction4, 0.0f);
-            if (IsRunning())
-            {
-                LatchedPivotSequence = Set->JogPivots.Select(PivotDir);
-            }
-            else if (IsStrafeFacing() && Set->AimWalkPivots.Forward)
-            {
-                LatchedPivotSequence = Set->AimWalkPivots.Select(PivotDir);
-            }
-            else
-            {
-                LatchedPivotSequence = Set->WalkPivots.Select(PivotDir);
-            }
-        }
-
         if (bSourceSliding && !bPreviousSliding)
         {
-            bSlideUseRightFoot = !bSlideUseRightFoot;
+            const bool bSlideUseRightFoot = IsRightFootUp();
             LatchedSlideEntrySequence = bSlideUseRightFoot
                 ? (Set->SlideEntryRight ? Set->SlideEntryRight : Set->SlideEntryLeft)
                 : (Set->SlideEntryLeft ? Set->SlideEntryLeft : Set->SlideEntryRight);
@@ -490,10 +551,7 @@ void UBBBAnimInstance::NativeThreadSafeUpdateAnimation(const float DeltaSeconds)
         }
     }
 
-    bPreviousMoving = bIsMoving;
     bPreviousSliding = bSourceSliding;
-    bPreviousTurnInPlace = bShouldTurnInPlace;
-    bPreviousPivot = bShouldPivot;
 }
 
 UBBBAnimInstance *UBBBAnimInstance::GetBBBMainAnimInstanceThreadSafe() const
@@ -525,15 +583,14 @@ void UBBBAnimInstance::PublishAnimationFacts(
     SourceActorRotation = FactState.ActorRotation;
     SourceMeshWorldTransform = FactState.MeshWorldTransform;
     SourceVelocity = FactState.Velocity;
-    SourceLastUpdateVelocity = FactState.LastUpdateVelocity;
+    Ground = FactState.Ground;
+    FirePoseRemaining = Ground.FireHold;
     SourceFootBaseTranslationDelta = FactState.FootBaseTranslationDelta;
     SourceAcceleration = FactState.Acceleration;
     SourceMaxAcceleration = FactState.MaxAcceleration;
     SourceFacingWorld = FactState.FacingWorld;
     SourceControlRotation = FactState.ControlRotation;
     SourceMovementInput = FactState.MovementInput;
-    SourceBlockingSurfaceNormal = FactState.BlockingSurfaceNormal;
-    SourceSecondaryBlockingSurfaceNormal = FactState.SecondaryBlockingSurfaceNormal;
     SourceRecoilAngles = RecoilState.Angles;
     SourceWeaponPoseOffsetAngles = HandlingState.PoseOffsetAngles;
     SourceWeaponAimFollowSpeed = HandlingState.AimFollowSpeed;
@@ -546,19 +603,9 @@ void UBBBAnimInstance::PublishAnimationFacts(
     bSourceSliding = FactState.bIsSliding;
     bSourceCrouchRequested = FactState.bCrouchRequested;
     bSourceRunRequested = FactState.bRunRequested;
-
-    SourceGroundFriction = FactState.GroundFriction;
-    SourceBrakingFriction = FactState.BrakingFriction;
-    SourceBrakingFrictionFactor = FactState.BrakingFrictionFactor;
-    SourceBrakingDecelerationWalking = FactState.BrakingDecelerationWalking;
     SourceMaxSpeed = FactState.MaxSpeed;
-    SourceBrakingSubStepTime = FactState.BrakingSubStepTime;
-    bSourceUseSeparateBrakingFriction = FactState.bUseSeparateBrakingFriction;
-    SourceGravityZ = FactState.GravityZ;
-
     bSourceMovingOnGround = FactState.bIsMovingOnGround;
     bSourceCrouching = FactState.bIsCrouching;
-    bSourceOrientToMovement = FactState.bOrientRotationToMovement;
     GroundDistance = FactState.GroundDistance;
     bSourceAiming = FactState.bIsAiming;
     SourceEquipmentType = FactState.EquipmentType;
@@ -646,10 +693,23 @@ bool UBBBAnimInstance::RegisterMontageContribution(
         return true;
     }
 
-    // 固定槽位只保留本次贡献 替换时由表现层淡出旧动画
-    *Contribution = Montage;
-    if (Montage_Play(Montage, 1.0f, EMontagePlayReturnType::MontageLength, 0.0f, true) > 0.0f)
+    bool bContainsSlot = false;
+    for (const FSlotAnimationTrack &Track : Montage->SlotAnimTracks)
     {
+        if (!ensure(FindMontageContribution(Track.SlotName)))
+        {
+            return false;
+        }
+        bContainsSlot |= Track.SlotName == SlotName;
+    }
+
+    // 整个动作只启动一次 播放成功后同时登记所有轨道 保留其它组的受击动作
+    if (bContainsSlot && Montage_Play(Montage, 1.0f, EMontagePlayReturnType::MontageLength, 0.0f, false) > 0.0f)
+    {
+        for (const FSlotAnimationTrack &Track : Montage->SlotAnimTracks)
+        {
+            *FindMontageContribution(Track.SlotName) = Montage;
+        }
         return true;
     }
 
@@ -659,7 +719,6 @@ bool UBBBAnimInstance::RegisterMontageContribution(
         TEXT("角色蒙太奇注册失败 Slot=%s Montage=%s"),
         *SlotName.ToString(),
         *GetNameSafe(Montage));
-    *Contribution = nullptr;
     return false;
 }
 
@@ -733,15 +792,19 @@ FRotator UBBBAnimInstance::GetLeftHandIKRotation() const
 bool UBBBAnimInstance::HasLeftHandIKTarget() const
 {
     const UBBBEquipmentAnimInstance *Weapon = TryGetWeaponAnimInstance();
-    if (Weapon)
-    {
-        return Weapon->HasLeftHandTarget();
-    }
-
-    return false;
+    return HasMuzzle() && Weapon && Weapon->HasLeftHandTarget();
 }
 
 void UBBBAnimInstance::BindWeaponAnimInstance(UBBBEquipmentAnimInstance *InWeaponAnimInstance)
 {
-    GetBBBMainAnimInstanceThreadSafe()->WeaponAnimInstance = InWeaponAnimInstance;
+    UBBBAnimInstance *Main = GetBBBMainAnimInstanceThreadSafe();
+    Main->FirePoseRemaining = 0.0f;
+    Main->WeaponAnimInstance = InWeaponAnimInstance;
+    // 同类武器切换也会换握点 利用主图的惯性混合延续上一帧双臂姿势
+    const USkeletalMeshComponent *Mesh = Main->GetSkelMeshComponent();
+    const USkeletalMesh *Asset = Mesh ? Mesh->GetSkeletalMeshAsset() : nullptr;
+    if (Asset && Asset->GetSkeleton())
+    {
+        Main->RequestSlotGroupInertialization(Asset->GetSkeleton()->GetSlotGroupName(BBBCharacterMontageSlots::UpperBody), 0.24f);
+    }
 }
