@@ -33,7 +33,7 @@ public:
     /** 只包含物品自身的详情图片 不包含人物身体 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "物品资料", meta = (DisplayPriority = "6", DisplayName = "详情图片", ToolTip = "仅显示物品自身的详情图 为空时使用格子图标 人物预览不使用此图"))
     TObjectPtr<UTexture2D> DisplayImage = nullptr;
-    /** 国旗图集等需要独立 UV 坐标的详情显示资源 */
+    /** 需要独立 UV 坐标的详情显示资源 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "物品资料", meta = (DisplayPriority = "7", DisplayName = "详情材质", ToolTip = "详情图优先使用此材质 为空时使用详情图片或格子图标 用于独立 UV 等显示需求"))
     TObjectPtr<UMaterialInterface> DisplayMaterial = nullptr;
     /** 叠加在主图标右下角的属性图标 */
@@ -42,4 +42,10 @@ public:
     /** 允许放入的穿戴物品位置 装备为空 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "物品资料", meta = (DisplayPriority = "10", DisplayName = "穿戴位置", ToolTip = "穿戴物品允许放入的位置名 武器等装备必须为空 不用于主手挂接插槽"))
     FName WearSlot;
+    /** 要求已穿戴的位置 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "要求已穿戴的位置", ToolTip = "要求已穿戴的位置"))
+    FName RequiredWearSlot;
+    /** 禁止同时穿戴的型号 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "禁止同时穿戴的型号", ToolTip = "禁止同时穿戴的型号"))
+    TArray<FName> ExcludedWearItems;
 };

@@ -24,10 +24,9 @@ struct FBBBCharacterItemConfig final
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (DisplayName = "杂物目录"))
     TObjectPtr<class UBBBMiscCatalog> MiscCatalog = nullptr;
 
-    /** 背包之外的身体穿戴位置 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (DisplayName = "穿戴位置"))
-    TArray<FName> WearSlots = {TEXT("Helmet"), TEXT("Body"), TEXT("Vest"), TEXT("Boots"),
-        TEXT("Backpack"), TEXT("Gloves"), TEXT("Attachments"), TEXT("Flag"), TEXT("Legs"), TEXT("Belt")};
+    /** 存档和网络固定的八个位置 */
+    inline static const TArray<FName> WearSlots = {TEXT("Headgear"), TEXT("Face"), TEXT("Upper"), TEXT("Vest"),
+        TEXT("Back"), TEXT("Belt"), TEXT("Lower"), TEXT("Hands")};
 
     /** 包含装备快捷位置的总容量 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (DisplayName = "装备格子", ClampMin = "3"))

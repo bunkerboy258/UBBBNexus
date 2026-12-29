@@ -18,16 +18,14 @@ inline const FText PlacementRejected = NSLOCTEXT("BBBPlayerItems", "PlacementRej
 inline FText WearPosition(const FName Slot)
 {
     static const TMap<FName, FText> Labels = {
-        {TEXT("Helmet"), NSLOCTEXT("BBBPlayerItems", "Helmet", "头盔")},
-        {TEXT("Body"), NSLOCTEXT("BBBPlayerItems", "Body", "上衣")},
-        {TEXT("Vest"), NSLOCTEXT("BBBPlayerItems", "Vest", "护甲")},
-        {TEXT("Boots"), NSLOCTEXT("BBBPlayerItems", "Boots", "靴子")},
-        {TEXT("Backpack"), NSLOCTEXT("BBBPlayerItems", "BackpackPosition", "背包")},
-        {TEXT("Gloves"), NSLOCTEXT("BBBPlayerItems", "Gloves", "手套")},
-        {TEXT("Attachments"), NSLOCTEXT("BBBPlayerItems", "Attachments", "附件")},
-        {TEXT("Flag"), NSLOCTEXT("BBBPlayerItems", "Flag", "徽记")},
-        {TEXT("Legs"), NSLOCTEXT("BBBPlayerItems", "Legs", "裤装")},
-        {TEXT("Belt"), NSLOCTEXT("BBBPlayerItems", "Belt", "腰带")}};
+        {TEXT("Headgear"), NSLOCTEXT("BBBPlayerItems", "HeadgearPosition", "头饰")},
+        {TEXT("Face"), NSLOCTEXT("BBBPlayerItems", "FacePosition", "面部")},
+        {TEXT("Upper"), NSLOCTEXT("BBBPlayerItems", "UpperPosition", "上装")},
+        {TEXT("Vest"), NSLOCTEXT("BBBPlayerItems", "VestPosition", "背心")},
+        {TEXT("Back"), NSLOCTEXT("BBBPlayerItems", "BackPosition", "背负")},
+        {TEXT("Belt"), NSLOCTEXT("BBBPlayerItems", "BeltPosition", "腰带")},
+        {TEXT("Lower"), NSLOCTEXT("BBBPlayerItems", "LowerPosition", "下装")},
+        {TEXT("Hands"), NSLOCTEXT("BBBPlayerItems", "HandsPosition", "手部")}};
     if (const FText *Label = Labels.Find(Slot))
     {
         return *Label;

@@ -77,22 +77,53 @@ void FBBBCharacterItemInventoryProcessor::Update(FBBBCharacterItemUpdateContext 
         return Type == EBBBItemType::Wearable
             && Item.Definition->WearSlot == Inventory.WearSlots[Slot - Inventory.BackpackSlotCount];
     };
+    // 对拟提交的整套穿戴检查依附和互斥 同一规则用于交换和恢复
+    const auto AllowsOutfit = [&Inventory](const TArray<FBBBCharacterItem> &Slots, int32 Source, int32 Target)
+    {
+        const auto At = [&](int32 Index) -> const UBBBItemDefinition *
+        {
+            const int32 Slot = Inventory.BackpackSlotCount + Index;
+            return Slots[Slot == Source ? Target : Slot == Target ? Source : Slot].Definition.Get();
+        };
+        for (int32 Index = 0; Index < Inventory.WearSlots.Num(); ++Index)
+        {
+            const auto *Item = At(Index);
+            if (!Item)
+            {
+                continue;
+            }
+            if (!Item->RequiredWearSlot.IsNone())
+            {
+                const int32 Required = Inventory.WearSlots.Find(Item->RequiredWearSlot);
+                if (Required == INDEX_NONE || Required == Index || !At(Required))
+                {
+                    return false;
+                }
+            }
+            for (int32 Other = 0; Other < Inventory.WearSlots.Num(); ++Other)
+            {
+                const auto *Equipped = At(Other);
+                if (Equipped && Item->ExcludedWearItems.Contains(Equipped->ItemId))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
     if (Operations.bPendingRestore)
     {
-        for (FBBBCharacterItem &Existing : Inventory.Slots)
-        {
-            if (IsValid(Existing.HeldInstance))
-            {
-                Existing.HeldInstance->Destroy();
-            }
-            Existing = FBBBCharacterItem{};
-        }
+        TArray<FBBBCharacterItem> Proposed;
+        Proposed.SetNum(Inventory.Slots.Num());
+        TSet<FGuid> Instances;
         for (int32 Index = 0; Index < Operations.PendingRestoreSlots.Num(); ++Index)
         {
             const int32 TargetSlot = Operations.PendingRestoreSlots[Index];
             const FName Id = Operations.PendingRestoreItemIds[Index];
             const int32 Quantity = Operations.PendingRestoreQuantities[Index];
-            if (!Inventory.Slots.IsValidIndex(TargetSlot) || Inventory.Slots[TargetSlot].Definition)
+            if (!Proposed.IsValidIndex(TargetSlot) || Proposed[TargetSlot].Definition
+                || !Operations.PendingRestoreInstances[Index].IsValid()
+                || Instances.Contains(Operations.PendingRestoreInstances[Index]))
             {
                 ++Operations.RejectedCount;
                 continue;
@@ -120,8 +151,8 @@ void FBBBCharacterItemInventoryProcessor::Update(FBBBCharacterItemUpdateContext 
                 ActorClass = Equipment;
             }
             FBBBCharacterItem Restored;
-            Restored.InstanceId = Operations.PendingRestoreInstances[Index].IsValid()
-                ? Operations.PendingRestoreInstances[Index] : FGuid::NewGuid();
+            Restored.InstanceId = Operations.PendingRestoreInstances[Index];
+            Instances.Add(Restored.InstanceId);
             Restored.Definition = Definition;
             Restored.Quantity = Quantity;
             if (Candidates != 1 || !Definition || Quantity <= 0 || Quantity > Definition->MaxStack || !Allows(TargetSlot, Restored))
@@ -152,29 +183,44 @@ void FBBBCharacterItemInventoryProcessor::Update(FBBBCharacterItemUpdateContext 
                 }
                 Restored.HeldInstance = Actor;
             }
-            Inventory.Slots[TargetSlot] = Restored;
-            ++Operations.SucceededCount;
+            Proposed[TargetSlot] = Restored;
         }
-        const int32 RestoredWeaponSlot = Context.Character.IsPlayerControlled() && Inventory.QuickAccessSlotCount > 0
-            ? 0 : Operations.PendingRestoreWeaponSlot;
-        if (RestoredWeaponSlot == INDEX_NONE || (RestoredWeaponSlot >= 0 && RestoredWeaponSlot < Inventory.QuickAccessSlotCount))
+        if (Operations.RejectedCount == 0 && AllowsOutfit(Proposed, INDEX_NONE, INDEX_NONE))
         {
-            Operations.PendingSelectedSlots.Insert(RestoredWeaponSlot, 0);
-        }
-        const int32 ConsumableStart = Inventory.EquipmentSlotCount + Inventory.WearableSlotCount;
-        const int32 RestoredConsumableSlot = Operations.PendingRestoreConsumableSlot;
-        if (RestoredConsumableSlot >= 0 && RestoredConsumableSlot < Inventory.ConsumableQuickAccessSlotCount)
-        {
-            auto &Bar = Context.RuntimeData.Item.ItemBarState;
-            Bar.SelectedConsumableSlot = RestoredConsumableSlot;
-            const auto *Definition = Cast<UBBBConsumableDefinition>(Inventory.Slots[ConsumableStart + RestoredConsumableSlot].Definition);
-            if (Definition && Definition->bThrowable)
+            Swap(Inventory.Slots, Proposed);
+            Operations.SucceededCount += Operations.PendingRestoreSlots.Num();
+            const int32 RestoredWeaponSlot = Context.Character.IsPlayerControlled() && Inventory.QuickAccessSlotCount > 0
+                ? 0 : Operations.PendingRestoreWeaponSlot;
+            if (RestoredWeaponSlot == INDEX_NONE || (RestoredWeaponSlot >= 0 && RestoredWeaponSlot < Inventory.QuickAccessSlotCount))
             {
-                Bar.SelectedThrowableSlot = RestoredConsumableSlot;
+                Operations.PendingSelectedSlots.Insert(RestoredWeaponSlot, 0);
             }
-            ++Bar.Revision;
+            const int32 ConsumableStart = Inventory.EquipmentSlotCount + Inventory.WearableSlotCount;
+            const int32 RestoredConsumableSlot = Operations.PendingRestoreConsumableSlot;
+            if (RestoredConsumableSlot >= 0 && RestoredConsumableSlot < Inventory.ConsumableQuickAccessSlotCount)
+            {
+                auto &Bar = Context.RuntimeData.Item.ItemBarState;
+                Bar.SelectedConsumableSlot = RestoredConsumableSlot;
+                const auto *Definition = Cast<UBBBConsumableDefinition>(Inventory.Slots[ConsumableStart + RestoredConsumableSlot].Definition);
+                if (Definition && Definition->bThrowable)
+                {
+                    Bar.SelectedThrowableSlot = RestoredConsumableSlot;
+                }
+                ++Bar.Revision;
+            }
+            ++Inventory.Revision;
         }
-        ++Inventory.Revision;
+        else
+        {
+            Operations.RejectedCount = FMath::Max(1, Operations.RejectedCount);
+        }
+        for (const auto &Discarded : Proposed)
+        {
+            if (IsValid(Discarded.HeldInstance))
+            {
+                Discarded.HeldInstance->Destroy();
+            }
+        }
         ++Operations.Revision;
         Operations.bPendingRestore = false;
         Operations.PendingRestoreSlots.Reset();
@@ -246,7 +292,9 @@ void FBBBCharacterItemInventoryProcessor::Update(FBBBCharacterItemUpdateContext 
                 }
             }
         }
-        if (!Allows(Target, Inventory.Slots[Source]) || !Allows(Source, Inventory.Slots[Target]))
+        if (!Allows(Target, Inventory.Slots[Source]) || !Allows(Source, Inventory.Slots[Target])
+            || ((Source >= Inventory.BackpackSlotCount || Target >= Inventory.BackpackSlotCount)
+                && !AllowsOutfit(Inventory.Slots, Source, Target)))
         {
             ++Operations.RejectedCount;
             continue;

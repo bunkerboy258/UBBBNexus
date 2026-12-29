@@ -61,11 +61,6 @@ void FBBBCharacterInputProcessor::Update(
     Process(InputState.InteractionSecondary, Context);
     Process(InputState.InteractionRelease, Context);
     Process(InputState.InteractionFinish, Context);
-    Process(InputState.AppearanceColorLocalControl, Context);
-    Process(InputState.AppearanceCamouflageLocalControl, Context);
-    Process(InputState.AppearanceBaseLocalControl, Context);
-    Process(InputState.AppearanceDirtLocalControl, Context);
-    Process(InputState.AppearanceWeatheringLocalControl, Context);
     Process(InputState.AppearanceRemoteMessage, Context);
     Process(InputState.AppearanceAuthorityFact, Context);
 

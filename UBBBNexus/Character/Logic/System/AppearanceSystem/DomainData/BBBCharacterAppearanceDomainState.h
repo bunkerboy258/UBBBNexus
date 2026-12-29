@@ -1,7 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceSelectionState.h"
-#include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceStyleState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceInputState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterAppearanceDisplayState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/States/BBBCharacterReadabilityState.h"
@@ -18,11 +17,6 @@ public:
     const FBBBCharacterAppearanceSelectionState &ReadCharacterAppearanceSelectionState() const
     {
         return SelectionState;
-    }
-    /** @return 实例参数与基础选择 */
-    const FBBBCharacterAppearanceStyleState &ReadCharacterAppearanceStyleState() const
-    {
-        return StyleState;
     }
     /** @return 待消费输入 */
     const FBBBCharacterAppearanceInputState &ReadCharacterAppearanceInputState() const
@@ -54,17 +48,11 @@ private:
     UPROPERTY()
     FBBBCharacterReadabilityState ReadabilityState;
     friend class FBBBCharacterParseSystem;
-    friend class FBBBCharacterAppearanceInputProcessor;
     friend class FBBBCharacterAppearanceSelectionProcessor;
-    friend class FBBBCharacterAppearanceResourceProcessor;
-    friend class FBBBCharacterAppearanceMaterialProcessor;
     friend class FBBBCharacterAppearanceDisplayProcessor;
     /** 既成事实 */
     UPROPERTY()
     FBBBCharacterAppearanceSelectionState SelectionState;
-    /** 参数与基础资源选择 */
-    UPROPERTY()
-    FBBBCharacterAppearanceStyleState StyleState;
     /** 本机与镜像输入 */
     UPROPERTY()
     FBBBCharacterAppearanceInputState InputState;

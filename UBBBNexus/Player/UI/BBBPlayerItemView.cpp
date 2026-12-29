@@ -372,7 +372,7 @@ void UBBBPlayerItemView::RefreshItems()
                 TSharedPtr<SBBBPlayerItemSlot> Cell;
                 Grid->AddSlot(Index % Columns, Index / Columns)
                     [SAssignNew(Cell, SBBBPlayerItemSlot).View(this).Slot(First + Index).OuterRight(true)
-                        .PositionLabel(bWear ? FText::FromName(BuiltWearNames[Index]) : FText::GetEmpty())
+                        .PositionLabel(bWear ? BBBItemText::WearPosition(BuiltWearNames[Index]) : FText::GetEmpty())
                         .Width(Width).Height(Height).ConsumablePreview(bConsumable)];
                 PanelSlotViews.Add(Cell);
             }

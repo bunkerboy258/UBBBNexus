@@ -1,32 +1,35 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "BBBWork/UBBBNexus/Character/Config/Appearance/BBBCharacterAppearancePreset.h"
-#include "BBBWork/UBBBNexus/Item/Wearable/Config/BBBAppearanceResource.h"
+#include "Engine/SkeletalMesh.h"
 #include "BBBCharacterAppearanceConfig.generated.h"
 
-class UMaterialInterface;
-
-/** 角色外观的基础静态配置 */
+/** 实例模板的固定身体和空槽内搭 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterAppearanceConfig
 {
     GENERATED_BODY()
 
-    /** 非物品资源标识与资源定义 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "基础外观资源"))
-    TMap<FName, FBBBAppearanceResource> BaseResources;
-    /** 按整身基础资源标识配置作者支持的部位配色 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "整套配色预设"))
-    TMap<FName, FBBBCharacterAppearancePreset> MaterialPresets;
-    /** 独立穿戴网格替换整身模型对应部位时 用于隐藏原材质槽的材质 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "整身替换部位隐藏材质"))
-    TSoftObjectPtr<UMaterialInterface> ReplacedPartMaterial;
-    /** 部件对应的默认基础资源 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "默认基础部件"))
-    TMap<FName, FName> DefaultBaseParts;
-    /** 按角色身上的部位找到蓝图里对应的组件 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "显示组件名称"))
-    TMap<FName, FName> ComponentNames;
+    /** 固定头部 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "固定头部", ToolTip = "固定头部"))
+    TObjectPtr<USkeletalMesh> Head = nullptr;
+    /** 固定头发 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "固定头发", ToolTip = "固定头发"))
+    TObjectPtr<USkeletalMesh> Hair = nullptr;
+    /** 固定胡须 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "固定胡须", ToolTip = "固定胡须"))
+    TObjectPtr<USkeletalMesh> Beard = nullptr;
+    /** 基础手臂 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "基础手臂", ToolTip = "基础手臂"))
+    TObjectPtr<USkeletalMesh> Hands = nullptr;
+    /** 基础上衣 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "基础上衣", ToolTip = "基础上衣"))
+    TObjectPtr<USkeletalMesh> Upper = nullptr;
+    /** 基础下装 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "基础下装", ToolTip = "基础下装"))
+    TObjectPtr<USkeletalMesh> Lower = nullptr;
+    /** 使用深色手臂 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "穿戴", meta = (DisplayName = "使用深色手臂", ToolTip = "使用深色手臂"))
+    bool bDarkSkin = false;
     /** 本地角色独占的模板缓冲标记 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "角色轮廓模板值", ClampMin = "1", ClampMax = "255"))
     int32 ReadabilityStencil = 251;
@@ -36,11 +39,4 @@ struct FBBBCharacterAppearanceConfig
     /** 内侧轮廓混合强度 零值关闭 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "内侧轮廓强度", ClampMin = "0", ClampMax = "1"))
     float InnerOutlineOpacity = 0.10f;
-    /** 默认整体污渍 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "默认污渍"))
-    float Dirt = 0.0f;
-    /** 默认整体磨损 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (DisplayName = "默认磨损"))
-    float Weathering = 0.0f;
-
 };

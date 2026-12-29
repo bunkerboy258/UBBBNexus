@@ -198,10 +198,7 @@ bool ABBBCharacter::CanWearAppearance(FName ItemId) const
     {
         return false;
     }
-    const FName WearSlot = Entry->Definition->WearSlot;
-    const auto &Inventory = RuntimeData.Item.ReadCharacterItemInventoryState();
-    return Inventory.WearSlots.Contains(WearSlot) && FBBBCharacterAppearanceSelectionProcessor::CanWear(
-        Config.Appearance, RuntimeData.Appearance.ReadCharacterAppearanceStyleState(), *Entry, WearSlot);
+    return RuntimeData.Item.ReadCharacterItemInventoryState().WearSlots.Contains(Entry->Definition->WearSlot);
 }
 
 FGuid ABBBCharacter::GetHeldItemIdentity() const

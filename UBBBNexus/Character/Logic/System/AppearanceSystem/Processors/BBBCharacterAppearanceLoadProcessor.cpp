@@ -5,52 +5,6 @@
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 
-namespace
-{
-    void Gather(TArray<FSoftObjectPath> &Paths, const FBBBAppearanceResource &Resource,
-        const bool bAlternate, const bool bPatchEnabled)
-    {
-        const auto Add = [&Paths](const FSoftObjectPath &Path)
-        {
-            if (!Path.IsNull())
-            {
-                Paths.AddUnique(Path);
-            }
-        };
-        Add((bAlternate ? Resource.AlternateLegMesh : Resource.Mesh).ToSoftObjectPath());
-        for (const auto &Override : Resource.MaterialOverrides)
-        {
-            Add(Override.Value.ToSoftObjectPath());
-        }
-        if (!bPatchEnabled && !Resource.PatchMaterialSlot.IsNone())
-        {
-            Add(Resource.HiddenPatchMaterial.ToSoftObjectPath());
-        }
-        for (const auto &Attachment : Resource.Attachments)
-        {
-            Add(Attachment.Value.ToSoftObjectPath());
-        }
-    }
-
-    void GatherPalette(TArray<FSoftObjectPath> &Paths, const FBBBCharacterAppearancePreset *Preset,
-        const TArray<int32> *Choices)
-    {
-        if (!Preset)
-        {
-            return;
-        }
-        for (int32 Index = 0; Index < Preset->Palettes.Num(); ++Index)
-        {
-            const auto &Palette = Preset->Palettes[Index];
-            const int32 Choice = Choices && Choices->IsValidIndex(Index) ? (*Choices)[Index] : Palette.DefaultIndex;
-            if (Palette.Textures.IsValidIndex(Choice) && !Palette.Textures[Choice].IsNull())
-            {
-                Paths.AddUnique(Palette.Textures[Choice].ToSoftObjectPath());
-            }
-        }
-    }
-}
-
 void FBBBCharacterAppearanceLoadProcessor::Update(FBBBCharacterAppearanceUpdateContext &Context) const
 {
     const auto &Snapshot = Context.Data.Appearance.ReadCharacterAppearanceSelectionState().Snapshot;
@@ -75,38 +29,14 @@ void FBBBCharacterAppearanceLoadProcessor::Update(FBBBCharacterAppearanceUpdateC
         Load.RequestedRevision = Snapshot.Revision;
         Load.RequestedRetryTime = bRetry ? Display.RetryAfterTime : 0.0f;
         TArray<FSoftObjectPath> Paths;
-        if (!Context.Config.ReplacedPartMaterial.IsNull())
+        for (FName Id : Snapshot.Parts)
         {
-            Paths.Add(Context.Config.ReplacedPartMaterial.ToSoftObjectPath());
-        }
-        for (const auto &Part : Snapshot.Parts)
-        {
-            if (!Part.bVisible)
+            const auto *Entry = Context.Catalog ? Context.Catalog->FindItem(Id) : nullptr;
+            if (Entry)
             {
-                continue;
-            }
-            const auto *Resource = Context.Config.BaseResources.Find(Part.BaseResourceId);
-            if (!Part.ItemId.IsNone())
-            {
-                const auto *Entry = Context.Catalog ? Context.Catalog->FindItem(Part.ItemId) : nullptr;
-                Resource = Entry ? &Entry->Appearance : nullptr;
-            }
-            if (Resource && Resource->Part == Part.Slot)
-            {
-                Gather(Paths, *Resource, Part.bAlternateLegs, Part.bPatchEnabled);
-                GatherPalette(Paths, Context.Config.MaterialPresets.Find(Part.BaseResourceId), &Part.PaletteChoices);
-            }
-        }
-        for (const auto &Part : Context.Config.DefaultBaseParts)
-        {
-            if (const auto *Resource = Context.Config.BaseResources.Find(Part.Value))
-            {
-                Gather(Paths, *Resource, false, false);
-                GatherPalette(Paths, Context.Config.MaterialPresets.Find(Part.Value), nullptr);
-                if (!Resource->AlternateLegMesh.IsNull())
-                {
-                    Paths.AddUnique(Resource->AlternateLegMesh.ToSoftObjectPath());
-                }
+                const auto &Unit = Entry->Appearance;
+                Paths.AddUnique((Context.Config.bDarkSkin && !Unit.DarkMesh.IsNull()
+                    ? Unit.DarkMesh : Unit.Mesh).ToSoftObjectPath());
             }
         }
         Load.Handle = Paths.IsEmpty() ? nullptr : UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);

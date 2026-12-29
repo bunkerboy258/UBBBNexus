@@ -646,7 +646,7 @@ bool FBBBPlayerItemViewTest::RunTest(const FString &Parameters)
     Controller->SubmitItemAdd(TEXT("ModernWeapons_Rifle_01"));
     Controller->SubmitItemAdd(TEXT("ModernWeapons_Rifle_02"));
     Character->Tick(1.0f / 60.0f);
-    if (!TestTrue(TEXT("角色生命周期初始化真实背包"), Controller->GetItemSlotCount() == 110
+    if (!TestTrue(TEXT("角色生命周期初始化真实背包"), Controller->GetItemSlotCount() == 108
         && Controller->GetItemDisplayData(0).bOccupied && Controller->GetItemDisplayData(1).bOccupied))
     {
         return false;
@@ -764,7 +764,7 @@ bool FBBBPlayerItemViewTest::RunTest(const FString &Parameters)
     FlushAsyncLoading();
     TestTrue(TEXT("建立穿脱回归捕获"), Portrait->Prepare(Character));
     Portrait->SetActive(true);
-    Controller->SubmitItemAdd(TEXT("Helmet_UASoldHelmet01"));
+    Controller->SubmitItemAdd(TEXT("MMC_Headgear_01"));
     Character->Tick(1.0f / 60.0f);
     const FGuid Helmet = Controller->GetItemInstanceId(20);
     TestTrue(TEXT("头盔登记真实身份"), Helmet.IsValid());
@@ -777,7 +777,7 @@ bool FBBBPlayerItemViewTest::RunTest(const FString &Parameters)
     Character->Tick(1.0f / 60.0f);
     Portrait->Update(1.0f, {});
     TestTrue(TEXT("穿戴后捕获真实位置"), Controller->GetItemInstanceId(100) == Helmet);
-    Controller->SubmitItemAdd(TEXT("Helmet_UASoldHelmet00"));
+    Controller->SubmitItemAdd(TEXT("MMC_Headgear_02"));
     Character->Tick(1.0f / 60.0f);
     const FGuid ReplacementHelmet = Controller->GetItemInstanceId(20);
     TestTrue(TEXT("双击替换头盔请求接受"), View->EquipItem(20, Character, ReplacementHelmet));
@@ -923,7 +923,7 @@ bool FBBBPlayerItemViewTest::RunTest(const FString &Parameters)
     TestFalse(TEXT("空手时不显示旧枪械弹药"), BackpackHud->IsAmmoShown());
     TestFalse(TEXT("空手时不保留枪口落点"), Controller->GetActualAimWorldPosition(AimImpact));
     TestEqual(TEXT("快捷栏使用前三格"), Controller->GetQuickAccessSlotCount(), 3);
-    TestEqual(TEXT("四类背包和身体穿戴共一百一十格"), Controller->GetItemSlotCount(), 110);
+    TestEqual(TEXT("四类背包和身体穿戴共一百零八格"), Controller->GetItemSlotCount(), 108);
     TestEqual(TEXT("满生命显示完整白线"), Controller->GetHudHealthFraction(), 1.0f);
     TestFalse(TEXT("空手不显示瞄准界面"), Controller->ShouldShowAimHud());
     const float MaximumArmor = Character->GetCharacterConfig().MaximumArmor;

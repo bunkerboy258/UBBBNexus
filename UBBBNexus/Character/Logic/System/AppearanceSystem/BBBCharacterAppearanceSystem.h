@@ -1,9 +1,6 @@
 #pragma once
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/Processors/BBBCharacterAppearanceLoadProcessor.h"
-#include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/Processors/BBBCharacterAppearanceInputProcessor.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/Processors/BBBCharacterAppearanceSelectionProcessor.h"
-#include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/Processors/BBBCharacterAppearanceResourceProcessor.h"
-#include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/Processors/BBBCharacterAppearanceMaterialProcessor.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/Processors/BBBCharacterAppearanceDisplayProcessor.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/Processors/BBBCharacterReadabilityProcessor.h"
 class ABBBCharacter;
@@ -30,11 +27,8 @@ private:
     FBBBCharacterRuntimeData *Data = nullptr;
     /** 基础静态资源 */
     const FBBBCharacterAppearanceConfig *Config = nullptr;
-    FBBBCharacterAppearanceInputProcessor InputProcessor;
     FBBBCharacterAppearanceSelectionProcessor SelectionProcessor;
     FBBBCharacterAppearanceLoadProcessor LoadProcessor;
-    FBBBCharacterAppearanceResourceProcessor ResourceProcessor;
-    FBBBCharacterAppearanceMaterialProcessor MaterialProcessor;
     FBBBCharacterAppearanceDisplayProcessor DisplayProcessor;
     FBBBCharacterReadabilityProcessor ReadabilityProcessor;
 };

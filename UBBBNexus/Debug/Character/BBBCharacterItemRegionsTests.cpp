@@ -47,7 +47,7 @@ bool FBBBCharacterItemRegionsTest::RunTest(const FString &Parameters)
     };
 
     Config->Item.WearableCatalog = NewObject<UBBBWearableCatalog>(Config);
-    for (FName Slot : {FName(TEXT("Helmet")), FName(TEXT("Flag"))})
+    for (FName Slot : {FName(TEXT("Headgear")), FName(TEXT("Face"))})
     {
         auto *Definition = NewObject<UBBBItemDefinition>(Config);
         Definition->ItemId = Slot;
@@ -59,10 +59,10 @@ bool FBBBCharacterItemRegionsTest::RunTest(const FString &Parameters)
     const auto &Inventory = Character->RuntimeData.Item.ReadCharacterItemInventoryState();
     const auto &Operations = Character->RuntimeData.Item.ReadCharacterItemOperationState();
     TestEqual(TEXT("四类背包总容量"), Inventory.BackpackSlotCount, 100);
-    TestEqual(TEXT("穿戴位置独立于背包"), Inventory.Slots.Num(), 110);
+    TestEqual(TEXT("穿戴位置独立于背包"), Inventory.Slots.Num(), 108);
     TestEqual(TEXT("装备容量包含快捷位置"), Inventory.EquipmentSlotCount, 20);
     TestEqual(TEXT("消耗品容量包含快捷位置"), Inventory.ConsumableSlotCount, 30);
-    Character->SubmitInput(FBBBCharacterItemAddLocalControlPacket{{TEXT("Helmet")}, {20}});
+    Character->SubmitInput(FBBBCharacterItemAddLocalControlPacket{{TEXT("Headgear")}, {20}});
     Step();
     const int32 WearStart = Inventory.EquipmentSlotCount;
     const int32 HelmetSlot = Inventory.BackpackSlotCount;
@@ -79,7 +79,7 @@ bool FBBBCharacterItemRegionsTest::RunTest(const FString &Parameters)
     Step();
     TestEqual(TEXT("穿戴移动同一个身份"), Inventory.Slots[HelmetSlot].InstanceId, Helmet);
     TestNull(TEXT("穿戴释放存储格"), Inventory.Slots[WearStart].Definition.Get());
-    Character->SubmitInput(FBBBCharacterItemAddLocalControlPacket{{TEXT("Helmet")}, {1}});
+    Character->SubmitInput(FBBBCharacterItemAddLocalControlPacket{{TEXT("Headgear")}, {1}});
     Step();
     Character->SubmitInput(FBBBCharacterItemMoveLocalControlPacket{{HelmetSlot}, {INDEX_NONE}, {Helmet}});
     Step();
