@@ -44,16 +44,6 @@ void SetGroundSequence(const FAnimNodeReference &Node, UAnimSequence *Sequence)
     USequenceEvaluatorLibrary::SetExplicitTime(Player, 0.0f);
 }
 
-void MatchRemaining(const FSequenceEvaluatorReference &Player, float Remaining)
-{
-    const float Previous = USequenceEvaluatorLibrary::GetAccumulatedTime(Player);
-    UAnimDistanceMatchingLibrary::DistanceMatchToTarget(Player, Remaining, DistanceCurve);
-    if (USequenceEvaluatorLibrary::GetAccumulatedTime(Player) < Previous)
-    {
-        USequenceEvaluatorLibrary::SetExplicitTime(Player, Previous);
-    }
-}
-
 EBBBLocomotionDirection8 Direction4ToDirection8(const EBBBLocomotionDirection4 Dir4)
 {
     switch (Dir4)
@@ -64,6 +54,87 @@ EBBBLocomotionDirection8 Direction4ToDirection8(const EBBBLocomotionDirection4 D
     case EBBBLocomotionDirection4::Forward:
     default:                                 return EBBBLocomotionDirection8::Forward;
     }
+}
+
+/** 仅在状态进入时反查单调距离曲线 目标超出素材时取边界姿势 */
+float EntryTime(const UAnimSequence &Clip, float Remaining)
+{
+    float Low = 0.0f;
+    float High = Clip.GetPlayLength();
+    for (int32 Step = 0; Step < 12; ++Step)
+    {
+        const float Mid = (Low + High) * 0.5f;
+        if (Clip.EvaluateCurveData(DistanceCurve, Mid) < -Remaining)
+        {
+            Low = Mid;
+        }
+        else
+        {
+            High = Mid;
+        }
+    }
+    return Low;
+}
+
+/** 读取上一帧混合后的脚位 优先保持支撑脚 再比较摆动脚 */
+UAnimSequence *MatchFeet(const UBBBAnimInstance &Instance, UAnimSequence *First, UAnimSequence *Second,
+    float Remaining, float &Time)
+{
+    static const FName Position[] = {TEXT("BallLX"), TEXT("BallLY"), TEXT("BallLZ"), TEXT("BallRX"), TEXT("BallRY"), TEXT("BallRZ")};
+    static const FName Speed[] = {TEXT("FootSpeed_L"), TEXT("FootSpeed_R")};
+    Time = 0.0f;
+    float Current[6];
+    for (int32 Axis = 0; Axis < 6; ++Axis)
+    {
+        Current[Axis] = Instance.GetCurveValue(Position[Axis]);
+    }
+    const bool bHasPose = Current[2] < -15.0f && Current[5] < -15.0f;
+    const float Left = Instance.GetCurveValue(Speed[0]);
+    const float Right = Instance.GetCurveValue(Speed[1]);
+    const float Support[] = {FMath::Clamp(1.0f - Left / 120.0f, 0.0f, 1.0f),
+        FMath::Clamp(1.0f - Right / 120.0f, 0.0f, 1.0f)};
+    float Best = MAX_flt;
+    UAnimSequence *Selected = nullptr;
+    const bool bStart = Remaining < 0.0f;
+    for (auto *Clip : {First, Second})
+    {
+        if (!Clip)
+        {
+            continue;
+        }
+        const float Entry = bStart ? 0.0f : EntryTime(*Clip, Remaining);
+        // 两段收步末尾可能共用同一支撑脚 只在进入时向前查找半步
+        const int32 Samples = bStart || !bHasPose ? 0 : 8;
+        for (int32 Frame = 0; Frame <= Samples; ++Frame)
+        {
+            const float Candidate = Entry - Frame * 0.03f;
+            if (Candidate < 0.0f)
+            {
+                break;
+            }
+            const float Sample = bStart ? FMath::Min(0.12f, Clip->GetPlayLength()) : Candidate;
+            // 把制动距离偏差与脚掌位置误差统一为厘米
+            const float Extra = bStart ? 0.0f : FMath::Abs(Clip->EvaluateCurveData(DistanceCurve, Sample) + Remaining);
+            float Error = FMath::Square(Frame * 2.0f) + FMath::Square(Extra * 0.5f);
+            for (int32 Foot = 0; Foot < 2 && bHasPose; ++Foot)
+            {
+                const float Plant = FMath::Clamp(1.0f - Clip->EvaluateCurveData(Speed[Foot], Sample) / 120.0f, 0.0f, 1.0f);
+                Error += FMath::Square(30.0f * (Plant - Support[Foot]));
+                for (int32 Axis = 3 * Foot; Axis < 3 * Foot + 3; ++Axis)
+                {
+                    const float Delta = Clip->EvaluateCurveData(Position[Axis], Sample) - Current[Axis];
+                    Error += (0.5f + Support[Foot]) * FMath::Square(Delta);
+                }
+            }
+            if (Error < Best)
+            {
+                Selected = Clip;
+                Best = Error;
+                Time = Candidate;
+            }
+        }
+    }
+    return Selected;
 }
 
 UAnimSequence *PickDirection(const FBBBLocomotionDirectional8 &Clips, float Angle)
@@ -146,7 +217,15 @@ UAnimSequence *UBBBAnimInstance::SelectStartSequence() const
     const auto &Clips = bSourceCrouching ? (bAim && Set->CrouchAimStarts.Forward ? Set->CrouchAimStarts : Set->CrouchStarts)
         : IsRunning() ? (bAim && Set->JogAimStarts.Forward ? Set->JogAimStarts : Set->JogStarts)
         : bAim && Set->AimWalkStarts.Forward ? Set->AimWalkStarts : Set->WalkStarts;
-    return PickDirection(Clips, Ground.InputAngle);
+    const auto &Other = bSourceCrouching ? Set->CrouchStartsRight : IsRunning() ? Set->JogStartsRight : Set->WalkStartsRight;
+    const bool bAimClip = &Clips == &Set->CrouchAimStarts || &Clips == &Set->JogAimStarts || &Clips == &Set->AimWalkStarts;
+    auto *First = PickDirection(Clips, Ground.InputAngle);
+    if (bAimClip || !Other.Forward)
+    {
+        return First;
+    }
+    float Time;
+    return MatchFeet(*this, First, PickDirection(Other, Ground.InputAngle), -1.0f, Time);
 }
 
 UAnimSequence *UBBBAnimInstance::SelectCycleSequence() const
@@ -216,19 +295,19 @@ bool UBBBAnimInstance::GroundToStart() const
 
 bool UBBBAnimInstance::GroundToCycle() const
 {
-    if (!Ground.bDriven || GroundToPivot())
+    if (!Ground.bDriven)
     {
         return false;
     }
     const int32 Index = GetStateMachineIndex(TEXT("Grounded"));
     const FName State = Index != INDEX_NONE ? GetCurrentStateName(Index) : NAME_None;
-    if (State == TEXT("Start") || State == TEXT("Pivot"))
+    if (State == TEXT("Start"))
     {
         const auto *Machine = GetStateMachineInstance(Index);
         const float Elapsed = Machine ? Machine->GetCurrentStateElapsedTime() : 0.0f;
         return Ground.bReset || IsNestedStateSequenceNearlyDone(TEXT("Grounded"), State, 0.085f)
             || (Elapsed >= 0.24f && Ground.Speed >= SourceMaxSpeed * 0.94f)
-            || Elapsed > (State == TEXT("Pivot") ? 0.50f : 0.42f);
+            || Elapsed > 0.42f;
     }
     return !GroundToStart();
 }
@@ -335,11 +414,6 @@ bool UBBBAnimInstance::GroundToIdle() const
         || IsNestedStateSequenceNearlyDone(TEXT("Grounded"), TEXT("Stop"), 0.075f);
 }
 
-bool UBBBAnimInstance::GroundToPivot() const
-{
-    return Ground.bReversing && SelectPivotSequence() != nullptr;
-}
-
 bool UBBBAnimInstance::IsNestedStateSequenceNearlyDone(
     const FName MachineName,
     const FName StateName,
@@ -404,45 +478,38 @@ bool UBBBAnimInstance::IsCombatAimPose() const
         || (Main->bSourceHasMuzzle && (Main->bSourceFire || Main->FirePoseRemaining > 0.0f));
 }
 
-bool UBBBAnimInstance::IsRightFootUp() const
-{
-    return GetCurveValue(TEXT("RightFootUp")) > 0.0f;
-}
-
 UAnimSequence *UBBBAnimInstance::SelectStopSequence() const
 {
-    const auto *Set = SourceLocomotionAnimSet.Get();
-    if (!Set)
-    {
-        return nullptr;
-    }
-    // 由摆动半周期决定哪只脚继续前送 避免脚跟抬起时误换支撑脚
-    const float Phase = FMath::Frac(GetCurveValue(TEXT("StridePhase")) + 1.0f);
-    const bool bRight = Phase < 0.5f;
-    const bool bAim = IsCombatAimPose();
-    const auto &Clips = bSourceCrouching
-        ? (bAim && Set->CrouchAimStops.Forward ? (bRight ? Set->CrouchAimStopsRightUp : Set->CrouchAimStops)
-            : (bRight ? Set->CrouchStopsRightUp : Set->CrouchStops))
-        : Ground.bReleasedRun
-            ? (bAim && Set->JogAimStops.Forward ? (bRight ? Set->JogAimStopsRightUp : Set->JogAimStops)
-                : (bRight ? Set->JogStopsRightUp : Set->JogStops))
-        : bAim && Set->AimWalkStops.Forward ? (bRight ? Set->AimWalkStopsRightUp : Set->AimWalkStops)
-        : (bRight ? Set->WalkStopsRightUp : Set->WalkStops);
-    return PickDirection(Clips, Ground.VelocityAngle);
+    float Time;
+    return MatchStop(Time);
 }
 
-UAnimSequence *UBBBAnimInstance::SelectPivotSequence() const
+UAnimSequence *UBBBAnimInstance::MatchStop(float &Time) const
 {
     const auto *Set = SourceLocomotionAnimSet.Get();
     if (!Set)
     {
         return nullptr;
     }
-    const bool bRight = IsRightFootUp();
-    const auto &Clips = bSourceCrouching ? (bRight && Set->CrouchPivotsRight.Forward ? Set->CrouchPivotsRight : Set->CrouchPivots)
-        : IsRunning() ? (bRight && Set->JogPivotsRight.Forward ? Set->JogPivotsRight : Set->JogPivots)
-        : (bRight && Set->WalkPivotsRight.Forward ? Set->WalkPivotsRight : Set->WalkPivots);
-    return PickDirection(Clips, Ground.InputAngle);
+    const bool bAim = IsCombatAimPose();
+    const float Remaining = FMath::Max(Ground.StopDistance + Ground.Travel, Ground.ReleaseSpeed * 0.095f);
+    const auto Choose = [&](const FBBBLocomotionDirectional8 &Left, const FBBBLocomotionDirectional8 &Right)
+    {
+        return MatchFeet(*this, PickDirection(Left, Ground.VelocityAngle), PickDirection(Right, Ground.VelocityAngle),
+            Remaining, Time);
+    };
+    if (bSourceCrouching)
+    {
+        return bAim && Set->CrouchAimStops.Forward ? Choose(Set->CrouchAimStops, Set->CrouchAimStopsRightUp)
+            : Choose(Set->CrouchStops, Set->CrouchStopsRightUp);
+    }
+    if (Ground.bReleasedRun)
+    {
+        return bAim && Set->JogAimStops.Forward ? Choose(Set->JogAimStops, Set->JogAimStopsRightUp)
+            : Choose(Set->JogStops, Set->JogStopsRightUp);
+    }
+    return bAim && Set->AimWalkStops.Forward ? Choose(Set->AimWalkStops, Set->AimWalkStopsRightUp)
+        : Choose(Set->WalkStops, Set->WalkStopsRightUp);
 }
 
 void UBBBAnimInstance::SetupGroundStart(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
@@ -464,24 +531,13 @@ void UBBBAnimInstance::UpdateGroundStart(const FAnimUpdateContext &Context, cons
 
 void UBBBAnimInstance::SetupGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
 {
-    auto *Stop = SelectStopSequence();
+    float Time = 0.0f;
+    auto *Stop = MatchStop(Time);
     SetGroundSequence(Node, Stop);
-    if (!Stop)
+    if (Stop)
     {
-        return;
+        USequenceEvaluatorLibrary::SetExplicitTime(AsEvaluator(Node), Time);
     }
-
-    // 进入帧从制动前的位置取样 当前帧已走过的距离由更新阶段统一推进
-    const auto Player = AsEvaluator(Node);
-    const float Distance = Ground.StopDistance + Ground.Travel;
-    MatchRemaining(Player, FMath::Max(Distance, Ground.ReleaseSpeed * 0.095f));
-
-    // 在已选的制动片段内对齐前一帧的步态 相位只可让动作提前开始
-    const float Time = USequenceEvaluatorLibrary::GetAccumulatedTime(Player);
-    const float Offset = Stop->EvaluateCurveData(TEXT("StridePhase"), Time) - GetCurveValue(TEXT("StridePhase"));
-    const float Cycle = FMath::Clamp(240.0f / Ground.ReleaseSpeed, 0.5f, 1.0f);
-    const float Lead = FMath::Clamp((Offset - FMath::RoundToFloat(Offset)) * Cycle, 0.0f, 0.125f);
-    USequenceEvaluatorLibrary::SetExplicitTime(Player, FMath::Max(0.0f, Time - Lead));
 }
 
 void UBBBAnimInstance::UpdateGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
@@ -496,23 +552,6 @@ void UBBBAnimInstance::UpdateGroundStop(const FAnimUpdateContext &Context, const
     const float Rate = FMath::GetMappedRangeValueClamped(
         FVector2D(85.0f, 680.0f), FVector2D(1.45f, 1.0f), Ground.ReleaseSpeed);
     USequenceEvaluatorLibrary::AdvanceTime(Context, Player, SourceItemType == EBBBItemType::Misc ? FMath::Max(1.35f, Rate) : Rate);
-}
-
-void UBBBAnimInstance::SetupGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
-{
-    SetGroundSequence(Node, SelectPivotSequence());
-    MatchRemaining(AsEvaluator(Node), Ground.PivotDistance);
-}
-
-void UBBBAnimInstance::UpdateGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
-{
-    const auto Player = AsEvaluator(Node);
-    if (Ground.PivotDistance > 0.2f)
-    {
-        MatchRemaining(Player, Ground.PivotDistance);
-        return;
-    }
-    UpdateGroundStart(Context, Node);
 }
 
 UAnimSequence *UBBBAnimInstance::SelectJumpStartSequence() const
@@ -548,11 +587,11 @@ void UBBBAnimInstance::NativeThreadSafeUpdateAnimation(const float DeltaSeconds)
     const int32 Machine = GetStateMachineIndex(TEXT("Grounded"));
     const FName State = Machine != INDEX_NONE ? GetCurrentStateName(Machine) : NAME_None;
     const bool bCardinal = MotionSet && !MotionSet->WalkStarts.HasDiagonals()
-        && (State == TEXT("Start") || State == TEXT("Pivot") || State == TEXT("Stop"));
+        && (State == TEXT("Start") || State == TEXT("Stop"));
     const float AuthoredYaw = bCardinal ? UBBBLocomotionAnimSet::GetAuthoredAngle4(Ground.Cardinal)
         : UBBBLocomotionAnimSet::GetAuthoredAngle8(Ground.Direction);
     const bool bTurningToIntent = SourceItemType == EBBBItemType::Misc
-        && (State == TEXT("Start") || State == TEXT("Pivot"));
+        && State == TEXT("Start");
     const float TargetWarpAngle = ShouldUseOrientationWarping() && !bTurningToIntent
         ? FMath::Clamp(FMath::FindDeltaAngleDegrees(AuthoredYaw, Ground.VelocityAngle), -45.0f, 45.0f) : 0.0f;
     OrientationWarpingAngle = Ground.bReset ? 0.0f : FMath::FInterpTo(OrientationWarpingAngle, TargetWarpAngle, DeltaSeconds, 15.0f);

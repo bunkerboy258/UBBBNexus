@@ -129,10 +129,6 @@ public:
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     bool GroundToIdle() const;
 
-    /** @return 快速反向 */
-    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
-    bool GroundToPivot() const;
-
     /** @return 播放倍率未覆盖的步幅比例 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     float GetStrideScale() const;
@@ -180,24 +176,6 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category = "Locomotion|Stop", meta = (BlueprintThreadSafe))
     void UpdateGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
-
-    /**
-     * 选择急转采样 片段与时间由当前蓝图节点保存
-     * @param Context	动画更新上下文
-     * @param Node		当前序列求值器
-     * @return 无
-     */
-    UFUNCTION(BlueprintCallable, Category = "Locomotion|Pivot", meta = (BlueprintThreadSafe))
-    void SetupGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
-
-    /**
-     * 推进急转采样 片段与时间由当前蓝图节点保存
-     * @param Context	动画更新上下文
-     * @param Node		当前序列求值器
-     * @return 无
-     */
-    UFUNCTION(BlueprintCallable, Category = "Locomotion|Pivot", meta = (BlueprintThreadSafe))
-    void UpdateGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
 
     /** @return 指定子状态机当前处于目标叶状态且其非循环序列即将播完或达到上限时长 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
@@ -654,8 +632,8 @@ private:
     /** 地面运动事实由动画系统一次发布 */
     FBBBGroundMotion Ground;
     float GetCycleReferenceSpeed() const;
-    bool IsRightFootUp() const;
-    UAnimSequence *SelectPivotSequence() const;
+    /** 按制动切入时刻的双脚姿势选片 */
+    UAnimSequence *MatchStop(float &Time) const;
 
     /** @return 当前站姿对应的举枪或收枪片段 */
     UAnimSequence *SelectStanceSequence() const;

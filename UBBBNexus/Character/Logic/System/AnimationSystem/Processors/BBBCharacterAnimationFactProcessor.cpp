@@ -195,7 +195,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
     {
         Ground.ReleaseSpeed = Speed;
         Ground.bReleasedRun = FactState.bIsRunning;
-        // 空手转身会在急转片段内对准离开方向 不能用转身途中的朝向选择侧移片段
+        // 空手起步随输入转身 避免误选侧移片段
         Ground.InputAngle = ItemDefinition
             ? FMath::FindDeltaAngleDegrees(FactState.ActorRotation.Yaw, Intent.Rotation().Yaw)
             : 0.0f;
@@ -209,11 +209,7 @@ void FBBBCharacterAnimationFactProcessor::Update(
         Ground.Direction = UBBBLocomotionAnimSet::SelectDirection8(Ground.VelocityAngle, Ground.Direction, bReset ? 0.0f : 5.0f);
     }
 
-    const float Alignment = FVector::DotProduct(Intent, FactState.Velocity.GetSafeNormal2D());
-    Ground.bReversing = Ground.bDriven && !bReset && Alignment < -0.60f
-        && Speed >= FMath::Clamp(FactState.MaxSpeed * 0.32f, 100.0f, 190.0f);
     Ground.StopDistance = 0.0f;
-    Ground.PivotDistance = 0.0f;
     if (!Set || !FactState.bIsMovingOnGround)
     {
         return;
@@ -223,11 +219,5 @@ void FBBBCharacterAnimationFactProcessor::Update(
         Ground.StopDistance = UAnimCharacterMovementLibrary::PredictGroundMovementStopLocation(
             FactState.Velocity, Movement->bUseSeparateBrakingFriction, Movement->BrakingFriction,
             Movement->GroundFriction, Movement->BrakingFrictionFactor, Movement->GetMaxBrakingDeceleration()).Size2D();
-    }
-    if (Ground.bDriven && Alignment < 0.0f)
-    {
-        const FVector Drive = Intent * FMath::Max<float>(FactState.Acceleration.Size2D(), FactState.MaxAcceleration * 0.1f);
-        Ground.PivotDistance = UAnimCharacterMovementLibrary::PredictGroundMovementPivotLocation(
-            Drive, FactState.Velocity, Movement->GroundFriction).Size2D();
     }
 }

@@ -138,8 +138,16 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
     FBBBLocomotionDirectional8 WalkStarts;
 
+    /** 行走起步的另一侧支撑脚 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停", meta = (DisplayName = "行走右脚起步"))
+    FBBBLocomotionDirectional8 WalkStartsRight;
+
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
     FBBBLocomotionDirectional8 JogStarts;
+
+    /** 奔跑起步的另一侧支撑脚 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停", meta = (DisplayName = "奔跑右脚起步"))
+    FBBBLocomotionDirectional8 JogStartsRight;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
     FBBBLocomotionDirectional8 JogAimStarts;
@@ -149,6 +157,10 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
     FBBBLocomotionDirectional8 CrouchStarts;
+
+    /** 蹲走起步的另一侧支撑脚 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停", meta = (DisplayName = "蹲走右脚起步"))
+    FBBBLocomotionDirectional8 CrouchStartsRight;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
     FBBBLocomotionDirectional8 CrouchAimStarts;
@@ -207,24 +219,6 @@ public:
     /** 9 向瞄准偏移混合空间（蹲姿，空则回退至 AimOffset） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "瞄准偏移")
     TObjectPtr<UAimOffsetBlendSpace> CrouchAimOffset = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "步行左脚急转", ToolTip = "按离开急转点的方向选择片段"))
-    FBBBLocomotionDirectional8 WalkPivots;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "步行右脚急转", ToolTip = "按离开急转点的方向选择片段"))
-    FBBBLocomotionDirectional8 WalkPivotsRight;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "跑步左脚急转", ToolTip = "按离开急转点的方向选择片段"))
-    FBBBLocomotionDirectional8 JogPivots;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "跑步右脚急转", ToolTip = "按离开急转点的方向选择片段"))
-    FBBBLocomotionDirectional8 JogPivotsRight;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "蹲走左脚急转", ToolTip = "按离开急转点的方向选择片段"))
-    FBBBLocomotionDirectional8 CrouchPivots;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "急转", meta = (DisplayName = "蹲走右脚急转", ToolTip = "按离开急转点的方向选择片段"))
-    FBBBLocomotionDirectional8 CrouchPivotsRight;
 
     /**
      * 选择当前地面步态对应的循环片段

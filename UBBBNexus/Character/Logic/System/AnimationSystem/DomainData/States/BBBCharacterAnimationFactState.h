@@ -17,14 +17,12 @@ struct FBBBGroundMotion
     float Speed = 0.0f;
     float Travel = 0.0f;
     float StopDistance = 0.0f;
-    float PivotDistance = 0.0f;
     float InputAngle = 0.0f;
     float VelocityAngle = 0.0f;
     float DrivenSeconds = 0.0f;
     float ReleaseSpeed = 0.0f;
     float FireHold = 0.0f;
     bool bDriven = false;
-    bool bReversing = false;
     bool bReset = true;
     bool bReleasedRun = false;
     EBBBLocomotionDirection4 Cardinal = EBBBLocomotionDirection4::Forward;
