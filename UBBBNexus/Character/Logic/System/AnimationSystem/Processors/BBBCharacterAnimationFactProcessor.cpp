@@ -189,10 +189,12 @@ void FBBBCharacterAnimationFactProcessor::Update(
     Ground.Speed = Speed;
     Ground.FireHold = FactState.bHasMuzzle
         ? (FactState.bFire ? 0.5f : FMath::Max(Ground.FireHold - Delta, 0.0f)) : 0.0f;
+    const bool bWasDriven = Ground.bDriven;
     Ground.bDriven = bDriven && (Speed > 2.0f || FactState.Acceleration.SizeSquared2D() > 25.0f);
-    Ground.DrivenSeconds = Ground.bDriven ? Ground.DrivenSeconds + Delta : 0.0f;
     if (Ground.bDriven)
     {
+        // 松键后保留本次连续输入时长 供收步判断使用
+        Ground.DrivenSeconds = bWasDriven ? Ground.DrivenSeconds + Delta : Delta;
         Ground.ReleaseSpeed = Speed;
         Ground.bReleasedRun = FactState.bIsRunning;
         // 空手起步随输入转身 避免误选侧移片段

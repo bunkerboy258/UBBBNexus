@@ -28,7 +28,7 @@ const FName DistanceCurve(TEXT("Distance"));
 /** 短按尚未迈出第一步时直接收回待机 */
 bool NeedsBrakeStep(const FBBBGroundMotion &Motion, float MaxSpeed)
 {
-    return !Motion.bReset && Motion.ReleaseSpeed >= FMath::Clamp(MaxSpeed * 0.8f, 85.0f, 150.0f);
+    return !Motion.bReset && Motion.DrivenSeconds >= 0.35f && Motion.ReleaseSpeed >= FMath::Max(MaxSpeed * 0.8f, 85.0f);
 }
 
 FSequenceEvaluatorReference AsEvaluator(const FAnimNodeReference &Node)
@@ -54,26 +54,6 @@ EBBBLocomotionDirection8 Direction4ToDirection8(const EBBBLocomotionDirection4 D
     case EBBBLocomotionDirection4::Forward:
     default:                                 return EBBBLocomotionDirection8::Forward;
     }
-}
-
-/** 仅在状态进入时反查单调距离曲线 目标超出素材时取边界姿势 */
-float EntryTime(const UAnimSequence &Clip, float Remaining)
-{
-    float Low = 0.0f;
-    float High = Clip.GetPlayLength();
-    for (int32 Step = 0; Step < 12; ++Step)
-    {
-        const float Mid = (Low + High) * 0.5f;
-        if (Clip.EvaluateCurveData(DistanceCurve, Mid) < -Remaining)
-        {
-            Low = Mid;
-        }
-        else
-        {
-            High = Mid;
-        }
-    }
-    return Low;
 }
 
 /** 读取上一帧混合后的脚位 优先保持支撑脚 再比较摆动脚 */
@@ -102,16 +82,12 @@ UAnimSequence *MatchFeet(const UBBBAnimInstance &Instance, UAnimSequence *First,
         {
             continue;
         }
-        const float Entry = bStart ? 0.0f : EntryTime(*Clip, Remaining);
-        // 两段收步末尾可能共用同一支撑脚 只在进入时向前查找半步
-        const int32 Samples = bStart || !bHasPose ? 0 : 8;
+        // 只在收步尾段选脚 避开强制动时的后仰和深蹲
+        const float Entry = bStart ? 0.0f : FMath::Max(0.0f, Clip->GetPlayLength() - 0.34f);
+        const int32 Samples = bStart || !bHasPose ? 0 : 4;
         for (int32 Frame = 0; Frame <= Samples; ++Frame)
         {
-            const float Candidate = Entry - Frame * 0.03f;
-            if (Candidate < 0.0f)
-            {
-                break;
-            }
+            const float Candidate = Entry + Frame * 0.03f;
             const float Sample = bStart ? FMath::Min(0.12f, Clip->GetPlayLength()) : Candidate;
             // 把制动距离偏差与脚掌位置误差统一为厘米
             const float Extra = bStart ? 0.0f : FMath::Abs(Clip->EvaluateCurveData(DistanceCurve, Sample) + Remaining);
@@ -290,7 +266,10 @@ bool UBBBAnimInstance::ShouldUseOrientationWarping() const
 
 bool UBBBAnimInstance::GroundToStart() const
 {
-    return Ground.bDriven && Ground.Speed < FMath::Max(85.0f, SourceMaxSpeed * 0.38f) && Ground.DrivenSeconds < 0.15f;
+    // 徒手跑起步的前扑幅度过大 松键时难以自然收回 直接混入跑步循环
+    const bool bFreeRun = SourceItemType == EBBBItemType::Misc && IsRunning() && !bSourceCrouching;
+    return !bFreeRun && Ground.bDriven && Ground.Speed < FMath::Max(85.0f, SourceMaxSpeed * 0.38f)
+        && Ground.DrivenSeconds < 0.15f;
 }
 
 bool UBBBAnimInstance::GroundToCycle() const
@@ -406,12 +385,7 @@ bool UBBBAnimInstance::GroundToIdle() const
         return false;
     }
 
-    // 徒手跑停先落脚后起身 双脚着地时骨盆仍处于最低点
-    const bool bRecovering = SourceItemType == EBBBItemType::Misc && Ground.bReleasedRun;
-    const bool bSettled = !bRecovering && GetCurveValue(DistanceCurve) >= 0.0f
-        && GetCurveValue(TEXT("FootSpeed_L")) < 55.0f && GetCurveValue(TEXT("FootSpeed_R")) < 55.0f;
-    return (bSettled && Index != INDEX_NONE && GetCurrentStateName(Index) == TEXT("Stop"))
-        || IsNestedStateSequenceNearlyDone(TEXT("Grounded"), TEXT("Stop"), 0.075f);
+    return IsNestedStateSequenceNearlyDone(TEXT("Grounded"), TEXT("Stop"), 0.055f);
 }
 
 bool UBBBAnimInstance::IsNestedStateSequenceNearlyDone(
@@ -492,7 +466,7 @@ UAnimSequence *UBBBAnimInstance::MatchStop(float &Time) const
         return nullptr;
     }
     const bool bAim = IsCombatAimPose();
-    const float Remaining = FMath::Max(Ground.StopDistance + Ground.Travel, Ground.ReleaseSpeed * 0.095f);
+    const float Remaining = Ground.StopDistance + Ground.Travel;
     const auto Choose = [&](const FBBBLocomotionDirectional8 &Left, const FBBBLocomotionDirectional8 &Right)
     {
         return MatchFeet(*this, PickDirection(Left, Ground.VelocityAngle), PickDirection(Right, Ground.VelocityAngle),
@@ -542,16 +516,7 @@ void UBBBAnimInstance::SetupGroundStop(const FAnimUpdateContext &Context, const 
 
 void UBBBAnimInstance::UpdateGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
 {
-    const auto Player = AsEvaluator(Node);
-    if (Ground.StopDistance > 0.2f && Ground.Travel > 0.01f)
-    {
-        // 只消耗实际制动路程 约束末端曲线变平时的脚部角速度
-        UAnimDistanceMatchingLibrary::AdvanceTimeByDistanceMatching(Context, Player, Ground.Travel, DistanceCurve, FVector2D(0.65f, 1.8f));
-        return;
-    }
-    const float Rate = FMath::GetMappedRangeValueClamped(
-        FVector2D(85.0f, 680.0f), FVector2D(1.45f, 1.0f), Ground.ReleaseSpeed);
-    USequenceEvaluatorLibrary::AdvanceTime(Context, Player, SourceItemType == EBBBItemType::Misc ? FMath::Max(1.35f, Rate) : Rate);
+    USequenceEvaluatorLibrary::AdvanceTime(Context, AsEvaluator(Node));
 }
 
 UAnimSequence *UBBBAnimInstance::SelectJumpStartSequence() const
