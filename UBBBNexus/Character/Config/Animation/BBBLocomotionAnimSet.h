@@ -94,6 +94,22 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机")
     TObjectPtr<UAnimSequence> CrouchAimIdle = nullptr;
 
+    /** 站立举枪全身过渡 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机", meta = (DisplayName = "站立举枪"))
+    TObjectPtr<UAnimSequence> StandRaise = nullptr;
+
+    /** 站立收枪全身过渡 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机", meta = (DisplayName = "站立收枪"))
+    TObjectPtr<UAnimSequence> StandLower = nullptr;
+
+    /** 蹲伏举枪全身过渡 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机", meta = (DisplayName = "蹲伏举枪"))
+    TObjectPtr<UAnimSequence> CrouchRaise = nullptr;
+
+    /** 蹲伏收枪全身过渡 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机", meta = (DisplayName = "蹲伏收枪"))
+    TObjectPtr<UAnimSequence> CrouchLower = nullptr;
+
     /** 八向步行循环 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
     FBBBLocomotionDirectional8 WalkCycles;

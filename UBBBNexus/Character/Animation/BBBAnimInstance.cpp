@@ -25,6 +25,12 @@ namespace
 {
 const FName DistanceCurve(TEXT("Distance"));
 
+/** 短按尚未迈出第一步时直接收回待机 */
+bool NeedsBrakeStep(const FBBBGroundMotion &Motion, float MaxSpeed)
+{
+    return !Motion.bReset && Motion.ReleaseSpeed >= FMath::Clamp(MaxSpeed * 0.8f, 85.0f, 150.0f);
+}
+
 FSequenceEvaluatorReference AsEvaluator(const FAnimNodeReference &Node)
 {
     EAnimNodeReferenceConversionResult Result;
@@ -152,7 +158,9 @@ UAnimSequence *UBBBAnimInstance::SelectCycleSequence() const
     {
         return nullptr;
     }
-    if (IsSprinting() || IsSliding())
+    // 高速制动还在循环段时保留离键前的步态 提枪不能把冲刺切成慢走
+    const bool bCoastingSprint = !Main->Ground.bDriven && Main->Ground.bReleasedSprint && Main->Ground.Speed > 3.0f;
+    if (IsSprinting() || IsSliding() || bCoastingSprint)
     {
         return PickDirection(Set->SprintCycles, Main->Ground.VelocityAngle);
     }
@@ -244,8 +252,8 @@ bool UBBBAnimInstance::GroundToCycle() const
     {
         const auto *Machine = GetStateMachineInstance(Index);
         const float Elapsed = Machine ? Machine->GetCurrentStateElapsedTime() : 0.0f;
-        return Ground.bReset || IsNestedStateSequenceNearlyDone(TEXT("Grounded"), State, 0.11f)
-            || (Elapsed > 0.13f && Ground.Speed >= SourceMaxSpeed * 0.88f)
+        return Ground.bReset || IsNestedStateSequenceNearlyDone(TEXT("Grounded"), State, 0.085f)
+            || (Elapsed >= 0.24f && Ground.Speed >= SourceMaxSpeed * 0.94f && (!IsSprinting() || Ground.Speed > GetCycleReferenceSpeed()))
             || Elapsed > (State == TEXT("Pivot") ? 0.50f : 0.42f);
     }
     return !GroundToStart();
@@ -253,7 +261,77 @@ bool UBBBAnimInstance::GroundToCycle() const
 
 bool UBBBAnimInstance::GroundToStop() const
 {
-    return !Ground.bDriven && !Ground.bReset && Ground.ReleaseSpeed >= 85.0f;
+    if (Ground.bDriven || !NeedsBrakeStep(Ground, SourceMaxSpeed))
+    {
+        return false;
+    }
+
+    // 超出实拍步速时先沿当前步态减速 让支撑脚走完蹬地段
+    return !Ground.bReleasedSprint || Ground.Speed <= GetCycleReferenceSpeed() * 0.94f;
+}
+
+const UAnimationAsset *UBBBAnimInstance::GroundAsset() const
+{
+    const int32 Index = GetStateMachineIndex(TEXT("Grounded"));
+    const auto *Machine = Index != INDEX_NONE ? GetStateMachineInstance(Index) : nullptr;
+    const auto *Player = Machine ? GetRelevantAssetPlayerInterfaceFromState(Index, Machine->GetCurrentState()) : nullptr;
+    return Player ? Player->GetAnimAsset() : nullptr;
+}
+
+UAnimSequence *UBBBAnimInstance::SelectStanceSequence() const
+{
+    const auto *Set = SourceLocomotionAnimSet.Get();
+    if (!Set || !bSourceHasMuzzle)
+    {
+        return nullptr;
+    }
+    if (bSourceCrouching)
+    {
+        return IsCombatAimPose() ? Set->CrouchRaise.Get() : Set->CrouchLower.Get();
+    }
+    return IsCombatAimPose() ? Set->StandRaise.Get() : Set->StandLower.Get();
+}
+
+bool UBBBAnimInstance::GroundToStance() const
+{
+    if (Ground.bDriven || Ground.bReset || Ground.Speed > 12.0f || !SelectStanceSequence())
+    {
+        return false;
+    }
+    const int32 Index = GetStateMachineIndex(TEXT("Grounded"));
+    const auto *Machine = Index != INDEX_NONE ? GetStateMachineInstance(Index) : nullptr;
+    if (!Machine || Machine->GetCurrentStateElapsedTime() <= 0.0f)
+    {
+        return false;
+    }
+    const auto *Set = SourceLocomotionAnimSet.Get();
+    const UAnimationAsset *Previous = GroundAsset();
+    if (GetCurrentStateName(Index) == TEXT("Stop"))
+    {
+        // 只有先选中放松收步 后按瞄准时才需补举枪
+        return Previous && Ground.bReleasedSprint && IsCombatAimPose() && !bSourceCrouching
+            && (Previous == Set->SprintStops.Forward.Get() || Previous == Set->SprintStopsRightUp.Forward.Get());
+    }
+    if (IsCombatAimPose())
+    {
+        return Previous == (bSourceCrouching ? Set->CrouchIdle.Get() : Set->StandIdle.Get());
+    }
+    return Previous == (bSourceCrouching ? Set->CrouchAimIdle.Get() : Set->AimIdle.Get());
+}
+
+void UBBBAnimInstance::SetupGroundStance(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
+{
+    SetGroundSequence(Node, SelectStanceSequence());
+}
+
+void UBBBAnimInstance::UpdateGroundStance(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
+{
+    const auto Player = AsEvaluator(Node);
+    if (const auto *Sequence = USequenceEvaluatorLibrary::GetSequence(Player))
+    {
+        const float Duration = IsCombatAimPose() ? 0.26f : 0.36f;
+        USequenceEvaluatorLibrary::AdvanceTime(Context, Player, Sequence->GetPlayLength() / Duration);
+    }
 }
 
 bool UBBBAnimInstance::GroundToIdle() const
@@ -262,8 +340,28 @@ bool UBBBAnimInstance::GroundToIdle() const
     {
         return false;
     }
-    return Ground.bReset || Ground.ReleaseSpeed < 85.0f
-        || (Ground.Speed < 3.0f && IsNestedStateSequenceNearlyDone(TEXT("Grounded"), TEXT("Stop"), 0.075f));
+    const int32 Index = GetStateMachineIndex(TEXT("Grounded"));
+    if (Index != INDEX_NONE && GetCurrentStateName(Index) == TEXT("Stance"))
+    {
+        const auto *Machine = GetStateMachineInstance(Index);
+        return Ground.bReset || !Machine || (Machine->GetCurrentStateElapsedTime() > 0.0f && GroundAsset() != SelectStanceSequence())
+            || IsNestedStateSequenceNearlyDone(TEXT("Grounded"), TEXT("Stance"), 0.04f);
+    }
+    if (!NeedsBrakeStep(Ground, SourceMaxSpeed))
+    {
+        return true;
+    }
+    if (Ground.Speed >= 3.0f)
+    {
+        return false;
+    }
+
+    // 徒手跑停先落脚后起身 双脚着地时骨盆仍处于最低点
+    const bool bRecovering = SourceItemType == EBBBItemType::Misc && (Ground.bReleasedSprint || Ground.bReleasedRun);
+    const bool bSettled = !bRecovering && GetCurveValue(DistanceCurve) >= 0.0f
+        && GetCurveValue(TEXT("FootSpeed_L")) < 55.0f && GetCurveValue(TEXT("FootSpeed_R")) < 55.0f;
+    return (bSettled && Index != INDEX_NONE && GetCurrentStateName(Index) == TEXT("Stop"))
+        || IsNestedStateSequenceNearlyDone(TEXT("Grounded"), TEXT("Stop"), 0.075f);
 }
 
 bool UBBBAnimInstance::GroundToPivot() const
@@ -351,13 +449,16 @@ UAnimSequence *UBBBAnimInstance::SelectStopSequence() const
     {
         return nullptr;
     }
-    const bool bRight = IsRightFootUp();
+    // 由摆动半周期决定哪只脚继续前送 避免脚跟抬起时误换支撑脚
+    const float Phase = FMath::Frac(GetCurveValue(TEXT("StridePhase")) + 1.0f);
+    const bool bRight = Phase < 0.5f;
     const bool bAim = IsCombatAimPose();
     const auto &Clips = bSourceCrouching
         ? (bAim && Set->CrouchAimStops.Forward ? (bRight ? Set->CrouchAimStopsRightUp : Set->CrouchAimStops)
             : (bRight ? Set->CrouchStopsRightUp : Set->CrouchStops))
-        : Ground.bReleasedSprint ? (bRight ? Set->SprintStopsRightUp : Set->SprintStops)
-        : Ground.bReleasedRun
+        : Ground.bReleasedSprint && !(bAim && Set->JogAimStops.Forward)
+            ? (bRight ? Set->SprintStopsRightUp : Set->SprintStops)
+        : Ground.bReleasedRun || Ground.bReleasedSprint
             ? (bAim && Set->JogAimStops.Forward ? (bRight ? Set->JogAimStopsRightUp : Set->JogAimStops)
                 : (bRight ? Set->JogStopsRightUp : Set->JogStops))
         : bAim && Set->AimWalkStops.Forward ? (bRight ? Set->AimWalkStopsRightUp : Set->AimWalkStops)
@@ -389,7 +490,8 @@ void UBBBAnimInstance::UpdateGroundStart(const FAnimUpdateContext &Context, cons
     const auto Player = AsEvaluator(Node);
     if (Ground.Travel > 0.01f && Ground.bDriven)
     {
-        UAnimDistanceMatchingLibrary::AdvanceTimeByDistanceMatching(Context, Player, Ground.Travel, DistanceCurve, FVector2D(0.75f, 1.55f));
+        // 起步准备段几乎没有位移 允许距离采样直接越过准备段
+        UAnimDistanceMatchingLibrary::AdvanceTimeByDistanceMatching(Context, Player, Ground.Travel, DistanceCurve, FVector2D::ZeroVector);
         return;
     }
     USequenceEvaluatorLibrary::AdvanceTime(Context, Player);
@@ -397,20 +499,38 @@ void UBBBAnimInstance::UpdateGroundStart(const FAnimUpdateContext &Context, cons
 
 void UBBBAnimInstance::SetupGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
 {
-    SetGroundSequence(Node, SelectStopSequence());
-    MatchRemaining(AsEvaluator(Node), Ground.StopDistance);
+    auto *Stop = SelectStopSequence();
+    SetGroundSequence(Node, Stop);
+    if (!Stop)
+    {
+        return;
+    }
+
+    // 进入帧从制动前的位置取样 当前帧已走过的距离由更新阶段统一推进
+    const auto Player = AsEvaluator(Node);
+    const float Distance = Ground.StopDistance + Ground.Travel;
+    MatchRemaining(Player, FMath::Max(Distance, Ground.ReleaseSpeed * 0.095f));
+
+    // 在已选的制动片段内对齐前一帧的步态 相位只可让动作提前开始
+    const float Time = USequenceEvaluatorLibrary::GetAccumulatedTime(Player);
+    const float Offset = Stop->EvaluateCurveData(TEXT("StridePhase"), Time) - GetCurveValue(TEXT("StridePhase"));
+    const float Cycle = FMath::Clamp(240.0f / Ground.ReleaseSpeed, 0.5f, 1.0f);
+    const float Lead = FMath::Clamp((Offset - FMath::RoundToFloat(Offset)) * Cycle, 0.0f, 0.125f);
+    USequenceEvaluatorLibrary::SetExplicitTime(Player, FMath::Max(0.0f, Time - Lead));
 }
 
 void UBBBAnimInstance::UpdateGroundStop(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)
 {
     const auto Player = AsEvaluator(Node);
-    if (Ground.StopDistance > 0.2f)
+    if (Ground.StopDistance > 0.2f && Ground.Travel > 0.01f)
     {
-        MatchRemaining(Player, Ground.StopDistance);
+        // 只消耗实际制动路程 约束末端曲线变平时的脚部角速度
+        UAnimDistanceMatchingLibrary::AdvanceTimeByDistanceMatching(Context, Player, Ground.Travel, DistanceCurve, FVector2D(0.65f, 1.8f));
         return;
     }
-    USequenceEvaluatorLibrary::AdvanceTime(Context, Player, FMath::GetMappedRangeValueClamped(
-        FVector2D(85.0f, 680.0f), FVector2D(1.45f, 1.0f), Ground.ReleaseSpeed));
+    const float Rate = FMath::GetMappedRangeValueClamped(
+        FVector2D(85.0f, 680.0f), FVector2D(1.45f, 1.0f), Ground.ReleaseSpeed);
+    USequenceEvaluatorLibrary::AdvanceTime(Context, Player, SourceItemType == EBBBItemType::Misc ? FMath::Max(1.35f, Rate) : Rate);
 }
 
 void UBBBAnimInstance::SetupGroundPivot(const FAnimUpdateContext &Context, const FAnimNodeReference &Node)

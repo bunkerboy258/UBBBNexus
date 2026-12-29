@@ -103,6 +103,28 @@ public:
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     bool GroundToStop() const;
 
+    /** @return 原地举枪与收枪是否需要换步 */
+    UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
+    bool GroundToStance() const;
+
+    /**
+     * 按站姿和举枪意图选择全身换步
+     * @param Context	动画更新上下文
+     * @param Node		当前序列求值器
+     * @return 无
+     */
+    UFUNCTION(BlueprintCallable, Category = "Locomotion|Stance", meta = (BlueprintThreadSafe))
+    void SetupGroundStance(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
+
+    /**
+     * 更新换步时间
+     * @param Context	动画更新上下文
+     * @param Node		当前序列求值器
+     * @return 无
+     */
+    UFUNCTION(BlueprintCallable, Category = "Locomotion|Stance", meta = (BlueprintThreadSafe))
+    void UpdateGroundStance(const FAnimUpdateContext &Context, const FAnimNodeReference &Node);
+
     /** @return 结束收步 */
     UFUNCTION(BlueprintPure, Category = "Locomotion", meta = (BlueprintThreadSafe))
     bool GroundToIdle() const;
@@ -696,6 +718,12 @@ private:
     float GetCycleReferenceSpeed() const;
     bool IsRightFootUp() const;
     UAnimSequence *SelectPivotSequence() const;
+
+    /** @return 当前站姿对应的举枪或收枪片段 */
+    UAnimSequence *SelectStanceSequence() const;
+
+    /** @return 当前地面状态正在求值的片段 */
+    const UAnimationAsset *GroundAsset() const;
 
     bool bPreviousSliding = false;
     float OrientationWarpingAngle = 0.0f;
