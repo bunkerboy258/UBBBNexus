@@ -43,7 +43,7 @@ bool FBBBShotgunReloadTest::RunTest(const FString &Parameters)
         return false;
     }
     UClass *CharacterClass = LoadClass<ABBBCharacter>(nullptr,
-        TEXT("/Game/_Project/Characters/BBBC_UA/BBBC_UA_0.BBBC_UA_0_C"));
+        TEXT("/Game/_Project/Characters/BBBC_MMC/BBBC_MMC_0.BBBC_MMC_0_C"));
     if (!TestNotNull(TEXT("具有正式配置的角色蓝图"), CharacterClass))
     {
         return false;

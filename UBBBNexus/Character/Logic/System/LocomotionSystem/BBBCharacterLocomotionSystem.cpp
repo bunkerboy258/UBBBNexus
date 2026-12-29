@@ -4,7 +4,6 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/LocomotionSystem/DomainData/BBBCharacterLocomotionDomainState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/LocomotionSystem/DomainData/Context/BBBCharacterLocomotionUpdateContext.h"
 #include "BBBWork/UBBBNexus/Character/Logic/RuntimeData/BBBCharacterRuntimeData.h"
-#include "Curves/CurveFloat.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/LocomotionSystem/DomainData/Context/BBBCharacterMovementFactContext.h"
@@ -24,12 +23,11 @@ void FBBBCharacterLocomotionSystem::Initialize(
     ControlData = &InIntentData;
     Config = &InConfig;
     CharacterData = &InCharacterData;
-    StrafeSpeedMapCurve.Reset(InConfig.StrafeSpeedMapCurve.LoadSynchronous());
 }
 
 void FBBBCharacterLocomotionSystem::Update()
 {
-    if (!Character || !Movement || !RuntimeData || !ControlData || !Config || !StrafeSpeedMapCurve || !CharacterData)
+    if (!Character || !Movement || !RuntimeData || !ControlData || !Config || !CharacterData)
     {
         return;
     }
@@ -40,7 +38,6 @@ void FBBBCharacterLocomotionSystem::Update()
         RuntimeData->LocomotionState,
         *ControlData,
         *Config,
-        *StrafeSpeedMapCurve,
         CharacterData->External.ReadNetworkIdentityState(),
         CharacterData->Animation.ReadAnimationFactState(),
         CharacterData->Life.ReadLifeState(),

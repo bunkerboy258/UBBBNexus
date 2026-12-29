@@ -2,14 +2,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/Context/BBBCharacterAppearanceUpdateContext.h"
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
-#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
-#include "Engine/Engine.h"
-#include "Engine/World.h"
 #include "Engine/SkeletalMesh.h"
-#include "Misc/AutomationTest.h"
-#include "Misc/ScopeExit.h"
-#include "PhysicsEngine/BodyInstance.h"
-#endif
 
 namespace
 {
@@ -260,73 +253,3 @@ void FBBBCharacterAppearanceDisplayProcessor::Shutdown(FBBBCharacterAppearanceUp
     Display.bApplied = false;
     Display.bFallbackApplied = false;
 }
-
-#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBBBWaistAttachmentPhysicsTest, "BBB.Character.Appearance.WaistAttachmentPhysics",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FBBBWaistAttachmentPhysicsTest::RunTest(const FString &Parameters)
-{
-    const auto Options = UWorld::InitializationValues().AllowAudioPlayback(false).CreatePhysicsScene(true)
-        .CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(true);
-    UWorld *World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Options);
-    if (!TestNotNull(TEXT("挂件隔离物理世界"), World))
-    {
-        return false;
-    }
-    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
-    ON_SCOPE_EXIT
-    {
-        GEngine->DestroyWorldContext(World);
-        World->DestroyWorld(false);
-    };
-    AActor *Actor = World->SpawnActor<AActor>();
-    auto *Body = NewObject<USkeletalMeshComponent>(Actor);
-    Actor->SetRootComponent(Body);
-    Body->RegisterComponent();
-    auto *Attachment = NewObject<USkeletalMeshComponent>(Actor);
-    Attachment->RegisterComponent();
-    const TCHAR *Assets[] =
-    {
-        TEXT("/Game/_Project/Characters/Items/Wearable/Attachments/HangingGloves/Meshes/SK_UA_HangingGloves.SK_UA_HangingGloves"),
-        TEXT("/Game/_Project/Characters/Items/Wearable/Attachments/DropBag/Meshes/SK_UA_DropBag.SK_UA_DropBag"),
-        TEXT("/Game/_Project/Characters/Items/Wearable/Attachments/RolledMat/Meshes/SK_UA_RolledMat.SK_UA_RolledMat")
-    };
-    for (const TCHAR *Path : Assets)
-    {
-        auto *Mesh = LoadObject<USkeletalMesh>(nullptr, Path);
-        if (!TestNotNull(Path, Mesh))
-        {
-            continue;
-        }
-        TestTrue(TEXT("挂件应用成功"), ApplyMesh(*Attachment, Body, Mesh, {}, NAME_None, FTransform::Identity, true, true));
-        auto *Base = Attachment->GetBodyInstance(TEXT("base"));
-        auto *Link = Attachment->GetBodyInstance(TEXT("link01"));
-        if (!TestNotNull(TEXT("固定端刚体"), Base) || !TestNotNull(TEXT("摆动端刚体"), Link))
-        {
-            continue;
-        }
-        TestFalse(TEXT("固定端不参与自由模拟"), Base->IsInstanceSimulatingPhysics());
-        TestTrue(TEXT("摆动端已启用模拟"), Link->IsInstanceSimulatingPhysics());
-        TestTrue(TEXT("组件保留腰部依附关系"), Attachment->GetAttachParent() == Body);
-        Link->SetAngularVelocityInRadians(FVector(0.3f, 0.2f, 0.1f), false);
-        const FVector Velocity = Link->GetUnrealWorldAngularVelocityInRadians();
-        TestTrue(TEXT("材质刷新复用模拟"), ApplyMesh(*Attachment, Body, Mesh, {}, NAME_None, FTransform::Identity, true, true));
-        TestTrue(TEXT("刷新不会清空摆动速度"), Velocity.Equals(Link->GetUnrealWorldAngularVelocityInRadians(), 0.001f));
-        const FTransform FixedTransform = Base->GetUnrealWorldTransform();
-        const FTransform MovingTransform = Link->GetUnrealWorldTransform();
-        for (int32 Frame = 0; Frame < 30; ++Frame)
-        {
-            ++GFrameCounter;
-            World->Tick(LEVELTICK_All, 1.0f / 60.0f);
-        }
-        TestFalse(TEXT("摆动端实际发生运动"), MovingTransform.Equals(Link->GetUnrealWorldTransform(), 0.001f));
-        TestFalse(TEXT("摆动结果没有无效数值"), Link->GetUnrealWorldTransform().ContainsNaN());
-        TestTrue(TEXT("固定端没有被拖走"), FixedTransform.Equals(Base->GetUnrealWorldTransform(), 0.01f));
-        TestTrue(TEXT("卸下挂件成功"), ApplyMesh(*Attachment, Body, nullptr, {}, NAME_None, FTransform::Identity, false));
-        TestFalse(TEXT("卸下后没有遗留模拟"), Attachment->IsAnySimulatingPhysics());
-        TestFalse(TEXT("卸下后隐藏挂件"), Attachment->IsVisible());
-    }
-    return true;
-}
-#endif

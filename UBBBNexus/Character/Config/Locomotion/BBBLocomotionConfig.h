@@ -1,16 +1,26 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UObject/SoftObjectPtr.h"
+#include "Curves/CurveFloat.h"
 #include "BBBLocomotionConfig.generated.h"
-
-class UCurveFloat;
 
 /** 定义官方运动匹配角色的速度 加速 制动和碰撞配置 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterLocomotionConfig
 {
     GENERATED_BODY()
+
+    FBBBCharacterLocomotionConfig()
+    {
+        StrafeDirectionSpeedCurve.EditorCurveData.SetKeys({
+            FRichCurveKey(0.0f, 0.0f),
+            FRichCurveKey(45.0f, 0.0f),
+            FRichCurveKey(80.0f, 1.0f),
+            FRichCurveKey(100.0f, 1.0f),
+            FRichCurveKey(135.0f, 2.0f),
+            FRichCurveKey(180.0f, 2.0f)
+        });
+    }
 
     /** 前进 侧移 后退方向的行走速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (DisplayName = "行走速度"))
@@ -30,8 +40,7 @@ struct FBBBCharacterLocomotionConfig
 
     /** 将移动方向绝对角映射为前进 侧移 后退插值区间的官方曲线 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (DisplayName = "侧移速度映射曲线"))
-    TSoftObjectPtr<UCurveFloat> StrafeSpeedMapCurve = TSoftObjectPtr<UCurveFloat>(
-        FSoftObjectPath(TEXT("/Game/_Project/Characters/BBBC_UA/Config/Curve_StrafeSpeedMap.Curve_StrafeSpeedMap")));
+    FRuntimeFloatCurve StrafeDirectionSpeedCurve;
 
     /** 摇杆输入进入跑步档位的强度阈值 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|步态", meta = (ClampMin = "0.0", ClampMax = "1.0", DisplayName = "模拟输入奔跑阈值"))

@@ -35,7 +35,7 @@ bool FBBBCharacterPhysicalCapacityTest::RunTest(const FString &Parameters)
         World->DestroyWorld(false);
     };
     UClass *CharacterClass =
-        LoadClass<ABBBCharacter>(nullptr, TEXT("/Game/_Project/Characters/BBBC_UA/BBBC_UA_0.BBBC_UA_0_C"));
+        LoadClass<ABBBCharacter>(nullptr, TEXT("/Game/_Project/Characters/BBBC_MMC/BBBC_MMC_0.BBBC_MMC_0_C"));
     if (!TestNotNull(TEXT("生产角色蓝图"), CharacterClass))
     {
         Cleanup();

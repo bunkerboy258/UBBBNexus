@@ -3,7 +3,6 @@
 class AActor;
 class ACharacter;
 class UCharacterMovementComponent;
-class UCurveFloat;
 struct FBBBCharacterControlState;
 struct FBBBCharacterLocomotionConfig;
 struct FBBBCharacterLocomotionState;
@@ -33,8 +32,6 @@ struct FBBBCharacterLocomotionUpdateContext final
     /** 角色移动配置 */
     const FBBBCharacterLocomotionConfig &Config;
 
-    /** 横移方向速度曲线 */
-    const UCurveFloat &StrafeSpeedMapCurve;
     /** 主管线已经裁决的执行模式 */
     const FBBBCharacterNetworkIdentityState &Execution;
     /** 上次动画更新发布的播放事实 */

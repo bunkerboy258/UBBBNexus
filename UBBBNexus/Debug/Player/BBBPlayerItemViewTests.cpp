@@ -624,7 +624,7 @@ bool FBBBPlayerItemViewTest::RunTest(const FString &Parameters)
     };
 
     UClass *CharacterClass = LoadClass<ABBBCharacter>(nullptr,
-        TEXT("/Game/_Project/Characters/BBBC_UA/BBBC_UA_0.BBBC_UA_0_C"));
+        TEXT("/Game/_Project/Characters/BBBC_MMC/BBBC_MMC_0.BBBC_MMC_0_C"));
     if (!TestNotNull(TEXT("项目玩家角色类"), CharacterClass))
     {
         return false;

@@ -117,13 +117,13 @@ bool ResolveSprint(
 float ResolveDirectionMap(
     const ACharacter &Character,
     const UCharacterMovementComponent &Movement,
-    const UCurveFloat &DirectionCurve)
+    const FRichCurve &DirectionCurve)
 {
     const FVector LocalVelocity = Character.GetActorTransform().InverseTransformVectorNoScale(
         Movement.Velocity);
     const float DirectionAngle = FMath::Abs(FMath::RadiansToDegrees(
         FMath::Atan2(LocalVelocity.Y, LocalVelocity.X)));
-    return FMath::Clamp(DirectionCurve.GetFloatValue(DirectionAngle), 0.0f, 2.0f);
+    return FMath::Clamp(DirectionCurve.Eval(DirectionAngle), 0.0f, 2.0f);
 }
 
 // 在不同方向速度之间进行插值
@@ -370,7 +370,6 @@ void FBBBCharacterLocomotionProcessor::Update(
         return;
     }
     const FBBBCharacterLocomotionConfig &Config = Context.Config;
-    const UCurveFloat &StrafeSpeedMapCurve = Context.StrafeSpeedMapCurve;
     // 仅在瞄准或开火时切入视角扫射朝向 其余常规移动采用自由朝向(OrientToMovement)
     // 对齐 GASP UpdateRotation_PreCMC：地面 RotationRate.Yaw = -1 由 OffsetRootBone 平滑表现，空中限制转向角速度
     const bool bStrafeFacing = ControlData.bAim || ControlData.bFire;
@@ -458,7 +457,7 @@ void FBBBCharacterLocomotionProcessor::Update(
 
     // 仅在瞄准或开火扫射朝向下按方向差限速 自由朝向始终保持前向全速 避免冲刺急转掉速打断冲刺态
     const float DirectionMap = bStrafeFacing
-        ? ResolveDirectionMap(Character, Movement, StrafeSpeedMapCurve)
+        ? ResolveDirectionMap(Character, Movement, *Config.StrafeDirectionSpeedCurve.GetRichCurveConst())
         : 0.0f;
 
     const auto *Equipment = Cast<ABBBEquipment>(Context.MainHandItem);
