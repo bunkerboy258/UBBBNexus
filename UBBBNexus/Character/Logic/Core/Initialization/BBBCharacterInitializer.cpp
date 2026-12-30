@@ -128,14 +128,6 @@ void FBBBCharacterInitializer::Initialize(ABBBCharacter &Character)
         FMath::Max(Config.Locomotion.CapsuleRadius, 1.0f),
         FMath::Max(Config.Locomotion.CapsuleHalfHeight, 1.0f));
 
-    const auto *Layer = Config.Animation.DefaultAnimationLayerClass.Get();
-    const auto *Defaults = Layer ? Layer->GetDefaultObject<UBBBAnimInstance>() : nullptr;
-    if (const auto *Set = Defaults ? Defaults->LocomotionAnimSet.Get() : nullptr)
-    {
-        Movement->MaxWalkSpeed = Set->GetCycleSpeed(Set->WalkCycles.Forward.Get());
-        Movement->MaxWalkSpeedCrouched = Set->GetCycleSpeed(Set->CrouchCycles8.Forward.Get());
-    }
-    Movement->MinAnalogWalkSpeed = FMath::Clamp(Config.Locomotion.MinAnalogWalkSpeed, 0.0f, Movement->MaxWalkSpeed);
     Movement->MaxAcceleration = FMath::Max(Config.Locomotion.MaxAcceleration, 0.0f);
     Movement->BrakingDecelerationWalking = FMath::Max(
         Config.Locomotion.BrakingDeceleration,

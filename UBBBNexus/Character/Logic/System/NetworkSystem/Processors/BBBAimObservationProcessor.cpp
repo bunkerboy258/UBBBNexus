@@ -1,4 +1,5 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/NetworkSystem/Processors/BBBAimObservationProcessor.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/LocomotionSystem/DomainData/States/BBBCharacterLocomotionState.h"
 
 #include "BBBWork/UBBBNexus/Character/Config/Network/BBBNetworkConfig.h"
 #include "BBBWork/UBBBNexus/Character/Network/BBBCharacterNetworkComponent.h"
@@ -15,6 +16,7 @@ void FBBBAimObservationProcessor::Update(FBBBCharacterNetworkUpdateContext &Cont
     FBBBReplicatedAimState ReplicatedAimState;
     ReplicatedAimState.bIsAiming = Context.AimState.bIsAiming;
     ReplicatedAimState.bFire = Context.Data.Parse.ReadControlState().bFire;
+    ReplicatedAimState.bShouldered = Context.LocomotionState.bShouldered;
     ReplicatedAimState.AimTargetWorld = Context.AimState.AimTargetWorld;
     ReplicatedAimState.PoseAimTargetWorld = Context.AimState.PoseAimTargetWorld;
 
@@ -24,7 +26,10 @@ void FBBBAimObservationProcessor::Update(FBBBCharacterNetworkUpdateContext &Cont
     {
         const FBBBReplicatedAimState &Previous = Context.AimObservationState.LastObservedAim.GetValue();
         bShouldTransmit = Previous.bIsAiming != ReplicatedAimState.bIsAiming;
-        bShouldTransmit |= Previous.bFire != ReplicatedAimState.bFire;
+        bShouldTransmit |= Previous.bFire != ReplicatedAimState.bFire || Previous.bShouldered != ReplicatedAimState.bShouldered;
+        // 上传使用不可靠 RPC 静止时重复当前结果 以免丢失最后一次松键
+        bShouldTransmit |= !Context.NetworkIdentityState.bHasAuthority
+            && Context.WorldState.WorldTimeSeconds - Context.AimObservationState.LastAimUploadTime >= 0.30f;
 
         const bool bIntervalElapsed = Context.WorldState.WorldTimeSeconds
             - Context.AimObservationState.LastAimUploadTime

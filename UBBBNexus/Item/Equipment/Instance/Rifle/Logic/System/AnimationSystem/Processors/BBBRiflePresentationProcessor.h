@@ -23,8 +23,8 @@ public:
      */
     static void SubmitCharacterMontage(const FBBBRifleAnimationUpdateContext &Context, UAnimMontage *Montage);
 
-    /** @param Context	本次更新上下文 @param Montage	装备蒙太奇 @return 无 */
-    static void PlayEquipmentMontage(const FBBBRifleAnimationUpdateContext &Context, UAnimMontage *Montage);
+    /** @param Context	本次更新上下文 @param Montage	装备蒙太奇 @param Entry	接入时刻 @return 无 */
+    static void PlayEquipmentMontage(const FBBBRifleAnimationUpdateContext &Context, UAnimMontage *Montage, float Entry = 0.0f);
 
     /** @param Context	本次更新上下文 @return 无 */
     static void PlayFire(const FBBBRifleAnimationUpdateContext &Context);

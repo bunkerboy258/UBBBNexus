@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/Definitions/FBBBHandAction.h"
 #include "BBBCharacterInteractionSelectionState.generated.h"
 
 /** 角色已经成立的实际主手关系 */
@@ -8,6 +9,14 @@ USTRUCT(BlueprintType)
 struct FBBBCharacterInteractionSelectionState final
 {
     GENERATED_BODY()
+    /** 正在执行的收取动作 */
+    FBBBHandAction HandAction;
+    /** 与待还原持有代次一起接收的动作 */
+    FBBBHandAction PendingHandAction;
+    /** 已收到本次交接通知的动作编号 */
+    uint64 TransferSerial = 0;
+    /** 已收到本次复握通知的动作编号 */
+    uint64 FinishSerial = 0;
     /** 实际持有物品的型号 */
     FName ActiveItemId;
     /** 唯一实际持有实例 */

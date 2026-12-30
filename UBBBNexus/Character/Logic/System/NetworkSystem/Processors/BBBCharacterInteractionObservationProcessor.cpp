@@ -35,15 +35,20 @@ void FBBBCharacterInteractionObservationProcessor::Update(FBBBCharacterNetworkUp
         }
     }
 
-    if (Context.InteractionObservation.Generation == Context.Interaction.ActiveGeneration) return;
+    const auto &Item = Context.Interaction;
+    auto &Sent = Context.InteractionObservation;
+    if (Sent.Generation == Item.ActiveGeneration && Sent.HandRevision == Item.HandAction.Revision)
+    {
+        return;
+    }
     if (Context.NetworkIdentityState.bHasAuthority)
     {
-        Context.NetworkComponent.ReplicateInteraction(Context.Interaction.ActiveItemId, Context.Interaction.ActiveGeneration);
-        Context.InteractionObservation.Generation = Context.Interaction.ActiveGeneration;
+        Context.NetworkComponent.ReplicateInteraction(Item.ActiveItemId, Item.ActiveGeneration, Item.HandAction);
     }
-    if (!Context.NetworkIdentityState.bHasAuthority && Context.NetworkIdentityState.bLocallyControlled)
+    else if (Context.NetworkIdentityState.bLocallyControlled)
     {
-        Context.NetworkComponent.ServerSubmitInteraction(Context.Interaction.ActiveItemId, Context.Interaction.ActiveGeneration);
-        Context.InteractionObservation.Generation = Context.Interaction.ActiveGeneration;
+        Context.NetworkComponent.ServerSubmitInteraction(Item.ActiveItemId, Item.ActiveGeneration, Item.HandAction);
     }
+    Sent.Generation = Item.ActiveGeneration;
+    Sent.HandRevision = Item.HandAction.Revision;
 }

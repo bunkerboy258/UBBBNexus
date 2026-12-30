@@ -20,20 +20,26 @@ void FBBBRiflePresentationProcessor::Update(FBBBRifleAnimationUpdateContext &Con
     const auto &Action = Context.RuntimeData.Action.ReadRifleActionState();
     auto &State = Context.RuntimeData.Animation.AnimationState;
     Context.WeaponMesh.SetHiddenInGame(Action.bHide);
-    if (Action.bEquippedThisFrame)
+    if (Action.bEquippedThisFrame && !Context.Definition.CharacterMotionSet)
     {
         FBBBRiflePresentationProcessor::SubmitCharacterMontage(Context, Context.Definition.CharacterEquipMontage);
     }
 
     // 第一次镜像快照只建立当前状态 不补播进入视野以前的射击
     // 同一动作可能持续很多帧 只有序号变化才触发一次新的动画表现
-    if (State.FireSequence != Action.FireSequence && (State.bInitialized || Context.bCausal))
+    if (State.FireSequence != Action.FireSequence && (Context.bCausal
+        || (State.bInitialized && FMath::Abs(Context.Character.GetActionTime() - Action.ShotTime) <= 0.35)))
     {
+        const int32 Shots = FMath::Max(1, Action.FireSequence - State.FireSequence);
+        State.BurstCount = Action.ShotTime - State.PreviousShotTime < Context.Definition.FireInterval * 1.8
+            ? State.BurstCount + Shots : Shots;
+        State.RecoilIndex = (Context.Character.bIsCrouched ? 3 : 0) + FMath::Min(State.BurstCount - 1, 2);
+        State.PreviousShotTime = Action.ShotTime;
         FBBBRiflePresentationProcessor::PlayFire(Context);
     }
 
     State.FireSequence = Action.FireSequence;
-    State.bInitialized = true;
+    State.bInitialized = Context.bCausal || Action.FireRevision != 0;
 }
 
 void FBBBRiflePresentationProcessor::EmitShot(ABBBRifleEquipment &Equipment, const FTransform &MuzzleTransform)
@@ -125,12 +131,12 @@ void FBBBRiflePresentationProcessor::SubmitCharacterMontage(
 //// 装备动画直接提交给装备动画实例 不经过角色的输入槽位
 
 void FBBBRiflePresentationProcessor::PlayEquipmentMontage(
-    const FBBBRifleAnimationUpdateContext &Context, UAnimMontage *Montage)
+    const FBBBRifleAnimationUpdateContext &Context, UAnimMontage *Montage, float Entry)
 {
     UBBBEquipmentAnimInstance *Animation = Context.Equipment.GetEquipmentAnimationInstance();
     if (ensureMsgf(Animation && Montage, TEXT("装备表现缺少动画实例或蒙太奇")))
     {
-        Animation->PlayEquipmentMontage(*Montage);
+        Animation->PlayEquipmentMontage(*Montage, Entry);
     }
 }
 

@@ -9,6 +9,7 @@
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/PhysicalPresentation/FBBBCharacterEnterRagdollLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/RemoteMessage/PhysicalPresentation/FBBBCharacterRagdollRemoteMessagePacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/AuthorityFact/PhysicalPresentation/FBBBCharacterRagdollAuthorityFactPacket.h"
+#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Interaction/FBBBHandTransferLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Interaction/FBBBCharacterEquipmentShowLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Interaction/FBBBCharacterEquipmentHideLocalControlPacket.h"
 #include "BBBWork/UBBBNexus/Character/Input/LocalControl/Animation/FBBBCharacterFireIntentLocalControlPacket.h"
@@ -137,6 +138,8 @@ struct FBBBCharacterInputState final
     /** 装备独立使用结果输入 */
     /** 本帧全部独立伤害输入 */
     TBBBCharacterInputSlot<FBBBCharacterDamageLocalControlPacket> Damage;
+    /** 收取装备动作交接 */
+    TBBBCharacterInputSlot<FBBBHandTransferLocalControlPacket> HandTransfer;
     /** 人物动画显示装备输入 */
     TBBBCharacterInputSlot<FBBBCharacterEquipmentShowLocalControlPacket> EquipmentShow;
     /** 人物动画隐藏装备输入 */

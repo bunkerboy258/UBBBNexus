@@ -16,11 +16,11 @@ public:
 private:
     friend class FBBBRifleNetworkProcessor;
 
-    /** @param Sequence	动作序号 @return 是否接受发送 */
-    bool PublishFire(int32 Sequence);
+    /** @param Sequence	动作序号 @param bAimed	精瞄状态 @param Time	发射时刻 @return 是否接受发送 */
+    bool PublishFire(int32 Sequence, bool bAimed, double Time);
 
-    /** @param Sequence	动作序号 @return 是否接受发送 */
-    bool PublishReloadStart(int32 Sequence);
+    /** @param Sequence	动作序号 @param Pose	动作姿势 @param Time	开始时刻 @param bInserted	已装入 @return 是否接受发送 */
+    bool PublishReloadStart(int32 Sequence, uint8 Pose, double Time, bool bInserted);
 
     /** @param Sequence	动作序号 @param bCompleted 是否装填完成 @return 是否接受发送 */
     bool PublishReloadEnd(int32 Sequence, bool bCompleted);

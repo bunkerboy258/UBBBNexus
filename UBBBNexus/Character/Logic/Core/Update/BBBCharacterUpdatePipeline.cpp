@@ -4,6 +4,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/BBBEquipment.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/Processors/BBBCharacterHitReactionComponent.h"
 #include "PhysicsEngine/PhysicalAnimationComponent.h"
@@ -114,6 +115,8 @@ void FBBBCharacterUpdatePipeline::Update(const float DeltaSeconds)
     FBBBCharacterWorldState &WorldState = Character->RuntimeData.External.WorldState;
     WorldState.FrameDeltaSeconds = DeltaSeconds;
     WorldState.WorldTimeSeconds = World->GetTimeSeconds();
+    const auto *Clock = World->GetGameState();
+    WorldState.ActionTime = Clock ? Clock->GetServerWorldTimeSeconds() : WorldState.WorldTimeSeconds;
 
     FBBBCharacterNetworkIdentityState &NetworkIdentityState =
         Character->RuntimeData.External.NetworkIdentityState;

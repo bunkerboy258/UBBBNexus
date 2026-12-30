@@ -54,6 +54,7 @@ struct FBBBRifleReloadEndAuthorityFactPacket final
             State.ActionRevision = Revisions[Index];
             State.ReloadSequence = Sequences[Index];
             State.bIsReloading = false;
+            State.bMagazineInserted = Completed[Index];
             State.bReloadCompletedThisFrame = Completed[Index];
         }
     }

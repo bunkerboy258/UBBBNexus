@@ -67,7 +67,7 @@ void FBBBCharacterRecoilProcessor::Update(FBBBCharacterAnimationUpdateContext &C
     const bool bAutomatic = Source->HoldsRecoilBetweenShots();
     const bool bHolding = bAutomatic && Facts.bFire
         && Source->CanSustainRecoil() && !Source->IsReloading();
-    const int32 Shots = FMath::Max(Sequence - State.FireSequence, 0);
+    const int32 Shots = SinceLastFire < 0.35f ? FMath::Max(Sequence - State.FireSequence, 0) : 0;
     if (Source->IsReloading())
     {
         State.ShotCount = 0;

@@ -22,6 +22,8 @@ struct FBBBRifleNetworkObservationState final
 
     /** 上次发布时是否仍处于换弹区间 */
     bool bReloading = false;
+    /** 已发送的装入阶段 */
+    bool bInserted = false;
 
 private:
     friend struct FBBBRifleNetworkDomainState;

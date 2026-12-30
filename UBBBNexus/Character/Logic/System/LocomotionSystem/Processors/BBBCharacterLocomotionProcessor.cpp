@@ -23,30 +23,40 @@ float ResolveAccelerationScale(const float Scale)
     return FMath::IsFinite(Scale) && Scale > 0.0f ? Scale : 1.0f;
 }
 
-// 松开移动后保留制动阶段的跑步状态 避免动画提前退回步行
-bool ResolveRun(
-    const FBBBCharacterControlState &ControlData,
-    const FBBBCharacterLocomotionConfig &Config,
-    const bool bWasRunning,
-    const FVector &CurrentVelocity)
+/** 只读配置 不使用上一帧动画实例的播放结果 */
+const UBBBLocomotionAnimSet *MotionConfig(const ACharacter &Character, const UBBBEquipmentDefinition *Definition)
 {
-    const bool bFullMovementInput = ControlData.MoveWorld.Size() >= Config.AnalogRunThreshold;
-
-    if (ControlData.bAim || ControlData.bFire || ControlData.bCrouch)
+    if (Definition && Definition->CharacterMotionSet)
     {
-        return false;
+        return Definition->CharacterMotionSet;
     }
 
-    if (ControlData.MoveWorld.IsNearlyZero()
-        && CurrentVelocity.SizeSquared2D() > FMath::Square(1.0f)
-        && bWasRunning)
-    {
-        return true;
-    }
-
-    return ControlData.bRun && bFullMovementInput;
+    const UClass *Layer = Definition && Definition->CharacterAnimationLayerClass
+        ? Definition->CharacterAnimationLayerClass.Get()
+        : CastChecked<ABBBCharacter>(&Character)->GetCharacterConfig().Animation.DefaultAnimationLayerClass.Get();
+    const auto *Defaults = Layer ? Layer->GetDefaultObject<UBBBAnimInstance>() : nullptr;
+    return Defaults ? Defaults->LocomotionAnimSet.Get() : nullptr;
 }
 
+/** 插值相邻两条轨迹的标定速度 保留两侧的不对称与后撤步 */
+float TravelSpeed(const FBBBStrideSet &Strides, float Angle, bool bBackpedal)
+{
+    const float Sector = FRotator::NormalizeAxis(Angle) / 45.0f;
+    const float Lower = FMath::FloorToFloat(Sector);
+    const auto Speed = [&Strides, bBackpedal](float Index)
+    {
+        const auto Dir = UBBBLocomotionAnimSet::SelectDirection8(Index * 45.0f, EBBBLocomotionDirection8::Forward, 0.0f);
+        const auto *Step = Strides.Find(Dir);
+        if (!ensure(Step && Step->Speed > 0.0f))
+        {
+            return 0.0f;
+        }
+
+        return bBackpedal && Step->Backpedal ? Step->BackpedalSpeed : Step->Speed;
+    };
+
+    return FMath::Lerp(Speed(Lower), Speed(Lower + 1.0f), Sector - Lower);
+}
 }
 
 void FBBBCharacterLocomotionProcessor::Update(
@@ -59,6 +69,7 @@ void FBBBCharacterLocomotionProcessor::Update(
     const bool bIsLocal = !Context.Execution.bIsMirror;
     const FVector MoveIntent = bIsLocal ? ControlData.MoveWorld : RuntimeData.RestoredMovementInput;
 
+    RuntimeData.bJumpRequested = false;
     if (Context.Data.PhysicalPresentation.ReadPhysicalPresentationState().bRagdoll)
     {
         Character.StopJumping();
@@ -73,11 +84,17 @@ void FBBBCharacterLocomotionProcessor::Update(
         Movement.NetworkSmoothingMode = ENetworkSmoothingMode::Disabled;
         Character.GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         RuntimeData.bRun = false;
+        RuntimeData.bHandling = false;
+        RuntimeData.ShoulderSeconds = 0.0f;
+        RuntimeData.bShouldered = false;
         return;
     }
     if (Context.Data.PhysicalPresentation.ReadPhysicalPresentationState().RagdollSnapshot.Phase
             == EBBBCharacterPhysicalPhase::Recovering || !Context.Life.bActionsAllowed)
     {
+        RuntimeData.bShouldered = false;
+        RuntimeData.ShoulderSeconds = 0.0f;
+        RuntimeData.bHandling = false;
         return;
     }
     const FBBBCharacterLocomotionConfig &Config = Context.Config;
@@ -90,7 +107,30 @@ void FBBBCharacterLocomotionProcessor::Update(
         ? 900.0f
         : FMath::Max(Config.AirRotationRateYaw, 0.0f);
 
-    const bool bWantsCrouch = ControlData.bCrouch;
+    const auto &Holding = Context.Data.Interaction.ReadInteractionSelectionState();
+    const bool bChanged = Holding.ActiveGeneration != RuntimeData.HeldGeneration;
+    const bool bAim = Context.Data.Aim.ReadAimState().bIsAiming;
+    const bool bPoseActions = Definition && Definition->CharacterMotionSet;
+    RuntimeData.MotionSet = MotionConfig(Character, Definition);
+    RuntimeData.HeldGeneration = Holding.ActiveGeneration;
+    RuntimeData.bHandling = bPoseActions && (Holding.HandAction.IsActive() || Equipment->IsReloading());
+
+    if (bChanged || !Definition || RuntimeData.bHandling || Holding.bVisibilityForced)
+    {
+        RuntimeData.ShoulderSeconds = 0.0f;
+    }
+    if (bIsLocal && !RuntimeData.bHandling)
+    {
+        RuntimeData.ShoulderSeconds = Definition && (ControlData.bFire || ControlData.bFirePressed) && !Holding.bVisibilityForced
+            ? (bPoseActions ? 1.15f : 0.55f) : FMath::Max(0.0f, RuntimeData.ShoulderSeconds - Context.DeltaSeconds);
+        RuntimeData.bShouldered = Definition && !Holding.bVisibilityForced && (bAim || RuntimeData.ShoulderSeconds > 0.0f);
+    }
+    else if (RuntimeData.bHandling && Holding.HandAction.IsActive())
+    {
+        RuntimeData.bShouldered = Holding.HandAction.bShouldered;
+    }
+
+    const bool bWantsCrouch = RuntimeData.bHandling ? Character.bIsCrouched : ControlData.bCrouch;
     if (bIsLocal && bWantsCrouch)
     {
         Character.Crouch();
@@ -100,53 +140,49 @@ void FBBBCharacterLocomotionProcessor::Update(
         Character.UnCrouch();
     }
 
+    const bool bFreeFacing = !Definition;
+    const bool bMoving = Movement.Velocity.SizeSquared2D() > FMath::Square(8.0f);
     if (bIsLocal)
     {
+        const bool bFullInput = MoveIntent.SizeSquared2D() >= FMath::Square(Config.AnalogRunThreshold);
+        const bool bCoasting = MoveIntent.IsNearlyZero(0.05f) && bMoving && RuntimeData.bRun;
+        RuntimeData.bRun = !bWantsCrouch && !bAim && !RuntimeData.bHandling
+            && ((ControlData.bRun && bFullInput) || bCoasting);
+
         const float CurrentYaw = Character.GetActorRotation().Yaw;
-        // 空手静止时保留上一次朝向
-        const bool bFreeFacing = !IsValid(Context.MainHandItem);
         const float MoveYaw = MoveIntent.IsNearlyZero(0.05f) ? CurrentYaw : MoveIntent.Rotation().Yaw;
         const float TargetYaw = bFreeFacing ? MoveYaw : ControlData.FacingWorld.Yaw;
-        const float YawInterpSpeed = Movement.IsMovingOnGround() ? 18.0f : 6.0f;
-        const float Alpha = 1.0f - FMath::Exp(-YawInterpSpeed * FMath::Max(Context.DeltaSeconds, 0.0f));
-        const float SmoothYaw = FRotator::NormalizeAxis(
-            CurrentYaw + FMath::FindDeltaAngleDegrees(CurrentYaw, TargetYaw) * Alpha);
-        Character.SetActorRotation(FRotator(0.0f, SmoothYaw, 0.0f));
+        const float TurnSpeed = Movement.IsMovingOnGround() ? 18.0f : 6.0f;
+        const float Alpha = 1.0f - FMath::Exp(-TurnSpeed * FMath::Max(Context.DeltaSeconds, 0.0f));
+        const float Yaw = CurrentYaw + FMath::FindDeltaAngleDegrees(CurrentYaw, TargetYaw) * Alpha;
+        Character.SetActorRotation(FRotator(0.0f, FRotator::NormalizeAxis(Yaw), 0.0f));
     }
 
-    if (bIsLocal)
+    const FVector Direction = !MoveIntent.IsNearlyZero(0.05f) ? MoveIntent : Movement.Velocity;
+    const float Angle = !bFreeFacing && !Direction.IsNearlyZero()
+        ? FMath::FindDeltaAngleDegrees(Character.GetActorRotation().Yaw, Direction.Rotation().Yaw) : 0.0f;
+    if (bChanged || FMath::Abs(Angle) < 72.0f || (!bMoving && MoveIntent.IsNearlyZero()))
     {
-        // 跑步只表示站立移动档位 蹲伏由 CMC 独立维护和复制
-        RuntimeData.bRun = ResolveRun(
-            ControlData,
-            Config,
-            RuntimeData.bRun,
-            Movement.Velocity);
+        RuntimeData.bBackpedal = false;
+    }
+    if (FMath::Abs(Angle) > 108.0f)
+    {
+        RuntimeData.bBackpedal = true;
     }
 
-    // 按当前装备的静态循环配置选速 首帧不等待动画蓝图求值
-    UClass *Layer = IsValid(Equipment) ? Equipment->GetCharacterAnimationLayerClass().Get() : nullptr;
-    if (!Layer)
+    const auto *Set = RuntimeData.MotionSet.Get();
+    if (!ensureMsgf(Set, TEXT("角色缺少运动集")))
     {
-        Layer = CastChecked<ABBBCharacter>(&Character)->GetCharacterConfig().Animation.DefaultAnimationLayerClass.Get();
+        return;
     }
-    const auto *Defaults = Layer ? Layer->GetDefaultObject<UBBBAnimInstance>() : nullptr;
-    if (const auto *Set = Defaults ? Defaults->LocomotionAnimSet.Get() : nullptr)
-    {
-        const auto &Ground = Context.AnimationFacts.Ground;
-        const bool bMoving = Movement.Velocity.SizeSquared2D() > FMath::Square(8.0f);
-        const FVector Direction = bMoving ? Movement.Velocity : MoveIntent;
-        const float Angle = (bMoving || IsValid(Context.MainHandItem)) && !Direction.IsNearlyZero()
-            ? FMath::FindDeltaAngleDegrees(Character.GetActorRotation().Yaw, Direction.Rotation().Yaw) : 0.0f;
-        const auto Heading = UBBBLocomotionAnimSet::SelectDirection8(Angle, Ground.Direction, Ground.bReset ? 0.0f : 5.0f);
-        const bool bAim = Context.Data.Aim.ReadAimState().bIsAiming
-            || (Context.AnimationFacts.bHasMuzzle && (ControlData.bFire || Ground.FireHold > 0.0f));
-        const float Scale = FMath::Max(Context.Life.MovementSpeedScale, 0.0f);
-        Movement.MaxWalkSpeed = Set->GetCycleSpeed(Set->SelectCycle(Heading, false, RuntimeData.bRun, bAim)) * Scale;
-        Movement.MaxWalkSpeedCrouched = Set->GetCycleSpeed(Set->SelectCycle(Heading, true, false, bAim)) * Scale;
-        const float Limit = bWantsCrouch || Character.bIsCrouched ? Movement.MaxWalkSpeedCrouched : Movement.MaxWalkSpeed;
-        Movement.MinAnalogWalkSpeed = FMath::Clamp(Config.MinAnalogWalkSpeed, 0.0f, Limit);
-    }
+
+    // 模拟代理只使用已经收到的档位 同一方向的动画和胶囊读取同一个值
+    const bool bRaised = RuntimeData.bShouldered;
+    const float LifeScale = FMath::Max(Context.Life.MovementSpeedScale, 0.0f);
+    Movement.MaxWalkSpeed = TravelSpeed(Set->Strides(false, RuntimeData.bRun, bRaised), Angle, RuntimeData.bBackpedal) * LifeScale;
+    Movement.MaxWalkSpeedCrouched = TravelSpeed(Set->Strides(true, false, bRaised), Angle, RuntimeData.bBackpedal) * LifeScale;
+    const float Limit = bWantsCrouch || Character.bIsCrouched ? Movement.MaxWalkSpeedCrouched : Movement.MaxWalkSpeed;
+    Movement.MinAnalogWalkSpeed = FMath::Min(FMath::Max(Config.MinAnalogWalkSpeed, 0.0f), Limit * 0.30f);
     const FBBBEquipmentMovementScale EquipmentScale = IsValid(Definition)
         ? Definition->MovementScale
         : FBBBEquipmentMovementScale{};
@@ -173,8 +209,9 @@ void FBBBCharacterLocomotionProcessor::Update(
     }
 
     // 输入解析已登记跳跃意图. 移动阶段还要排除同帧蹲伏请求.
-    if (!bWantsCrouch && ControlData.bJump)
+    if (!bWantsCrouch && !Character.bIsCrouched && ControlData.bJump && !RuntimeData.bHandling)
     {
+        RuntimeData.bJumpRequested = Movement.IsMovingOnGround() && Character.CanJump();
         Character.Jump();
     }
 

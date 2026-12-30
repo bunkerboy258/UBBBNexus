@@ -8,6 +8,7 @@ void UBBBRifleAnimInstance::PublishRifleSnapshot(
     const float InTimeSinceLastFireSeconds,
     const int32 InFireSequence,
     const float InSnapshotTimeSeconds,
+    UAnimSequence *InRecoilPose,
     const UBBBRifleDefinition &Definition)
 {
     // 游戏线程统一发布 动画图不再读取装备可变黑板
@@ -20,7 +21,7 @@ void UBBBRifleAnimInstance::PublishRifleSnapshot(
     FireSequence = InFireSequence;
     SnapshotTimeSeconds = InSnapshotTimeSeconds;
     // 再从同一份定义读取动画资源与姿态参数.
-    RecoilAnimation = Definition.CharacterRecoilAnimation;
+    RecoilAnimation = InRecoilPose;
     HipFireAimFollowSpeed = Definition.HipFireSettings.AimFollowSpeed;
     AimFireAimFollowSpeed = Definition.AimFireSettings.AimFollowSpeed;
     HipFireBackwardRecoilAlpha = Definition.HipFireSettings.BackwardRecoilAlpha;

@@ -124,6 +124,7 @@ void UBBBCharacterNetworkComponent::GetLifetimeReplicatedProps(
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, bReplicatedStaminaLockedUntilFull, COND_SimulatedOnly);
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedStaminaRevision, COND_SimulatedOnly);
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedInteractionId, COND_SimulatedOnly);
+    DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedHand, COND_SimulatedOnly);
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedInteractionGeneration, COND_SimulatedOnly);
 
     DOREPLIFETIME_CONDITION(UBBBCharacterNetworkComponent, ReplicatedRescuePartner, COND_SimulatedOnly);
@@ -262,6 +263,7 @@ void UBBBCharacterNetworkComponent::SubmitAimStateInput(
     FBBBAimStateAuthorityFactPacket Packet;
     Packet.bIsAiming = AimState.bIsAiming;
     Packet.bFire = AimState.bFire;
+    Packet.bShouldered = AimState.bShouldered;
     Packet.AimTargetWorld = AimState.AimTargetWorld;
     Packet.PoseAimTargetWorld = AimState.PoseAimTargetWorld;
     Character->SubmitInput(MoveTemp(Packet));
@@ -286,23 +288,28 @@ APawn *UBBBCharacterNetworkComponent::GetOwnerPawn() const
     return Cast<APawn>(GetOwner());
 }
 
-void UBBBCharacterNetworkComponent::ReplicateInteraction(const FName EquipmentId, const uint64 Generation)
+void UBBBCharacterNetworkComponent::ReplicateInteraction(const FName EquipmentId, const uint64 Generation, const FBBBHandAction &Hand)
 {
-    if (!IsOwnerAuthority() || Generation == 0 || Generation < ReplicatedInteractionGeneration)
+    if (!IsOwnerAuthority() || Generation == 0 || Generation < ReplicatedInteractionGeneration
+        || (Generation == ReplicatedInteractionGeneration && (EquipmentId != ReplicatedInteractionId
+            || Hand.Revision <= ReplicatedHand.Revision)))
     {
         return;
     }
 
+    ReplicatedHand = Hand;
     ReplicatedInteractionId = EquipmentId;
     ReplicatedInteractionGeneration = Generation;
     GetOwner()->ForceNetUpdate();
 }
 
-void UBBBCharacterNetworkComponent::ServerSubmitInteraction_Implementation(const FName EquipmentId, const uint64 Generation)
+void UBBBCharacterNetworkComponent::ServerSubmitInteraction_Implementation(const FName EquipmentId, const uint64 Generation, const FBBBHandAction &Hand)
 {
-    if (Character && IsOwnerAuthority() && Generation > 0 && Generation > ReplicatedInteractionGeneration)
+    if (Character && IsOwnerAuthority() && Generation > 0
+        && (Generation > ReplicatedInteractionGeneration || (Generation == ReplicatedInteractionGeneration
+            && EquipmentId == ReplicatedInteractionId && Hand.Revision > ReplicatedHand.Revision)))
     {
-        Character->SubmitInput(FBBBCharacterInteractionSelectionRemoteMessagePacket{{EquipmentId}, {Generation}});
+        Character->SubmitInput(FBBBCharacterInteractionSelectionRemoteMessagePacket{{EquipmentId}, {Generation}, {Hand}});
     }
 }
 
@@ -311,7 +318,7 @@ void UBBBCharacterNetworkComponent::OnRep_Interaction()
     if (Character && Character->IsNetworkMirror() && ReplicatedInteractionGeneration > 0)
     {
         // 远端需要的是当前手上哪件物品 无需复制整份背包
-        Character->SubmitInput(FBBBCharacterInteractionSelectionAuthorityFactPacket{{ReplicatedInteractionId}, {ReplicatedInteractionGeneration}});
+        Character->SubmitInput(FBBBCharacterInteractionSelectionAuthorityFactPacket{{ReplicatedInteractionId}, {ReplicatedInteractionGeneration}, {ReplicatedHand}});
 
     }
 }

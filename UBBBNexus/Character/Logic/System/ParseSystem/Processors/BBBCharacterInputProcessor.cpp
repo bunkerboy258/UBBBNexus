@@ -8,6 +8,7 @@ void FBBBCharacterInputProcessor::Update(
 {
     // 跳跃只认本次按下 这一轮没有新请求就不再重复上一次的跳跃
     Context.Control.bJump = false;
+    Context.Control.bFirePressed = false;
     Process(InputState.PickupGrantLocalControl, Context);
     Process(InputState.PickupGrantAuthorityFact, Context);
     Process(InputState.PickupRequestRemoteMessage, Context);
@@ -64,6 +65,7 @@ void FBBBCharacterInputProcessor::Update(
     Process(InputState.AppearanceRemoteMessage, Context);
     Process(InputState.AppearanceAuthorityFact, Context);
 
+    Process(InputState.HandTransfer, Context);
     Process(InputState.EquipmentShow, Context);
     Process(InputState.EquipmentHide, Context);
     Process(InputState.EquipmentBeginAction, Context);

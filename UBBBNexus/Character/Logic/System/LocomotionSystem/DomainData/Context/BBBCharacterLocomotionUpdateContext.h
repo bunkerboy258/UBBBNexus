@@ -9,8 +9,6 @@ struct FBBBCharacterLocomotionState;
 
 struct FBBBCharacterWorldState;
 struct FBBBCharacterNetworkIdentityState;
-struct FBBBCharacterAnimationFactState;
-struct FBBBCharacterAnimationMontageState;
 struct FBBBCharacterLifeState;
 struct FBBBCharacterRuntimeData;
 
@@ -34,8 +32,6 @@ struct FBBBCharacterLocomotionUpdateContext final
 
     /** 主管线已经裁决的执行模式 */
     const FBBBCharacterNetworkIdentityState &Execution;
-    /** 上次动画更新发布的播放事实 */
-    const FBBBCharacterAnimationFactState &AnimationFacts;
     /** 生命领域已经成立的阶段 */
     const FBBBCharacterLifeState &Life;
     /** 角色现在实际拿在主手里的物品 */

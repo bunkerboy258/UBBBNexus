@@ -32,5 +32,7 @@ void FBBBRifleSnapshotProcessor::Update(FBBBRifleAnimationUpdateContext &Context
         FMath::Max(0.0, Context.World.GetTimeSeconds() - Action.LastFireTimeSeconds),
         Action.FireSequence,
         Context.World.GetTimeSeconds(),
+        Context.Definition.RecoilImpulses.IsValidIndex(State.RecoilIndex)
+            ? Context.Definition.RecoilImpulses[State.RecoilIndex].Get() : Context.Definition.CharacterRecoilAnimation.Get(),
         Context.Definition);
 }

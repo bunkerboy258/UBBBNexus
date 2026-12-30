@@ -10,11 +10,20 @@ struct FBBBRifleReloadStartRemoteMessagePacket final
 
     /** 这次持有期间的消息版本 相同下标对应同一条动作记录 */
     TArray<uint64> Revisions;
+    /** 动作开始时的姿势 */
+    TArray<uint8> Poses;
+    /** 动作开始时刻 */
+    TArray<double> Times;
+    /** 插匣是否生效 */
+    TArray<bool> Inserted;
 
     /** @return 字段数量和动作序号有效 */
     bool IsValid() const
     {
         return !Sequences.IsEmpty() && Sequences.Num() == Revisions.Num()
+            && Poses.Num() == Sequences.Num() && Times.Num() == Sequences.Num() && Inserted.Num() == Sequences.Num()
+            && !Times.ContainsByPredicate([](double Value) { return !FMath::IsFinite(Value); })
+            && !Poses.ContainsByPredicate([](uint8 Value) { return Value >= 4; })
             && !Sequences.ContainsByPredicate([](int32 Value)
             {
                 return Value < 0;
@@ -51,6 +60,9 @@ struct FBBBRifleReloadStartRemoteMessagePacket final
             State.ActionRevision = Revisions[Index];
             State.ReloadSequence = Sequences[Index];
             State.bIsReloading = true;
+            State.ReloadPose = Poses[Index];
+            State.ReloadStartTime = Times[Index];
+            State.bMagazineInserted = Inserted[Index];
             State.bReloadCompletedThisFrame = false;
         }
     }
@@ -59,5 +71,8 @@ struct FBBBRifleReloadStartRemoteMessagePacket final
     {
         Sequences.Append(Packet.Sequences);
         Revisions.Append(Packet.Revisions);
+        Poses.Append(Packet.Poses);
+        Times.Append(Packet.Times);
+        Inserted.Append(Packet.Inserted);
     }
 };

@@ -18,7 +18,8 @@ void FBBBCharacterInteractionInputProcessor::Update(FBBBCharacterInteractionUpda
     // 角色输入包在 Apply 中把请求写入交互黑板. 这里直接引用原状态以便转交后清理.
     // 通用请求以本轮实际持有的装备为接收者. 具体响应由装备解析自己的输入包时决定.
     auto &State = Context.RuntimeData.Interaction.InteractionInputState;
-    auto *Equipment = Context.Character.GetHeldEquipment();
+    // 获取当前的武器
+    auto *Equipment = Context.Character.GetHandAction().IsActive() ? nullptr : Context.Character.GetHeldEquipment();
 
     // bPrimary 表示本轮收到主行为请求. PrimaryPressCount 只统计新按下的次数.
     // 例如持续按住时本轮可能没有新按下. 此时次数为 0 仍要提交请求.

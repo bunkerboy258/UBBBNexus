@@ -15,7 +15,8 @@ void FBBBCharacterMuzzleProcessor::Update(FBBBCharacterAnimationUpdateContext &C
 
     const ABBBEquipment *Equipment =
         Context.Character.GetHeldEquipment();
-    if (!IsValid(Equipment))
+    // 背负状态的枪口随躯干运动 不能被当成右手空间的瞄准依据
+    if (!IsValid(Equipment) || Context.InteractionSelectionState.HandAction.IsOnBack())
     {
         return;
     }
@@ -40,5 +41,8 @@ void FBBBCharacterMuzzleProcessor::Update(FBBBCharacterAnimationUpdateContext &C
     }
 
     State.MuzzleTransformHandRSpace = MuzzleHandRSpace;
-    State.bHasMuzzle = true;
+    // 新挂接的装备要先完成自己的首次更新 才能依据它的显枪状态发布双手目标
+    const uint64 Generation = Context.Character.GetItemGeneration();
+    State.bHasMuzzle = State.MuzzleGeneration == Generation && !Equipment->IsMeshHidden();
+    State.MuzzleGeneration = Generation;
 }

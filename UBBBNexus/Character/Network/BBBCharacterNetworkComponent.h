@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/Definitions/FBBBHandAction.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PhysicalPresentationSystem/DomainData/Definitions/BBBCharacterRagdollSnapshot.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/InteractionSystem/DomainData/Definitions/BBBCharacterUseFact.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/LifeSystem/DomainData/Definitions/BBBCharacterLifePhase.h"
@@ -214,12 +215,12 @@ private:
     UPROPERTY(ReplicatedUsing = OnRep_Use)
     FBBBCharacterUseFact ReplicatedUse;
 
-    /** @param EquipmentId	实际装备标识 @param Generation	持有实例标识 @return 无 */
-    void ReplicateInteraction(FName EquipmentId, uint64 Generation);
+    /** @param EquipmentId	实际装备标识 @param Generation	持有实例标识 @param Hand	收取进度 @return 无 */
+    void ReplicateInteraction(FName EquipmentId, uint64 Generation, const FBBBHandAction &Hand);
 
-    /** @param EquipmentId	已经成立的装备标识 @param Generation	持有实例标识 @return 无 */
+    /** @param EquipmentId	已经成立的装备标识 @param Generation	持有实例标识 @param Hand	收取进度 @return 无 */
     UFUNCTION(Server, Reliable)
-    void ServerSubmitInteraction(FName EquipmentId, uint64 Generation);
+    void ServerSubmitInteraction(FName EquipmentId, uint64 Generation, const FBBBHandAction &Hand);
 
     /** @return 无 将当前持有关系提交为角色输入 */
     UFUNCTION()
@@ -232,6 +233,9 @@ private:
     /** 当前实际持有实例标识 */
     UPROPERTY(ReplicatedUsing = OnRep_Interaction)
     uint64 ReplicatedInteractionGeneration = 0;
+    /** 当前装备的收取阶段 */
+    UPROPERTY(ReplicatedUsing = OnRep_Interaction)
+    FBBBHandAction ReplicatedHand;
 
     friend class FBBBAimObservationProcessor;
     friend class FBBBRunObservationProcessor;

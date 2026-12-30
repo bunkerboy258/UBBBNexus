@@ -14,6 +14,13 @@ struct FBBBRifleAnimationState final
     /** 最近已经表现的开火次数 */
     int32 FireSequence = 0;
 
+    /** 这一串连续射击的发数 */
+    int32 BurstCount = 0;
+    /** 上一发的动作时钟 */
+    double PreviousShotTime = -1000.0;
+    /** 本次冲量选择的姿势 */
+    int32 RecoilIndex = INDEX_NONE;
+
     /** 最近已经表现的换弹序号 */
     int32 ReloadSequence = 0;
 

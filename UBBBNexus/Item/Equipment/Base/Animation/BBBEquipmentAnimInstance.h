@@ -20,9 +20,10 @@ public:
     /**
      * 在装备动画实例上播放已经批准的蒙太奇
      * @param Montage 待播放的装备蒙太奇
+     * @param Entry	接入时刻
      * @return 是否成功开始播放
      */
-    bool PlayEquipmentMontage(UAnimMontage &Montage);
+    bool PlayEquipmentMontage(UAnimMontage &Montage, float Entry = 0.0f);
 
     /** @return 本帧装备动画事实 */
     UFUNCTION(BlueprintPure, Category = "Equipment|Animation", meta = (BlueprintThreadSafe))

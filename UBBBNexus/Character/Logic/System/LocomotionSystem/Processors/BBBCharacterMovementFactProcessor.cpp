@@ -11,11 +11,15 @@ void FBBBCharacterMovementFactProcessor::Update(FBBBCharacterMovementFactContext
     State.Acceleration = Context.Movement.GetCurrentAcceleration();
     State.MovementInput = Control.MoveWorld;
     State.FacingWorld = Control.FacingWorld;
-    // 镜像没有对方的按键输入 用收到的加速度和移动方向 本地朝向读角色本身
+    // 接收侧已取得对方的移动事实 不把平滑误差当作新的转身输入
     if (Context.bRestoreFacts)
     {
         State.Acceleration = State.RestoredAcceleration;
         State.MovementInput = State.RestoredMovementInput;
-        State.FacingWorld = Context.Character.GetActorRotation();
+        const FVector Target = Context.RuntimeData.Aim.ReadAimState().PoseAimTargetWorld;
+        const FVector Direction = Target - Context.Character.GetPawnViewLocation();
+        State.FacingWorld = State.bShouldered && !Target.IsNearlyZero() && !Target.ContainsNaN() && Direction.SizeSquared() > 1.0
+            ? Direction.Rotation() : Context.Character.GetActorRotation();
+        State.bJumpRequested = Context.Movement.IsFalling() && Context.Movement.Velocity.Z > 60.0f;
     }
 }

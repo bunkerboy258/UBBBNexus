@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "BBBLocomotionConfig.generated.h"
 
-/** 角色输入 加速 制动和碰撞配置 地面速度读取当前方向循环的 GroundSpeed */
+/** 角色输入 速度 加速 制动和碰撞配置 */
 USTRUCT(BlueprintType)
 struct FBBBCharacterLocomotionConfig
 {
@@ -41,21 +41,21 @@ struct FBBBCharacterLocomotionConfig
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|空中", meta = (ClampMin = "0.0", DisplayName = "空中转向速度"))
     float AirRotationRateYaw = 200.0f;
 
-    /** 垂直起跳速度 */
+    /** 垂直起跳速度（对齐跳跃动画起跳初速与约 0.72s 滞空节奏） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|空中", meta = (ClampMin = "0.0", DisplayName = "跳跃垂直速度"))
-    float JumpZVelocity = 540.0f;
+    float JumpZVelocity = 480.0f;
 
     /** 空中控制能力 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|空中", meta = (ClampMin = "0.0", DisplayName = "空中控制系数"))
     float AirControl = 0.35f;
 
-    /** 重力缩放 */
+    /** 重力缩放（与 JumpZVelocity 匹配峰值高度约 87cm） */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|空中", meta = (ClampMin = "0.0", DisplayName = "重力倍率"))
-    float GravityScale = 1.25f;
+    float GravityScale = 1.35f;
 
     /** 最小模拟摇杆移动速度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|角色移动组件", meta = (ClampMin = "0.0", DisplayName = "最小模拟输入行走速度"))
-    float MinAnalogWalkSpeed = 150.0f;
+    float MinAnalogWalkSpeed = 30.0f;
 
     /** 最大跨越台阶高度 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "BBB|移动|角色移动组件", meta = (ClampMin = "0.0", DisplayName = "最大台阶高度"))

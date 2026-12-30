@@ -21,13 +21,25 @@ struct FBBBRifleActionState final
     /** 当前换弹流程序号 */
     int32 ReloadSequence = 0;
 
+    /** 开始换弹时的姿势索引 */
+    uint8 ReloadPose = 0;
+    /** 当前换弹开始时刻 */
+    double ReloadStartTime = 0.0;
+    /** 本次换弹已实际装入弹匣 */
+    bool bMagazineInserted = false;
+    /** 发射时的精瞄状态 */
+    bool bAimedShot = false;
+    /** 发射时的动作时钟 */
+    double ShotTime = -1000.0;
+    /** 已接收的射击版本 */
+    uint64 FireRevision = 0;
     /** 最近一次确认开火的世界时间 */
     float LastFireTimeSeconds = -1000.0f;
 
     /** 连续射击的下一发计划世界时间 零表示没有活动射击节拍 */
     float NextFireTimeSeconds = 0.0f;
 
-    /** 半自动模式下缓存主动作按下的截止世界时间 负值表示无待发请求 */
+    /** 抬枪时缓存一次按下的截止世界时间 负值表示无待发请求 */
     float PendingPrimaryUntilSeconds = -1.0f;
 
     /** 动画通知控制的开火限制 不替代弹药与射速检查 */

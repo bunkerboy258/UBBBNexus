@@ -12,6 +12,8 @@ class ABBB_EVAC_API ABBBRifleEquipment final : public ABBBEquipment
     GENERATED_BODY()
 
 public:
+    /** @param Montage	人物动作 @param InOutStart	关联换弹时写入起点 @return 当前能否接入该动作 */
+    bool ResolveCharacterActionStart(const UAnimMontage &Montage, double &InOutStart) const override;
     /** @return 当前黑板是否要求隐藏装备网格 */
     virtual bool IsMeshHidden() const override;
     /** @return 换弹和动作阻塞是否允许快捷消耗品打断 */

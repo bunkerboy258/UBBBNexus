@@ -33,6 +33,7 @@ struct FBBBCharacterInteractionPrimaryLocalControlPacket final
     /** @param Context	角色输入上下文 @return 无 */
     void Apply(FBBBCharacterInputContext &Context) const
     {
+        Context.Control.bFirePressed = PressCount > 0;
         Context.InteractionInputs.bPrimary = true;
         Context.InteractionInputs.PrimaryPressCount += PressCount;
     }

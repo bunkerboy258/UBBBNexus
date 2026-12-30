@@ -69,9 +69,12 @@ void FBBBRifleProjectileProcessor::SpawnProjectile(FBBBRifleActionUpdateContext 
     {
         return;
     }
+    const auto &Action = Context.RuntimeData.Action.ReadRifleActionState();
+    const float Spread = Definition->SpreadHalfAngleDegrees
+        * (Action.bAimedShot ? 1.0f : FMath::Max(1.0f, Context.Definition.HipSpreadScale));
     for (const FMassEntityHandle Entity : Entities)
     {
-        Packet.LocalDirection = FMath::VRandCone(FVector::ForwardVector, FMath::DegreesToRadians(Definition->SpreadHalfAngleDegrees));
+        Packet.LocalDirection = FMath::VRandCone(FVector::ForwardVector, FMath::DegreesToRadians(Spread));
         ensureMsgf(Entity.IsSet() && Mass->SubmitInput(Entity, Packet),
             TEXT("步枪 Mass 子弹出生失败 %s"), *Context.Equipment.GetName());
     }

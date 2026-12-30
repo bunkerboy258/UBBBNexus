@@ -13,4 +13,8 @@ struct FBBBCharacterWorldState final
     /** 当前世界游戏时间 */
     UPROPERTY(Transient)
     float WorldTimeSeconds = 0.0f;
+
+    /** 一次性动作共用的校时秒数 */
+    UPROPERTY(Transient)
+    double ActionTime = 0.0;
 };

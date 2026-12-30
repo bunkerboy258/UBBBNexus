@@ -7,6 +7,7 @@
 
 class UBBBEquipmentAnimInstance;
 class UAnimInstance;
+class UAnimMontage;
 class UBBBEquipmentDefinition;
 class UArrowComponent;
 class USkeletalMeshComponent;
@@ -23,6 +24,12 @@ public:
     /** @return 网格隐藏事实 */
     virtual bool IsMeshHidden() const PURE_VIRTUAL(ABBBEquipment::IsMeshHidden, return false;);
     ABBBEquipment();
+
+    /** @param Montage	人物动作 @param InOutStart	关联装备操作时改为该次操作的起始时刻 @return 动作请求是否仍然有效 */
+    virtual bool ResolveCharacterActionStart(const UAnimMontage &Montage, double &InOutStart) const
+    {
+        return true;
+    }
 
     /** @return 当前装备是否允许主动切换或解除装备 */
     virtual bool CanSwitch() const;

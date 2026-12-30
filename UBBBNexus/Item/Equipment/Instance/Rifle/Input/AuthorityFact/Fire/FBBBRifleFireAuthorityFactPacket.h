@@ -2,7 +2,7 @@
 
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ActionSystem/DomainData/States/BBBRifleActionState.h"
 
-/** 权威端下发的动作序号. 依据 ActionRevision 跳过已处理的记录. */
+/** 权威端下发的动作序号. 依据 FireRevision 跳过已处理的记录. */
 struct FBBBRifleFireAuthorityFactPacket final
 {
     /** 本帧收到的动作序号 */
@@ -10,11 +10,17 @@ struct FBBBRifleFireAuthorityFactPacket final
 
     /** 这次持有期间的消息版本 相同下标对应同一条动作记录 */
     TArray<uint64> Revisions;
+    /** 发射时精瞄状态 */
+    TArray<bool> Aimed;
+    /** 各次实际发射的动作时钟 */
+    TArray<double> Times;
 
     /** @return 字段数量和动作序号有效 */
     bool IsValid() const
     {
         return !Sequences.IsEmpty() && Sequences.Num() == Revisions.Num()
+            && Sequences.Num() == Aimed.Num() && Times.Num() == Sequences.Num()
+            && !Times.ContainsByPredicate([](double Value) { return !FMath::IsFinite(Value); })
             && !Sequences.ContainsByPredicate([](int32 Value)
             {
                 return Value < 0;
@@ -30,7 +36,7 @@ struct FBBBRifleFireAuthorityFactPacket final
     {
         return Revisions.ContainsByPredicate([&State](uint64 Value)
         {
-            return Value > State.ActionRevision;
+            return Value > State.FireRevision;
         });
     }
 
@@ -43,15 +49,15 @@ struct FBBBRifleFireAuthorityFactPacket final
         for (int32 Index = 0; Index < Sequences.Num(); ++Index)
         {
             // 同一批里也可能混有旧消息 逐条和最新应用的版本比较
-            if (Revisions[Index] <= State.ActionRevision)
+            if (Revisions[Index] <= State.FireRevision)
             {
                 continue;
             }
 
-            State.ActionRevision = Revisions[Index];
+            State.FireRevision = Revisions[Index];
             State.FireSequence = Sequences[Index];
-            State.bIsReloading = false;
-            State.bReloadCompletedThisFrame = false;
+            State.bAimedShot = Aimed[Index];
+            State.ShotTime = Times[Index];
         }
     }
 
@@ -59,5 +65,7 @@ struct FBBBRifleFireAuthorityFactPacket final
     {
         Sequences.Append(Packet.Sequences);
         Revisions.Append(Packet.Revisions);
+        Aimed.Append(Packet.Aimed);
+        Times.Append(Packet.Times);
     }
 };

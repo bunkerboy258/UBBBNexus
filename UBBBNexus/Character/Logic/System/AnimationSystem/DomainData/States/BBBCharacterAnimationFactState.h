@@ -5,29 +5,11 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/LifeSystem/DomainData/Definitions/BBBCharacterLifePhase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Config/BBBEquipmentType.h"
-#include "BBBWork/UBBBNexus/Character/Config/Animation/BBBLocomotionAnimSet.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/AnimationSystem/DomainData/Definitions/FBBBGroundMotion.h"
 #include "BBBCharacterAnimationFactState.generated.h"
 
 class UAnimSequence;
 class UBBBLocomotionAnimSet;
-
-/** 同一帧的地面运动采样 由角色的所有表现层共用 */
-struct FBBBGroundMotion
-{
-    float Speed = 0.0f;
-    float Travel = 0.0f;
-    float StopDistance = 0.0f;
-    float InputAngle = 0.0f;
-    float VelocityAngle = 0.0f;
-    float DrivenSeconds = 0.0f;
-    float ReleaseSpeed = 0.0f;
-    float FireHold = 0.0f;
-    bool bDriven = false;
-    bool bReset = true;
-    bool bReleasedRun = false;
-    EBBBLocomotionDirection4 Cardinal = EBBBLocomotionDirection4::Forward;
-    EBBBLocomotionDirection8 Direction = EBBBLocomotionDirection8::Forward;
-};
 
 /** 游戏线程维护并提交给动画实例的角色动画事实状态 */
 USTRUCT()

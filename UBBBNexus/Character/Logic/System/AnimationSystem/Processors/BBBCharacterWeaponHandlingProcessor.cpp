@@ -42,7 +42,10 @@ void FBBBCharacterWeaponHandlingProcessor::Update(FBBBCharacterAnimationUpdateCo
     }
     else
     {
-        NewShots = FireSequence - State.RecoilFireSequence;
+        if (Facts.WeaponSecondsSinceFire < 0.35f)
+        {
+            NewShots = FireSequence - State.RecoilFireSequence;
+        }
     }
     State.RecoilFireSequence = FireSequence;
     State.BackwardRecoilStrength *= FMath::Exp2(-DeltaSeconds / RecoilHalfLifeSeconds);

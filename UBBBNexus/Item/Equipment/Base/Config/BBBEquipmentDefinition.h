@@ -11,6 +11,7 @@ class USkeletalMesh;
 class UTexture2D;
 class UAnimMontage;
 class UAnimSequence;
+class UBBBLocomotionAnimSet;
 
 /** 装备处于角色主手时使用的普通移动倍率 */
 USTRUCT(BlueprintType)
@@ -52,6 +53,10 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "角色动画", meta = (DisplayPriority = "1", DisplayName = "角色动画层类", ToolTip = "装备激活后链接到角色主动画实例的动画层类 不作为武器网格的动画实例"))
     TSubclassOf<UAnimInstance> CharacterAnimationLayerClass;
 
+    /** 指定此型号的步态与身体动作 未指定时使用角色装备层的公用运动集 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "角色动画", meta = (DisplayName = "专用运动集", ToolTip = "指定此型号的步态与身体动作 未指定时使用角色装备层的公用运动集"))
+    TObjectPtr<UBBBLocomotionAnimSet> CharacterMotionSet = nullptr;
+
     /** 角色瞄准 IK 最小求解距离 单位厘米 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "角色动画", meta = (DisplayName = "瞄准最小目标距离", ForceUnits = "cm", ClampMin = "0.0", ToolTip = "目标距瞄准源近于此值时沿原方向外推到该距离 不改变瞄准方向 0 关闭外推"))
     float MinTargetDistance = 120.0f;
@@ -64,8 +69,8 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "角色动画", meta = (DisplayPriority = "3", DisplayName = "角色开火握姿", ToolTip = "只覆盖手指 挂接 手腕和左手IK沿用未开火握姿的同一套标定"))
     TObjectPtr<UAnimSequence> CharacterFireGripPose = nullptr;
 
-    /** 在父骨骼空间叠加到角色原始右腕动作的握持旋转 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "装配与握持", meta = (DisplayPriority = "4", DisplayName = "右腕握持旋转偏移", ToolTip = "相对右前臂的增量旋转 单位度 保留动作原右腕轨迹 挂接偏移须按相同参考姿势反补偿 零值不改变动作"))
+    /** 放低枪时在右手骨骼自身空间叠加的握持旋转 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "装配与握持", meta = (DisplayPriority = "4", DisplayName = "右腕握持旋转偏移", ToolTip = "手腕局部空间增量 单位度 由动作的放低枪曲线控制 抵肩和松手时为零"))
     FRotator RightHandGripRotationOffset = FRotator::ZeroRotator;
 
     /** 装备骨骼网格使用的动画实例类型 */

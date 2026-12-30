@@ -6,6 +6,9 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/AnimationSystem/Processors/BBBRiflePresentationProcessor.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Animation/BBBRifleAnimInstance.h"
 
+#include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
+#include "Animation/AnimMontage.h"
+
 void FBBBRifleReloadAnimationProcessor::Update(FBBBRifleAnimationUpdateContext &Context)
 {
     const auto &Action = Context.RuntimeData.Action.ReadRifleActionState();
@@ -15,8 +18,14 @@ void FBBBRifleReloadAnimationProcessor::Update(FBBBRifleAnimationUpdateContext &
     const bool bReloadStarted = Action.bIsReloading && (!State.bIsReloading || State.ReloadSequence != Action.ReloadSequence);
     if (bReloadStarted)
     {
-        FBBBRiflePresentationProcessor::SubmitCharacterMontage(Context, Context.Definition.CharacterReloadMontage);
-        FBBBRiflePresentationProcessor::PlayEquipmentMontage(Context, Context.Definition.EquipmentReloadMontage);
+        UAnimMontage *Body = Context.Definition.BodyReload(Action.ReloadPose);
+        UAnimMontage *Weapon = Context.Definition.WeaponReload(Action.ReloadPose);
+        const float Entry = FMath::Max(0.0, Context.Character.GetActionTime() - Action.ReloadStartTime);
+        if (Body && Weapon && Entry < Body->GetPlayLength() && Entry < Weapon->GetPlayLength())
+        {
+            FBBBRiflePresentationProcessor::SubmitCharacterMontage(Context, Body);
+            FBBBRiflePresentationProcessor::PlayEquipmentMontage(Context, Weapon, Entry);
+        }
     }
 
     if (!Action.bIsReloading && State.bIsReloading)
@@ -25,9 +34,9 @@ void FBBBRifleReloadAnimationProcessor::Update(FBBBRifleAnimationUpdateContext &
         if (!Action.bReloadCompletedThisFrame)
         {
             UBBBEquipmentAnimInstance *Animation = Context.Equipment.GetEquipmentAnimationInstance();
-            if (Animation && Context.Definition.EquipmentReloadMontage)
+            if (Animation && Context.Definition.WeaponReload(Action.ReloadPose))
             {
-                Animation->Montage_Stop(0.1f, Context.Definition.EquipmentReloadMontage);
+                Animation->Montage_Stop(0.1f, Context.Definition.WeaponReload(Action.ReloadPose));
             }
         }
     }

@@ -247,6 +247,36 @@ public:
 
     //// 主手物品与装备查询
 
+    /** @return 角色与装备共用的本帧动作时钟 */
+    double GetActionTime() const
+    {
+        return RuntimeData.External.ReadWorldState().ActionTime;
+    }
+
+    /** @return 角色当前收取装备的事实 */
+    const FBBBHandAction &GetHandAction() const
+    {
+        return RuntimeData.Interaction.ReadInteractionSelectionState().HandAction;
+    }
+
+    /** @return 玩法当前是否请求抵肩 */
+    bool IsShoulderingWeapon() const
+    {
+        return RuntimeData.Locomotion.ReadLocomotionState().bShouldered;
+    }
+
+    /** @return 当前是否处于精瞄 */
+    bool IsAimingWeapon() const
+    {
+        return RuntimeData.Aim.ReadAimState().bIsAiming;
+    }
+
+    /** @return 角色用于对齐枪口的世界目标 */
+    FVector GetPoseAimTargetWorld() const
+    {
+        return RuntimeData.Aim.ReadAimState().PoseAimTargetWorld;
+    }
+
     /** @return 当前激活主手装备 */
     UFUNCTION(BlueprintPure, Category = "BBB|装备")
     ABBBEquipment *GetHeldEquipment() const;

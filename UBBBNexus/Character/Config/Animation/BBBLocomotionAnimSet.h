@@ -4,10 +4,11 @@
 #include "Engine/DataAsset.h"
 #include "BBBLocomotionAnimSet.generated.h"
 
+class UAnimMontage;
 class UAimOffsetBlendSpace;
 class UAnimSequence;
 
-/** 四向离散运动方向 */
+/** 起步与制动的主要方向 */
 UENUM(BlueprintType)
 enum class EBBBLocomotionDirection4 : uint8
 {
@@ -31,217 +32,304 @@ enum class EBBBLocomotionDirection8 : uint8
     Backward
 };
 
-/** 八向动画槽位集合 */
+/** 实际移动方向与成组的起步 循环和收步 */
 USTRUCT(BlueprintType)
-struct ABBB_EVAC_API FBBBLocomotionDirectional8
+struct ABBB_EVAC_API FBBBStrideDirection
 {
     GENERATED_BODY()
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> Forward = nullptr;
+    /** 移动方向 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "移动方向", ToolTip = "移动方向"))
+    EBBBLocomotionDirection8 Direction = EBBBLocomotionDirection8::Forward;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> ForwardLeft = nullptr;
+    /** 循环 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "循环", ToolTip = "循环"))
+    TObjectPtr<UAnimSequence> Cycle = nullptr;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> ForwardRight = nullptr;
+    /** 根轨迹实速(cm/s) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "根轨迹实速(cm/s)", ToolTip = "根轨迹实速(cm/s)"))
+    float Speed = 0.0f;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> Left = nullptr;
+    /** 从后退接入的侧移 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "从后退接入的侧移", ToolTip = "从后退接入的侧移"))
+    TObjectPtr<UAnimSequence> Backpedal = nullptr;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> Right = nullptr;
+    /** 后撤侧移实速(cm/s) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "后撤侧移实速(cm/s)", ToolTip = "后撤侧移实速(cm/s)"))
+    float BackpedalSpeed = 0.0f;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> BackwardLeft = nullptr;
+    /** 起步 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "起步", ToolTip = "起步"))
+    TObjectPtr<UAnimSequence> Start = nullptr;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> BackwardRight = nullptr;
+    /** 另一脚起步 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "另一脚起步", ToolTip = "另一脚起步"))
+    TObjectPtr<UAnimSequence> SecondStart = nullptr;
 
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "动画")
-    TObjectPtr<UAnimSequence> Backward = nullptr;
+    /** 收步 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "收步", ToolTip = "收步"))
+    TObjectPtr<UAnimSequence> Stop = nullptr;
 
-    /** @return 是否配置了独立斜向动画（用于区分 8 向实拍与 4 向循环） */
-    bool HasDiagonals() const;
-
-    /** @return 按八向枚举返回对应序列 缺失时回退至邻近四向或前向 */
-    UAnimSequence *Select(EBBBLocomotionDirection8 Direction) const;
+    /** 另一脚收步 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "另一脚收步", ToolTip = "另一脚收步"))
+    TObjectPtr<UAnimSequence> SecondStop = nullptr;
 };
 
-/**
- * 单个动画层使用的纯状态机运动资产集
- * Base 层驱动唯一状态机，各子层（Unarmed / Rifle / Pistol / Shotgun）仅替换本资产即可。
- */
+/** 单次站定换脚 连续换脚或转身后向前迈步 */
+USTRUCT(BlueprintType)
+struct ABBB_EVAC_API FBBBTurnStep
+{
+    GENERATED_BODY()
+
+    /** 按人体朝向标定 右正左负 单位度 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "换脚", meta = (DisplayName = "转角", ToolTip = "按人体朝向标定 右正左负 单位度"))
+    float Angle = 0.0f;
+
+    /** 换脚片段 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "换脚", meta = (DisplayName = "换脚片段", ToolTip = "换脚片段"))
+    TObjectPtr<UAnimSequence> Clip = nullptr;
+
+    /** 可连续换脚 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "换脚", meta = (DisplayName = "可连续换脚", ToolTip = "可连续换脚"))
+    bool bContinuous = false;
+
+    /** 双脚进入收尾姿势的时间 单位秒 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "换脚", meta = (DisplayName = "双脚收稳时间", ToolTip = "双脚进入收尾姿势的时间 单位秒"))
+    float SettleTime = 0.0f;
+};
+
+/** 同一步态和举枪姿势的步法 */
+USTRUCT(BlueprintType)
+struct ABBB_EVAC_API FBBBStrideSet
+{
+    GENERATED_BODY()
+
+    /** 方向片段 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "方向片段", ToolTip = "方向片段"))
+    TArray<FBBBStrideDirection> Directions;
+
+    /** 转向前进起步 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "转向前进起步", ToolTip = "转向前进起步"))
+    TArray<FBBBTurnStep> TurningStarts;
+
+    /** 左弧线 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "左弧线", ToolTip = "左弧线"))
+    TObjectPtr<UAnimSequence> CurveLeft = nullptr;
+
+    /** 右弧线 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "右弧线", ToolTip = "右弧线"))
+    TObjectPtr<UAnimSequence> CurveRight = nullptr;
+
+    /** 圆弧参考速度(cm/s) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "圆弧参考速度(cm/s)", ToolTip = "圆弧参考速度(cm/s)"))
+    float CurveSpeed = 0.0f;
+
+    /** 圆弧参考转速(度/秒) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "步态", meta = (DisplayName = "圆弧参考转速(度/秒)", ToolTip = "圆弧参考转速(度/秒)"))
+    float CurveRate = 0.0f;
+
+    /**
+     * @param Direction	已选八向运动方向
+     * @return 对应方向数据
+     */
+    const FBBBStrideDirection *Find(EBBBLocomotionDirection8 Direction) const;
+};
+
+/** 同一姿态的休息 过渡和观察 */
+USTRUCT(BlueprintType)
+struct ABBB_EVAC_API FBBBBodyPosture
+{
+    GENERATED_BODY()
+
+    /** 基础待机 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "基础待机", ToolTip = "基础待机"))
+    TObjectPtr<UAnimSequence> Idle = nullptr;
+
+    /** 交替待机 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "交替待机", ToolTip = "交替待机"))
+    TObjectPtr<UAnimSequence> Alternate = nullptr;
+
+    /** 长时间待机 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "长时间待机", ToolTip = "长时间待机"))
+    TArray<TObjectPtr<UAnimSequence>> Fidgets;
+
+    /** 切换举枪姿势 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "切换举枪姿势", ToolTip = "切换举枪姿势"))
+    TObjectPtr<UAnimSequence> ChangeGrip = nullptr;
+
+    /** 切换站蹲 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "切换站蹲", ToolTip = "切换站蹲"))
+    TObjectPtr<UAnimSequence> ChangeHeight = nullptr;
+
+    /** 原地换脚 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "原地换脚", ToolTip = "原地换脚"))
+    TArray<FBBBTurnStep> Turns;
+
+    /** 观察或瞄准偏移 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "观察或瞄准偏移", ToolTip = "观察或瞄准偏移"))
+    TObjectPtr<UAimOffsetBlendSpace> View = nullptr;
+
+    /** 从背后取枪 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "收取装备", meta = (DisplayName = "从背后取枪", ToolTip = "从背后取枪"))
+    TObjectPtr<UAnimMontage> Draw = nullptr;
+
+    /** 将枪背回 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "收取装备", meta = (DisplayName = "将枪背回", ToolTip = "将枪背回"))
+    TObjectPtr<UAnimMontage> Stow = nullptr;
+
+    /** 取枪前相对 spine_03 的枪身变换 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "收取装备", meta = (DisplayName = "取枪背负偏移", ToolTip = "取枪交接时相对 spine_03 的枪身变换"))
+    FTransform DrawBackGrip = FTransform::Identity;
+
+    /** 收枪后相对 spine_03 的枪身变换 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "收取装备", meta = (DisplayName = "收枪背负偏移", ToolTip = "收枪交接时相对 spine_03 的枪身变换"))
+    FTransform StowBackGrip = FTransform::Identity;
+
+};
+
+/** 离地时一次选定整组 直到落地承重 */
+USTRUCT(BlueprintType)
+struct ABBB_EVAC_API FBBBJumpPhrase
+{
+    GENERATED_BODY()
+
+    /** 原地 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "原地", ToolTip = "原地"))
+    bool bStationary = false;
+
+    /** 抵肩 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "抵肩", ToolTip = "抵肩"))
+    bool bShouldered = false;
+
+    /** 跑跳 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "跑跳", ToolTip = "跑跳"))
+    bool bRunning = false;
+
+    /** 起跳时左脚抬起 只在移动跳配对时使用 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "左脚抬起", ToolTip = "在同方向跳跃中匹配另一种枪姿的上身"))
+    bool bLeftFootUp = false;
+
+    /** 起跳方向 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "起跳方向", ToolTip = "起跳方向"))
+    EBBBLocomotionDirection4 Direction = EBBBLocomotionDirection4::Forward;
+
+    /** 起跳 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "起跳", ToolTip = "起跳"))
+    TObjectPtr<UAnimSequence> Takeoff = nullptr;
+
+    /** 空中 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "空中", ToolTip = "空中"))
+    TObjectPtr<UAnimSequence> Air = nullptr;
+
+    /** 着地 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "着地", ToolTip = "着地"))
+    TObjectPtr<UAnimSequence> Landing = nullptr;
+
+    /** 落地片段开始到第一次脚掌触地的秒数 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "初次接地时间", ToolTip = "落地片段开始到第一次脚掌触地的秒数"))
+    float TouchTime = 0.0f;
+
+    /** 允许移动循环接管的最早时刻 单位秒 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "完成承重时间", ToolTip = "允许移动循环接管的最早时刻 单位秒"))
+    float LoadTime = 0.0f;
+};
+
+/** 原地和移动动作均来自当前姿势集合 胶囊只读取标定后的速度 */
 UCLASS(BlueprintType)
 class ABBB_EVAC_API UBBBLocomotionAnimSet final : public UDataAsset
 {
     GENERATED_BODY()
 
 public:
-    /** 站立待机循环 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机")
-    TObjectPtr<UAnimSequence> StandIdle = nullptr;
+    /** 站立 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "站立", ToolTip = "站立"))
+    FBBBBodyPosture Stand;
 
-    /** 瞄准待机循环（空手可留空回退至 StandIdle） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机")
-    TObjectPtr<UAnimSequence> AimIdle = nullptr;
+    /** 站立抵肩 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "站立抵肩", ToolTip = "站立抵肩"))
+    FBBBBodyPosture Raised;
 
-    /** 蹲伏待机循环 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机")
-    TObjectPtr<UAnimSequence> CrouchIdle = nullptr;
+    /** 蹲姿 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "蹲姿", ToolTip = "蹲姿"))
+    FBBBBodyPosture Crouched;
 
-    /** 蹲伏瞄准待机循环（空则回退至 CrouchIdle） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机")
-    TObjectPtr<UAnimSequence> CrouchAimIdle = nullptr;
+    /** 蹲姿抵肩 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "身体", meta = (DisplayName = "蹲姿抵肩", ToolTip = "蹲姿抵肩"))
+    FBBBBodyPosture LowRaised;
 
-    /** 站立举枪全身过渡 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机", meta = (DisplayName = "站立举枪"))
-    TObjectPtr<UAnimSequence> StandRaise = nullptr;
+    /** 步行 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "移动", meta = (DisplayName = "步行", ToolTip = "步行"))
+    FBBBStrideSet Walk;
 
-    /** 站立收枪全身过渡 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机", meta = (DisplayName = "站立收枪"))
-    TObjectPtr<UAnimSequence> StandLower = nullptr;
+    /** 抵肩步行 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "移动", meta = (DisplayName = "抵肩步行", ToolTip = "抵肩步行"))
+    FBBBStrideSet WalkRaised;
 
-    /** 蹲伏举枪全身过渡 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机", meta = (DisplayName = "蹲伏举枪"))
-    TObjectPtr<UAnimSequence> CrouchRaise = nullptr;
+    /** 奔跑 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "移动", meta = (DisplayName = "奔跑", ToolTip = "奔跑"))
+    FBBBStrideSet Jog;
 
-    /** 蹲伏收枪全身过渡 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "待机", meta = (DisplayName = "蹲伏收枪"))
-    TObjectPtr<UAnimSequence> CrouchLower = nullptr;
+    /** 抵肩奔跑 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "移动", meta = (DisplayName = "抵肩奔跑", ToolTip = "抵肩奔跑"))
+    FBBBStrideSet JogRaised;
 
-    /** 八向步行循环 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    FBBBLocomotionDirectional8 WalkCycles;
+    /** 蹲走 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "移动", meta = (DisplayName = "蹲走", ToolTip = "蹲走"))
+    FBBBStrideSet LowWalk;
 
-    /** 八向跑步循环 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    FBBBLocomotionDirectional8 JogCycles;
+    /** 抵肩蹲走 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "移动", meta = (DisplayName = "抵肩蹲走", ToolTip = "抵肩蹲走"))
+    FBBBStrideSet LowWalkRaised;
 
-    /** 八向瞄准跑步循环（空则回退至 JogCycles） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    FBBBLocomotionDirectional8 JogAimCycles;
+    /** 跳跃组合 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中", meta = (DisplayName = "跳跃组合", ToolTip = "跳跃组合"))
+    TArray<FBBBJumpPhrase> Jumps;
 
-    /** 八向瞄准步行循环 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    FBBBLocomotionDirectional8 AimWalkCycles;
+    /** 站姿腰射偏移 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "武器姿势", meta = (DisplayName = "站姿腰射偏移", ToolTip = "站姿腰射偏移"))
+    TObjectPtr<UAimOffsetBlendSpace> RecoilHip = nullptr;
 
-    /** 八向蹲走循环 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    FBBBLocomotionDirectional8 CrouchCycles8;
+    /** 站姿瞄准偏移 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "武器姿势", meta = (DisplayName = "站姿瞄准偏移", ToolTip = "站姿瞄准偏移"))
+    TObjectPtr<UAimOffsetBlendSpace> RecoilAim = nullptr;
 
-    /** 八向蹲伏瞄准循环（空则回退至 CrouchCycles8） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "循环移动")
-    FBBBLocomotionDirectional8 CrouchAimCycles8;
+    /** 蹲姿射击偏移 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "武器姿势", meta = (DisplayName = "蹲姿射击偏移", ToolTip = "蹲姿射击偏移"))
+    TObjectPtr<UAimOffsetBlendSpace> RecoilCrouch = nullptr;
 
-    /** 定向起跑片段 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 WalkStarts;
-
-    /** 行走起步的另一侧支撑脚 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停", meta = (DisplayName = "行走右脚起步"))
-    FBBBLocomotionDirectional8 WalkStartsRight;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 JogStarts;
-
-    /** 奔跑起步的另一侧支撑脚 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停", meta = (DisplayName = "奔跑右脚起步"))
-    FBBBLocomotionDirectional8 JogStartsRight;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 JogAimStarts;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 AimWalkStarts;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 CrouchStarts;
-
-    /** 蹲走起步的另一侧支撑脚 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停", meta = (DisplayName = "蹲走右脚起步"))
-    FBBBLocomotionDirectional8 CrouchStartsRight;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 CrouchAimStarts;
-
-    /** 定向停步片段（主槽/左脚抬起停步） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 WalkStops;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 WalkStopsRightUp;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 JogStops;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 JogStopsRightUp;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 JogAimStops;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 JogAimStopsRightUp;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 AimWalkStops;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 AimWalkStopsRightUp;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 CrouchStops;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 CrouchStopsRightUp;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 CrouchAimStops;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "启停")
-    FBBBLocomotionDirectional8 CrouchAimStopsRightUp;
-
-    /** 空中三段 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中")
-    TObjectPtr<UAnimSequence> JumpStart = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中")
-    TObjectPtr<UAnimSequence> FallLoop = nullptr;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "空中")
-    TObjectPtr<UAnimSequence> JumpLand = nullptr;
-
-    /** 9 向瞄准偏移混合空间（站姿，空手可留空） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "瞄准偏移")
-    TObjectPtr<UAimOffsetBlendSpace> AimOffset = nullptr;
-
-    /** 9 向瞄准偏移混合空间（蹲姿，空则回退至 AimOffset） */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "瞄准偏移")
-    TObjectPtr<UAimOffsetBlendSpace> CrouchAimOffset = nullptr;
 
     /**
-     * 选择当前地面步态对应的循环片段
-     * @param Direction 角色局部移动方向
-     * @param bCrouch 是否蹲伏
-     * @param bRun 是否奔跑
-     * @param bAim 是否处于举枪姿态
-     * @return 运动配置中的方向循环
+     * @param bLow		是否蹲姿
+     * @param bShouldered	是否抵肩
+     * @return 对应的身体姿势
      */
-    UAnimSequence *SelectCycle(EBBBLocomotionDirection8 Direction, bool bCrouch, bool bRun, bool bAim) const;
+    const FBBBBodyPosture &Posture(bool bLow, bool bShouldered) const;
 
-    /** @param Cycle 方向循环 @return 循环原速对应的地面速度 单位厘米每秒 */
-    static float GetCycleSpeed(const UAnimSequence *Cycle);
+    /**
+     * @param bLow		是否蹲姿
+     * @param bRun		是否跑步
+     * @param bShouldered	是否抵肩
+     * @return 当前移动的方向集合
+     */
+    const FBBBStrideSet &Strides(bool bLow, bool bRun, bool bShouldered) const;
 
-    /** @return 八向枚举对应的制作基准角（度，左负右正） */
+    /**
+     * @param Angle		方向角
+     * @param Previous	上一帧八向
+     * @param Margin		滞回角度
+     * @return 带滞回的最近八向
+     */
+    static EBBBLocomotionDirection8 SelectDirection8(float Angle, EBBBLocomotionDirection8 Previous, float Margin = 5.0f);
+
+    /**
+     * @param Direction	循环方向
+     * @return 标准角度
+     */
     static float GetAuthoredAngle8(EBBBLocomotionDirection8 Direction);
 
-    /** @return 四向枚举对应的制作基准角（度，左负右正） */
+    /**
+     * @param Direction	起跳方向
+     * @return 标准角度
+     */
     static float GetAuthoredAngle4(EBBBLocomotionDirection4 Direction);
-
-    /** @return 带滞回防抖的八向离散方向选择 */
-    static EBBBLocomotionDirection8 SelectDirection8(float RelativeAngleDegrees, EBBBLocomotionDirection8 Previous, float HysteresisDegrees = 8.0f);
-
-    /** @return 带滞回防抖的四向离散方向选择 */
-    static EBBBLocomotionDirection4 SelectDirection4(float RelativeAngleDegrees, EBBBLocomotionDirection4 Previous, float HysteresisDegrees = 10.0f);
 };

@@ -69,6 +69,38 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "武器动画", meta = (DisplayPriority = "2", DisplayName = "武器开火蒙太奇", ToolTip = "每次开火更新在本武器网格播放 同帧多枪不逐个排队 特效和音效由动画通知驱动"))
     TObjectPtr<UAnimMontage> EquipmentFireMontage = nullptr;
 
+    /** 依次为站立放低枪 站立抵肩 蹲姿放低枪 蹲姿抵肩 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "角色动画", meta = (DisplayName = "四姿势人物换弹", ToolTip = "依次为站立放低枪 站立抵肩 蹲姿放低枪 蹲姿抵肩"))
+    TArray<TObjectPtr<UAnimMontage>> BodyReloads;
+
+    /** 顺序与人物换弹一致 装入点由装备通知确认 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "武器动画", meta = (DisplayName = "四姿势武器换弹", ToolTip = "顺序与人物换弹一致 装入点由装备通知确认"))
+    TArray<TObjectPtr<UAnimMontage>> WeaponReloads;
+
+    /** 站姿和蹲姿分别配置单发 短连发 连续射击的加法姿势 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "角色动画", meta = (DisplayName = "站蹲射击冲量", ToolTip = "站姿和蹲姿分别配置单发 短连发 连续射击的加法姿势"))
+    TArray<TObjectPtr<UAnimSequence>> RecoilImpulses;
+
+    /** 精瞄使用弹体原始散布 腰射乘此倍率 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "开火与装填", meta = (DisplayName = "腰射散布倍率", ToolTip = "精瞄使用弹体原始散布 腰射乘此倍率"))
+    float HipSpreadScale = 1.0f;
+
+    /** 短按扳机等待枪口就绪的最长时间 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "开火与装填", meta = (DisplayName = "扳机缓存秒数", ToolTip = "短按扳机等待枪口就绪的最长时间"))
+    float RaisePressWindow = 0.30f;
+
+    /** @param Pose	开始姿势 @return 人物换弹动作 */
+    UAnimMontage *BodyReload(uint8 Pose) const
+    {
+        return BodyReloads.IsValidIndex(Pose) ? BodyReloads[Pose].Get() : CharacterReloadMontage.Get();
+    }
+
+    /** @param Pose	开始姿势 @return 装备换弹动作 */
+    UAnimMontage *WeaponReload(uint8 Pose) const
+    {
+        return WeaponReloads.IsValidIndex(Pose) ? WeaponReloads[Pose].Get() : EquipmentReloadMontage.Get();
+    }
+
     //// 实例动作配置
 
     /** 当前步枪发射时使用的本地实体弹丸定义 */

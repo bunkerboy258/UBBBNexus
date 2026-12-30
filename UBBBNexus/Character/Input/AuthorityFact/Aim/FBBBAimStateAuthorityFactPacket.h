@@ -11,6 +11,9 @@ struct FBBBAimStateAuthorityFactPacket final
     /** 控制端已形成的开火表现意图 */
     bool bFire = false;
 
+    /** 控制端已经成立的抵肩结果 */
+    bool bShouldered = false;
+
     /** 世界空间瞄准目标 */
     FVector AimTargetWorld = FVector::ZeroVector;
 
@@ -45,6 +48,7 @@ struct FBBBAimStateAuthorityFactPacket final
         if (Context.bIsMirror)
         {
             Context.Control.bFire = bFire;
+            Context.Locomotion.bShouldered = bShouldered;
         }
     }
 };

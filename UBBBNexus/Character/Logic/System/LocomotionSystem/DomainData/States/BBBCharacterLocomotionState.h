@@ -4,6 +4,8 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/LifeSystem/DomainData/Definitions/BBBCharacterLifePhase.h"
 #include "BBBCharacterLocomotionState.generated.h"
 
+class UBBBLocomotionAnimSet;
+
 /** 角色移动系统持久运行事实 */
 USTRUCT()
 struct FBBBCharacterLocomotionState final
@@ -12,6 +14,28 @@ struct FBBBCharacterLocomotionState final
 
     /** 当前本地计算或网络恢复后的跑步状态 */
     bool bRun = false;
+
+    /** 由当前装备或静态角色配置确定的步态数据 */
+    UPROPERTY(Transient)
+    TObjectPtr<const UBBBLocomotionAnimSet> MotionSet = nullptr;
+
+    /** 同一实际主手下松开扳机后的抵肩保持时间 */
+    float ShoulderSeconds = 0.0f;
+
+    /** 持枪操作接管期间锁住开始时的举枪姿势 */
+    bool bShouldered = false;
+
+    /** 当前操作对跑步与站蹲的限制 */
+    bool bHandling = false;
+
+    /** 取消上一件装备遗留的抵肩意图 */
+    uint64 HeldGeneration = 0;
+
+    /** 后退切入正横移时保持撤步 */
+    bool bBackpedal = false;
+
+    /** 本轮主动尝试起跳 离地仍以移动组件为准 */
+    bool bJumpRequested = false;
 
     /** 胶囊与移动模式已经还原的全身物理阶段版本 */
     uint64 AppliedPhysicalTransition = 0;

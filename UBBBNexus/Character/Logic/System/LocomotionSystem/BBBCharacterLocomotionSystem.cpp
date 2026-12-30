@@ -39,7 +39,6 @@ void FBBBCharacterLocomotionSystem::Update()
         *ControlData,
         *Config,
         CharacterData->External.ReadNetworkIdentityState(),
-        CharacterData->Animation.ReadAnimationFactState(),
         CharacterData->Life.ReadLifeState(),
         CharacterData->Interaction.ReadInteractionSelectionState().ActiveMainHandInstance.Get(),
         CharacterData->External.ReadWorldState().FrameDeltaSeconds,

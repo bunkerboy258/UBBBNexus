@@ -4,6 +4,7 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/Core/Shutdown/BBBRifleShutdown.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Network/BBBRifleNetworkComponent.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Config/BBBRifleDefinition.h"
+#include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 
 ABBBRifleEquipment::ABBBRifleEquipment()
@@ -75,4 +76,22 @@ bool ABBBRifleEquipment::CanQuickUse() const
 bool ABBBRifleEquipment::IsMeshHidden() const
 {
     return RuntimeData.Action.ReadRifleActionState().bHide;
+}
+
+
+bool ABBBRifleEquipment::ResolveCharacterActionStart(const UAnimMontage &Montage, double &InOutStart) const
+{
+    const auto &Action = RuntimeData.Action.ReadRifleActionState();
+    const auto *Config = Cast<UBBBRifleDefinition>(GetDefinition());
+    if (!Config || (Config->CharacterReloadMontage != &Montage && !Config->BodyReloads.ContainsByPredicate(
+        [&Montage](const TObjectPtr<UAnimMontage> &Asset) { return Asset.Get() == &Montage; })))
+    {
+        return true;
+    }
+    if (!Action.bIsReloading || Config->BodyReload(Action.ReloadPose) != &Montage)
+    {
+        return false;
+    }
+    InOutStart = Action.ReloadStartTime;
+    return true;
 }

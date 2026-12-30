@@ -49,9 +49,8 @@ void FBBBCharacterAnimationFactProcessor::Update(
     const FVector LastLocation = FactState.ActorLocation;
     const auto *LastSet = FactState.LocomotionAnimSet.Get();
     const FBBBAimState &AimState = RuntimeData.Aim.ReadAimState();
-    UClass* LayerClass = RuntimeData.Animation.ReadAnimationLayerState().LinkedAnimationLayerClass.Get();
-    const UBBBAnimInstance* LayerDefaults = LayerClass ? LayerClass->GetDefaultObject<UBBBAnimInstance>() : nullptr;
-    FactState.LocomotionAnimSet = LayerDefaults ? LayerDefaults->LocomotionAnimSet.Get() : nullptr;
+    const auto &LocomotionState = RuntimeData.Locomotion.ReadLocomotionState();
+    FactState.LocomotionAnimSet = LocomotionState.MotionSet;
     FactState.LifePhase = RuntimeData.Life.ReadLifeState().Phase;
     const UBBBItemDefinition *ItemDefinition = Character.GetHeldItemDefinition();
     FactState.ItemType = ItemDefinition ? ItemDefinition->ItemType : EBBBItemType::Misc;
@@ -61,7 +60,8 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.CharacterGripPose = IsValid(Definition) ? Definition->CharacterGripPose.Get() : nullptr;
     FactState.CharacterFireGripPose = IsValid(Definition) ? Definition->CharacterFireGripPose.Get() : nullptr;
     FactState.bFire = RuntimeData.Parse.ReadControlState().bFire;
-    FactState.RightHandGripRotationOffset = IsValid(Definition) ? Definition->RightHandGripRotationOffset : FRotator::ZeroRotator;
+    FactState.RightHandGripRotationOffset = IsValid(Definition) && Definition->CharacterMotionSet
+        ? Definition->RightHandGripRotationOffset : FRotator::ZeroRotator;
     if (!ensureMsgf(!FactState.RightHandGripRotationOffset.ContainsNaN(), TEXT("[BBB][AnimationFacts] 装备右腕握持旋转必须有限")))
     {
         FactState.RightHandGripRotationOffset = FRotator::ZeroRotator;
@@ -104,8 +104,8 @@ void FBBBCharacterAnimationFactProcessor::Update(
             Hit,
             TraceStart,
             TraceEnd,
-            ECC_Visibility,
-            QueryParams))
+            Capsule->GetCollisionObjectType(),
+            QueryParams) && Movement->IsWalkable(Hit))
         {
             GroundDistance = FMath::Max(
                 Hit.Distance - Capsule->GetScaledCapsuleHalfHeight(),
@@ -121,15 +121,19 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.ActorLocation = Character.GetActorLocation();
     FactState.ActorRotation = Character.GetActorRotation();
     FactState.MeshWorldTransform = CharacterMesh->GetComponentTransform();
+    const float LastVerticalSpeed = FactState.Velocity.Z;
     FactState.Velocity = Movement->Velocity;
     UPrimitiveComponent* MovingBase = Movement->IsMovingOnGround()
         ? Cast<UPrimitiveComponent>(Movement->GetMovementBaseObject()) : nullptr;
+    float BaseYawDelta = 0.0f;
     FactState.FootBaseTranslationDelta = FVector::ZeroVector;
     if (MovingBase && MovingBase->Mobility == EComponentMobility::Movable)
     {
         const FTransform& BaseTransform = MovingBase->GetComponentTransform();
         if (FactState.LastMovingBase.Get() == MovingBase)
         {
+            BaseYawDelta = FMath::FindDeltaAngleDegrees(
+                FactState.LastMovingBaseTransform.Rotator().Yaw, BaseTransform.Rotator().Yaw);
             // 与 CMC 一样使用胶囊底端计算支撑位移 不混入角色自身走位或胶囊中心的摆动
             const FVector SupportPoint = FactState.ActorLocation - FVector::UpVector * Capsule->GetScaledCapsuleHalfHeight();
             const FVector RelativeSupport = BaseTransform.InverseTransformPositionNoScale(SupportPoint);
@@ -159,7 +163,6 @@ void FBBBCharacterAnimationFactProcessor::Update(
     FactState.MaxAcceleration = Movement->GetMaxAcceleration();
     FactState.FacingWorld = RuntimeData.Locomotion.ReadLocomotionState().FacingWorld;
     FactState.ControlRotation = Character.GetControlRotation();
-    const auto &LocomotionState = RuntimeData.Locomotion.ReadLocomotionState();
     FactState.bIsRunning = LocomotionState.bRun;
     FactState.MovementMode = Movement->MovementMode;
     FactState.MaxSpeed = Movement->GetMaxSpeed();
@@ -173,9 +176,9 @@ void FBBBCharacterAnimationFactProcessor::Update(
     const float Delta = Context.WorldState.FrameDeltaSeconds;
     const float Speed = FactState.Velocity.Size2D();
     const FVector Travel = FactState.ActorLocation - LastLocation + FactState.FootBaseTranslationDelta;
-    const bool bReset = !bWasGrounded || !FactState.bIsMovingOnGround
-        || LastSet != Set || !Set || Delta <= 0.0f || Delta > 0.15f
-        || Travel.SizeSquared2D() > FMath::Square(15.0f + FMath::Max(Speed, Ground.Speed) * Delta * 1.75f);
+    const bool bReset = LastSet != Set || !Set || Delta <= 0.0f || Delta > 0.20f
+        || Travel.SizeSquared2D() > FMath::Square(48.0f + FMath::Max(Speed, Ground.Speed) * Delta * 1.75f)
+        || FMath::Abs(Travel.Z) > 130.0f + FMath::Max(FMath::Abs(LastVerticalSpeed), FMath::Abs(float(FactState.Velocity.Z))) * Delta;
     const bool bDriven = FactState.MovementInput.SizeSquared2D() > 0.0025f;
     const FVector Intent = FactState.MovementInput.GetSafeNormal2D();
     const float LastSpeed = Ground.Speed;
@@ -185,29 +188,41 @@ void FBBBCharacterAnimationFactProcessor::Update(
     }
 
     Ground.bReset = bReset;
+    Ground.Gravity = FMath::Abs(Movement->GetGravityZ());
+    Ground.BaseYawDelta = BaseYawDelta;
+    Ground.MeshHeading = (CharacterMesh->GetComponentQuat() * Character.GetBaseRotationOffset().Inverse()).Rotator().Yaw;
+    Ground.bJumpImpulse = bWasGrounded && !FactState.bIsMovingOnGround
+        && LocomotionState.bJumpRequested && FactState.Velocity.Z > 0.0f;
+    if (bWasGrounded && !FactState.bIsMovingOnGround)
+    {
+        Ground.ImpactSpeed = 0.0f;
+    }
+    if (!FactState.bIsMovingOnGround || !bWasGrounded)
+    {
+        Ground.ImpactSpeed = FMath::Max3(Ground.ImpactSpeed, -LastVerticalSpeed, -float(FactState.Velocity.Z));
+    }
+    Ground.bHandling = LocomotionState.bHandling;
+    Ground.bBackpedal = LocomotionState.bBackpedal;
+    Ground.bShouldered = LocomotionState.bShouldered;
+    Ground.bOverrideBody = FactState.bFullBodyPlaying || FactState.LifePhase != EBBBCharacterLifePhase::Alive
+        || Context.AnimationInstance.SourcePhysicalPhase != EBBBCharacterPhysicalPhase::Animated;
     Ground.Travel = bReset ? 0.0f : FMath::Min<float>(Travel.Size2D(), (Speed + LastSpeed) * Delta * 0.75f);
     Ground.Speed = Speed;
-    Ground.FireHold = FactState.bHasMuzzle
-        ? (FactState.bFire ? 0.5f : FMath::Max(Ground.FireHold - Delta, 0.0f)) : 0.0f;
     const bool bWasDriven = Ground.bDriven;
     Ground.bDriven = bDriven && (Speed > 2.0f || FactState.Acceleration.SizeSquared2D() > 25.0f);
     if (Ground.bDriven)
     {
-        // 松键后保留本次连续输入时长 供收步判断使用
         Ground.DrivenSeconds = bWasDriven ? Ground.DrivenSeconds + Delta : Delta;
         Ground.ReleaseSpeed = Speed;
         Ground.bReleasedRun = FactState.bIsRunning;
-        // 空手起步随输入转身 避免误选侧移片段
         Ground.InputAngle = ItemDefinition
-            ? FMath::FindDeltaAngleDegrees(FactState.ActorRotation.Yaw, Intent.Rotation().Yaw)
-            : 0.0f;
+            ? FMath::FindDeltaAngleDegrees(FactState.FacingWorld.Yaw, Intent.Rotation().Yaw) : 0.0f;
     }
     if (Speed > 8.0f || Ground.bDriven)
     {
         Ground.VelocityAngle = Speed > 8.0f
             ? FMath::FindDeltaAngleDegrees(FactState.ActorRotation.Yaw, FactState.Velocity.Rotation().Yaw)
             : Ground.InputAngle;
-        Ground.Cardinal = UBBBLocomotionAnimSet::SelectDirection4(Ground.VelocityAngle, Ground.Cardinal, bReset ? 0.0f : 7.0f);
         Ground.Direction = UBBBLocomotionAnimSet::SelectDirection8(Ground.VelocityAngle, Ground.Direction, bReset ? 0.0f : 5.0f);
     }
 

@@ -12,6 +12,8 @@ struct FBBBCharacterInteractionSelectionAuthorityFactPacket final
 
     /** 与装备标识对应的持有实例 */
     TArray<uint64> Generations;
+    /** 对应的收取进度 */
+    TArray<FBBBHandAction> Hands;
 
     /**
      * 按提交顺序追加本轮输入记录
@@ -22,22 +24,35 @@ struct FBBBCharacterInteractionSelectionAuthorityFactPacket final
     {
         ItemIds.Append(Other.ItemIds);
         Generations.Append(Other.Generations);
+        Hands.Append(Other.Hands);
     }
 
     /** @return 字段数量与实例标识有效 */
     bool IsValid() const
     {
         return !ItemIds.IsEmpty() && ItemIds.Num() == Generations.Num()
-            && !Generations.Contains(uint64(0));
+            && Hands.Num() == Generations.Num() && !Generations.Contains(uint64(0))
+            && !Hands.ContainsByPredicate([](const FBBBHandAction &Hand)
+            {
+                return (Hand.bDrawing && Hand.bStowing) || !FMath::IsFinite(Hand.StartTime)
+                    || (Hand.IsActive() && (!Hand.Serial || !Hand.Revision)) || (Hand.bTransferred && !Hand.IsActive());
+            });
     }
 
     /** @param Context	角色黑板 @return 是否有更新的持有关系 */
     bool CanApply(const FBBBCharacterInputContext &Context) const
     {
-        return Generations.ContainsByPredicate([&Context](uint64 Value)
+        const auto &Selection = Context.InteractionSelection;
+        for (int32 Index = 0; Index < Generations.Num(); ++Index)
         {
-            return Value > Context.InteractionSelection.ActiveGeneration;
-        });
+            if (Generations[Index] > Selection.ActiveGeneration
+                || (Generations[Index] == Selection.ActiveGeneration && ItemIds[Index] == Selection.ActiveItemId
+                    && Hands[Index].Revision > Selection.HandAction.Revision))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @param Context	角色黑板 @return 无 */
@@ -45,15 +60,22 @@ struct FBBBCharacterInteractionSelectionAuthorityFactPacket final
     {
         for (int32 Index = 0; Index < Generations.Num(); ++Index)
         {
-            if (Generations[Index] <= Context.InteractionSelection.ActiveGeneration
-                || Generations[Index] < Context.InteractionSelection.PendingGeneration)
+            auto &Selection = Context.InteractionSelection;
+            const uint64 Generation = Generations[Index];
+            if (Generation < Selection.ActiveGeneration
+                || (Generation == Selection.ActiveGeneration && (ItemIds[Index] != Selection.ActiveItemId
+                    || Hands[Index].Revision <= Selection.HandAction.Revision))
+                || (Selection.bHasInteractionRequest && (Generation < Selection.PendingGeneration
+                    || (Generation == Selection.PendingGeneration && (ItemIds[Index] != Selection.PendingItemId
+                        || Hands[Index].Revision <= Selection.PendingHandAction.Revision)))))
             {
                 continue;
             }
 
-            Context.InteractionSelection.PendingItemId = ItemIds[Index];
-            Context.InteractionSelection.PendingGeneration = Generations[Index];
-            Context.InteractionSelection.bHasInteractionRequest = true;
+            Selection.PendingItemId = ItemIds[Index];
+            Selection.PendingGeneration = Generation;
+            Selection.PendingHandAction = Hands[Index];
+            Selection.bHasInteractionRequest = true;
         }
     }
 };

@@ -18,6 +18,10 @@ struct FBBBReplicatedAimState final
     UPROPERTY()
     bool bFire = false;
 
+    /** 已经成立的抵肩结果 包括松开后的保持段 */
+    UPROPERTY()
+    bool bShouldered = false;
+
     /** 使用网络定点压缩的世界空间瞄准目标 */
     UPROPERTY()
     FVector_NetQuantize10 AimTargetWorld = FVector::ZeroVector;

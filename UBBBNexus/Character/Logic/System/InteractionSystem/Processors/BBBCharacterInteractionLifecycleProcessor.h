@@ -16,6 +16,7 @@ public:
 
 private:
     static void UpdateLocal(FBBBCharacterInteractionUpdateContext &Context);
+    static void RestoreTransfer(FBBBCharacterInteractionUpdateContext &Context);
     static void UpdateMirror(FBBBCharacterInteractionUpdateContext &Context);
     static AActor *CreateMirrorItem(ABBBCharacter &Character, TSubclassOf<AActor> ItemClass);
     static bool Attach(USkeletalMeshComponent &Mesh, FName Socket, AActor &Item);

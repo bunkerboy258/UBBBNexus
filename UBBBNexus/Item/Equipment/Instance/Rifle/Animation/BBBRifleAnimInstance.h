@@ -231,6 +231,7 @@ private:
      * @param bInReloading			当前换弹状态
      * @param InTimeSinceLastFireSeconds	距最近开火的时间
      * @param InFireSequence				当前动作序号
+     * @param InRecoilPose			本次射击的后坐姿势
      * @param InSnapshotTimeSeconds		快照采样的世界时间
      * @param Definition				当前实例使用的只读动画配置
      * @return 无
@@ -242,6 +243,7 @@ private:
         float InTimeSinceLastFireSeconds,
         int32 InFireSequence,
         float InSnapshotTimeSeconds,
+        UAnimSequence *InRecoilPose,
         const UBBBRifleDefinition &Definition);
 
     /** 腰射目标跟随速度 */
