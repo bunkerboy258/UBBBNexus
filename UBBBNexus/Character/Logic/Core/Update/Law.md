@@ -1,7 +1,7 @@
 # Character Update Law
 
 - Update 在 CMC 前执行.
-- 固定顺序为 世界与身份快照 -> 输入解析 -> ItemSystem -> InteractionSystem -> AppearanceSystem -> 其它 Causal 玩法系统 -> 网络观察.
+- 固定顺序为 世界与身份快照 -> 输入解析 -> ItemSystem -> InteractionSystem -> CameraSystem 确认本地观察模式 -> AppearanceSystem -> 其它 Causal 玩法系统 -> 网络观察. 本地观察模式在操控和镜像路径均于外观前确认，最终镜头在现有 PostPhysicsUpdate 中于移动、骨骼动画及物理跟随后计算.
 - ItemSystem 只在 Causal 路径维护真实背包和物品栏选择.
 - ItemSystem 必须先完成背包操作 再生成本帧目标主手物品结果.
 - InteractionSystem 必须在 ItemSystem 之后维护本帧实际装备关系.

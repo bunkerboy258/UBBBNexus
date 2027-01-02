@@ -1,5 +1,4 @@
 #include "BBBWork/UBBBNexus/Player/Camera/BBBPlayerCameraSystem.h"
-#include "BBBWork/UBBBNexus/Player/Camera/Processors/BBBPlayerCameraImpulseProcessor.h"
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -13,18 +12,39 @@ ABBBPlayerCameraSystem::ABBBPlayerCameraSystem()
 {
     InnerOutlineMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(
         TEXT("/Game/_Project/Camera/Materials/M_LocalCharacterInnerOutline.M_LocalCharacterInnerOutline")));
-    PrimaryActorTick.bCanEverTick = true;
-    // 相机跟随在 PostPhysics 更新 装备的 PostUpdateWork 还没开始
-    // 这里读取最近一次发布的动作数据 不能假定本帧装备已经更新
-    PrimaryActorTick.TickGroup = TG_PostPhysics;
-    PrimaryActorTick.EndTickGroup = TG_PostPhysics;
+    PrimaryActorTick.bCanEverTick = false;
     Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
     SetRootComponent(Boom);
     Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
     Camera->SetupAttachment(Boom, USpringArmComponent::SocketName);
     Boom->PrimaryComponentTick.TickGroup = TG_PostPhysics;
     Boom->PrimaryComponentTick.EndTickGroup = TG_PostPhysics;
-    Boom->AddTickPrerequisiteActor(this);
+}
+
+ABBBPlayerCameraSystem *ABBBPlayerCameraSystem::Link(APlayerController &Player, ABBBCharacter &Target,
+    TSubclassOf<ABBBPlayerCameraSystem> OutputClass)
+{
+    if (!ensureMsgf(OutputClass && Player.IsLocalController(), TEXT("本地观察需要相机蓝图和本地控制器")))
+    {
+        return nullptr;
+    }
+    FActorSpawnParameters Params;
+    Params.Owner = &Player;
+    auto *Output = Player.GetWorld()->SpawnActor<ABBBPlayerCameraSystem>(OutputClass, Target.GetActorTransform(), Params);
+    if (Output)
+    {
+        Output->Initialize(Target, Player);
+    }
+    return Output;
+}
+
+void ABBBPlayerCameraSystem::Unlink()
+{
+    if (Controller.IsValid() && Controller->GetViewTarget() == this)
+    {
+        Controller->SetViewTarget(Controller.Get());
+    }
+    Destroy();
 }
 
 void ABBBPlayerCameraSystem::ResetAimDepth()
@@ -32,15 +52,41 @@ void ABBBPlayerCameraSystem::ResetAimDepth()
     AimDepthHistory.Reset();
 }
 
+FVector ABBBPlayerCameraSystem::ResolvePredictedViewLocation(const FRotator &Facing) const
+{
+    if (!Camera || !Boom)
+    {
+        return GetActorLocation();
+    }
+
+    if (Character.IsValid() && Character->RuntimeData.Camera.ReadCharacterViewState().Mode == EBBBCharacterCameraMode::FirstPerson)
+    {
+        const FVector Origin = Character->GetActorLocation();
+        const FVector Offset = Camera->GetComponentLocation() - Origin;
+        return Origin + Offset.RotateAngleAxis(Facing.Yaw - GetActorRotation().Yaw, FVector::UpVector);
+    }
+    const FVector PreviousPivot = GetActorLocation() + Boom->TargetOffset;
+    const FVector LocalCameraOffset = GetActorQuat().UnrotateVector(
+        Camera->GetComponentLocation() - PreviousPivot);
+    FRotator PredictedRotation = Facing;
+    PredictedRotation.Roll += RecoilOffset.Z;
+    return PreviousPivot + PredictedRotation.Quaternion().RotateVector(LocalCameraOffset);
+}
+
 FVector ABBBPlayerCameraSystem::UpdateAimDepth(const FVector &Origin, const FVector &Direction, const FVector &HitWorld)
 {
-    const double Depth = FVector::DotProduct(HitWorld - Origin, Direction);
-    if (!Direction.IsNormalized() || !FMath::IsFinite(Depth) || Depth < 0.0)
+    const double HitDepth = FVector::DotProduct(HitWorld - Origin, Direction);
+    if (!Direction.IsNormalized() || !FMath::IsFinite(HitDepth) || HitDepth < 0.0)
     {
         ResetAimDepth();
         return HitWorld;
     }
 
+    // 贴墙时只延长姿势射线 避免双臂向枪口后方反折 实际命中仍由枪管遮挡和弹道决定
+    const double BodyDepth = Character.IsValid()
+        ? FVector::DotProduct(Character->GetActorLocation() - Origin, Direction) : 0.0;
+    constexpr double MinPoseReachCm = 120.0;
+    const double Depth = FMath::Max(HitDepth, BodyDepth + MinPoseReachCm);
     if (!AimDepthHistory.IsSet())
     {
         FAimDepthHistory &First = AimDepthHistory.Emplace();
@@ -95,7 +141,7 @@ FVector ABBBPlayerCameraSystem::UpdateAimDepth(const FVector &Origin, const FVec
             History.BlendSince.Reset();
         }
     }
-    return Origin + Direction * History.PoseDepth;
+    return Origin + Direction * FMath::Max(History.PoseDepth, BodyDepth + MinPoseReachCm);
 }
 
 void ABBBPlayerCameraSystem::Initialize(ABBBCharacter &InCharacter, APlayerController &InController)
@@ -124,15 +170,8 @@ void ABBBPlayerCameraSystem::Initialize(ABBBCharacter &InCharacter, APlayerContr
     Character = &InCharacter;
     Controller = &InController;
     ActiveRecoilSettings = DefaultRecoilSettings;
-    LastCameraRevision = InCharacter.RuntimeData.Parse.ReadCameraState().Revision;
-    AddTickPrerequisiteComponent(InCharacter.GetCharacterMovement());
-    FBBBCharacterUpdatePipeline::RegisterCameraTicks(InCharacter, *this);
-    ensureMsgf(
-        PrimaryActorTick.TickGroup == TG_PostPhysics
-            && PrimaryActorTick.EndTickGroup == TG_PostPhysics
-            && Boom->PrimaryComponentTick.TickGroup == TG_PostPhysics
-            && Boom->PrimaryComponentTick.EndTickGroup == TG_PostPhysics,
-        TEXT("[BBBCamera]相机与臂端必须在 PostPhysics 完成更新 否则相机缓存将落后一帧"));
+    LastCameraRevision = InCharacter.RuntimeData.Parse.ReadCameraState().ImpulseRevision;
+    FBBBCharacterUpdatePipeline::RegisterCameraTicks(InCharacter, *Boom);
     ensureMsgf(FMath::IsFinite(HipArmLength) && HipArmLength > 0.0f
         && FMath::IsFinite(AimArmLength) && AimArmLength > 0.0f && AimArmLength < HipArmLength
         && FMath::IsFinite(HipFieldOfView) && HipFieldOfView >= 30.0f && HipFieldOfView <= 120.0f
@@ -148,7 +187,10 @@ void ABBBPlayerCameraSystem::Initialize(ABBBCharacter &InCharacter, APlayerContr
     Boom->bDoCollisionTest = true;
     Camera->SetRelativeLocation(FVector::ZeroVector);
     AimBlendProgress = 0.0f;
-    ApplyComposition(0.0f, 0.0f);
+    Boom->TargetArmLength = HipArmLength;
+    Boom->TargetOffset.Z = HipPivotHeight;
+    Boom->SocketOffset.Y = HipShoulderOffset;
+    Camera->SetFieldOfView(HipFieldOfView);
 
     ensureMsgf(FMath::IsFinite(StanceHeightBlendDuration) && StanceHeightBlendDuration > 0.0f,
         TEXT("[BBBCamera]站蹲高度过渡时间必须为有限正数"));
@@ -157,34 +199,6 @@ void ABBBPlayerCameraSystem::Initialize(ABBBCharacter &InCharacter, APlayerContr
     CapsuleHeightBlendTarget = SmoothedCapsuleHalfHeight;
     CapsuleHeightBlendElapsed = 0.0f;
     SetActorLocationAndRotation(InCharacter.GetActorLocation(), InController.GetControlRotation());
-}
-
-void ABBBPlayerCameraSystem::ApplyComposition(const float AimAlpha, const float CrouchAlpha)
-{
-    const float AimHeight = AimPivotHeight - AimCrouchPivotDrop * CrouchAlpha;
-    Boom->TargetArmLength = FMath::Lerp(HipArmLength, AimArmLength, AimAlpha);
-    Boom->TargetOffset = FVector(0.0f, 0.0f, FMath::Lerp(HipPivotHeight, AimHeight, AimAlpha));
-    Boom->SocketOffset = FVector(0.0f, FMath::Lerp(HipShoulderOffset, AimShoulderOffset, AimAlpha), 0.0f);
-    Camera->SetFieldOfView(FMath::Lerp(HipFieldOfView, AimFieldOfView, AimAlpha));
-
-    if (!Controller.IsValid() || !Controller->IsLocalController())
-    {
-        return;
-    }
-
-    const bool bApplyAimDepthOfField = AimAlpha > UE_KINDA_SMALL_NUMBER;
-    FPostProcessSettings &PostProcess = Camera->PostProcessSettings;
-    PostProcess.bOverride_DepthOfFieldEnabled = bApplyAimDepthOfField;
-    PostProcess.bOverride_DepthOfFieldFocalDistance = bApplyAimDepthOfField;
-    // 这里只调整对焦距离 开启物理相机曝光时修改光圈也会改变画面亮度
-    PostProcess.bOverride_DepthOfFieldFstop = false;
-    PostProcess.bOverride_DepthOfFieldDepthBlurRadius = bApplyAimDepthOfField;
-    if (bApplyAimDepthOfField)
-    {
-        PostProcess.DepthOfFieldEnabled = true;
-        PostProcess.DepthOfFieldFocalDistance = AimFocusDistance;
-        PostProcess.DepthOfFieldDepthBlurRadius = 0.0f;
-    }
 }
 
 void ABBBPlayerCameraSystem::Submit(const FBBBPlayerCameraInput &Packet)
@@ -198,12 +212,6 @@ void ABBBPlayerCameraSystem::Submit(const FBBBPlayerCameraInput &Packet)
         }
         Pending->Impulse += Packet.Impulse;
     }
-}
-
-void ABBBPlayerCameraSystem::Tick(const float DeltaSeconds)
-{
-    Super::Tick(DeltaSeconds);
-    FBBBPlayerCameraImpulseProcessor::Update(*this, DeltaSeconds);
 }
 
 void ABBBPlayerCameraSystem::EndPlay(const EEndPlayReason::Type EndPlayReason)

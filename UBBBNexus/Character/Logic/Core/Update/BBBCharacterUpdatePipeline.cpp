@@ -130,6 +130,7 @@ void FBBBCharacterUpdatePipeline::Update(const float DeltaSeconds)
     if (NetworkIdentityState.bIsMirror)
     {
         Character->InteractionSystem.Update();
+        Character->CameraSystem.Update();
         Character->AppearanceSystem.Update();
         Character->LifeSystem.Update();
         Character->PhysicalPresentationSystem.Update();
@@ -142,6 +143,7 @@ void FBBBCharacterUpdatePipeline::Update(const float DeltaSeconds)
     {
         Character->ItemSystem.Update();
         Character->InteractionSystem.Update();
+        Character->CameraSystem.Update();
         Character->AppearanceSystem.Update();
         Character->LifeSystem.Update();
         Character->PhysicalPresentationSystem.Update();
@@ -180,6 +182,7 @@ void FBBBCharacterUpdatePipeline::PostPhysicsUpdate() const
     }
     Character->PhysicalPresentationSystem.CapturePhysics();
     Character->LocomotionSystem.FollowRagdoll();
+    Character->CameraSystem.UpdateView();
 }
 
 void FBBBCharacterUpdatePipeline::RegisterItemTicks(USkeletalMeshComponent &Mesh, AActor &Item)
@@ -197,9 +200,9 @@ void FBBBCharacterUpdatePipeline::RegisterItemTicks(USkeletalMeshComponent &Mesh
     }
 }
 
-void FBBBCharacterUpdatePipeline::RegisterCameraTicks(ABBBCharacter &InCharacter, AActor &Camera)
+void FBBBCharacterUpdatePipeline::RegisterCameraTicks(ABBBCharacter &InCharacter, UActorComponent &Camera)
 {
-    Camera.PrimaryActorTick.AddPrerequisite(&InCharacter, InCharacter.CharacterUpdatePipeline.PostPhysicsTick);
+    Camera.PrimaryComponentTick.AddPrerequisite(&InCharacter, InCharacter.CharacterUpdatePipeline.PostPhysicsTick);
 }
 
 void FBBBCharacterUpdatePipeline::UnregisterItemTicks(USkeletalMeshComponent &Mesh, AActor &Item)

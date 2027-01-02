@@ -1,8 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "BBBWork/UBBBNexus/Player/Camera/Input/BBBPlayerCameraInput.h"
 #include "BBBCharacterCameraState.generated.h"
+
+class ABBBPlayerCameraSystem;
 
 /** 角色等待相机系统消费的表现输入状态 */
 USTRUCT()
@@ -10,9 +11,13 @@ struct FBBBCharacterCameraState final
 {
     GENERATED_BODY()
 
-    /** 尚未被相机系统消费的最新完整输入 */
-    FBBBPlayerCameraInput LatestInput;
+    /** 当前请求链接的输出 */
+    TWeakObjectPtr<ABBBPlayerCameraSystem> Output;
 
-    /** 最新贡献的发布序号 读取方独立记录消费进度 */
-    uint64 Revision = 0;
+    /** 本地表现冲量 */
+    FVector Impulse = FVector::ZeroVector;
+    /** 最新冲量的序号 */
+    uint64 ImpulseRevision = 0;
+    /** 切换请求序号 */
+    uint64 SwitchRevision = 0;
 };

@@ -68,10 +68,6 @@ private:
     void ReleaseHeldInputs();
     /** 清空本地采样和未提交的按键事件 */
     void ResetInput();
-    /** 创建当前受控角色的相机 */
-    void CreatePlayerCamera(APlayerController &Controller, ABBBCharacter &Target);
-    /** 归还视角并释放旧相机 */
-    void DestroyPlayerCamera(APlayerController *Controller);
 
     /** 保存最近一次移动轴采样 */
     void OnMove(const FInputActionValue &Value);

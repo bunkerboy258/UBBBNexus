@@ -1,26 +1,23 @@
-#include "BBBWork/UBBBNexus/Player/Camera/Processors/BBBPlayerCameraImpulseProcessor.h"
-
+#include "BBBWork/UBBBNexus/Character/Logic/System/CameraSystem/Processors/BBBCharacterCameraImpulseProcessor.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/CameraSystem/DomainData/Context/BBBCharacterCameraContext.h"
 #include "BBBWork/UBBBNexus/Player/Camera/BBBPlayerCameraSystem.h"
 #include "BBBWork/UBBBNexus/Character/BBBCharacter.h"
 #include "GameFramework/PlayerController.h"
 #include "BBBWork/UBBBNexus/Character/Animation/BBBAnimInstance.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Base/Animation/BBBEquipmentAnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Components/CapsuleComponent.h"
 
-void FBBBPlayerCameraImpulseProcessor::Update(ABBBPlayerCameraSystem &CameraSystem, const float DeltaSeconds)
+
+void FBBBCharacterCameraImpulseProcessor::Update(FBBBCharacterCameraContext &Context)
 {
-    if (!CameraSystem.Character.IsValid() || !CameraSystem.Controller.IsValid())
-    {
-        return;
-    }
-
-    const auto &CameraInput = CameraSystem.Character->RuntimeData.Parse.ReadCameraState();
+    auto &CameraSystem = Context.Output;
+    const float DeltaSeconds = Context.DeltaSeconds;
+    const auto &CameraInput = Context.Data.Parse.ReadCameraState();
     // 一个冲量可以持续影响多帧 只有收到新版本时才把它加进来一次
-    if (CameraInput.Revision != CameraSystem.LastCameraRevision)
+    if (CameraInput.ImpulseRevision != CameraSystem.LastCameraRevision)
     {
-        CameraSystem.LastCameraRevision = CameraInput.Revision;
-        CameraSystem.Submit(CameraInput.LatestInput);
+        CameraSystem.LastCameraRevision = CameraInput.ImpulseRevision;
+        CameraSystem.VisualImpulse += CameraInput.Impulse;
     }
 
     UAnimInstance *Source = nullptr;
@@ -43,7 +40,7 @@ void FBBBPlayerCameraImpulseProcessor::Update(ABBBPlayerCameraSystem &CameraSyst
         float SpeedImpulseScale = 1.0f;
         if (const UBBBEquipmentAnimInstance *EquipmentAnimation = Cast<UBBBEquipmentAnimInstance>(Source))
         {
-            const auto &Facts = CameraSystem.Character->RuntimeData.Animation.ReadAnimationFactState();
+            const auto &Facts = Context.Data.Animation.ReadAnimationFactState();
             SpeedImpulseScale = UBBBEquipmentAnimInstance::ResolveSpeedRecoilFactor(
                 EquipmentAnimation->GetSpeedCameraImpulseScale(),
                 EquipmentAnimation->GetSpeedRecoilReferenceSpeed(),
@@ -108,43 +105,6 @@ void FBBBPlayerCameraImpulseProcessor::Update(ABBBPlayerCameraSystem &CameraSyst
     CameraSystem.RecoilOffset.X += Rotation.Pitch - DesiredPitch;
     Rotation.Yaw += Delta.Y;
     CameraSystem.Controller->SetControlRotation(Rotation);
-    Rotation.Roll += CameraSystem.RecoilOffset.Z;
-
-    const bool bAiming = CameraSystem.Character->RuntimeData.Life.ReadLifeState().bActionsAllowed
-        && CameraSystem.Character->RuntimeData.Parse.ReadControlState().bAim;
-    CameraSystem.AimBlendProgress = FMath::FInterpConstantTo(
-        CameraSystem.AimBlendProgress, bAiming ? 1.0f : 0.0f, FMath::Max(DeltaSeconds, 0.0f),
-        1.0f / FMath::Max(CameraSystem.AimBlendDuration, 0.01f));
-    const float AimAlpha = FMath::SmoothStep(0.0f, 1.0f, CameraSystem.AimBlendProgress);
-
-    const UCapsuleComponent *Capsule = CameraSystem.Character->GetCapsuleComponent();
-    const float CapsuleHalfHeight = Capsule->GetScaledCapsuleHalfHeight();
-    if (CapsuleHalfHeight != CameraSystem.CapsuleHeightBlendTarget)
-    {
-        CameraSystem.CapsuleHeightBlendStart = CameraSystem.SmoothedCapsuleHalfHeight;
-        CameraSystem.CapsuleHeightBlendTarget = CapsuleHalfHeight;
-        CameraSystem.CapsuleHeightBlendElapsed = 0.0f;
-    }
-
-    const float BlendDuration = FMath::Max(CameraSystem.StanceHeightBlendDuration, 0.01f);
-    CameraSystem.CapsuleHeightBlendElapsed = FMath::Min(
-        CameraSystem.CapsuleHeightBlendElapsed + FMath::Max(DeltaSeconds, 0.0f), BlendDuration);
-    const float HeightAlpha = FMath::SmoothStep(0.0f, 1.0f,
-        CameraSystem.CapsuleHeightBlendElapsed / BlendDuration);
-    CameraSystem.SmoothedCapsuleHalfHeight = FMath::Lerp(
-        CameraSystem.CapsuleHeightBlendStart, CameraSystem.CapsuleHeightBlendTarget, HeightAlpha);
-
-    const auto &Locomotion = CameraSystem.Character->GetCharacterConfig().Locomotion;
-    const float ShapeScale = Capsule->GetShapeScale();
-    const float StandingHeight = Locomotion.CapsuleHalfHeight * ShapeScale;
-    const float CrouchedHeight = Locomotion.CrouchedHalfHeight * ShapeScale;
-    const float CrouchAlpha = FMath::Clamp(
-        (StandingHeight - CameraSystem.SmoothedCapsuleHalfHeight) / FMath::Max(StandingHeight - CrouchedHeight, 1.0f),
-        0.0f, 1.0f);
-    CameraSystem.ApplyComposition(AimAlpha, CrouchAlpha);
-
-    // 抵消胶囊中心的瞬时高度变化 仅保留姿态高度的平滑过渡
-    FVector CameraLocation = CameraSystem.Character->GetActorLocation();
-    CameraLocation.Z += CameraSystem.SmoothedCapsuleHalfHeight - CapsuleHalfHeight;
-    CameraSystem.SetActorLocationAndRotation(CameraLocation, Rotation);
+    CameraSystem.VisualImpulse *= FMath::Exp(-RecoverySpeed * FMath::Max(DeltaSeconds, 0.0f));
+    Context.Rotation = Rotation;
 }

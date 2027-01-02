@@ -14,6 +14,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/StaminaSystem/DomainData/BBBCharacterStaminaDomainState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/DomainData/BBBCharacterAppearanceDomainState.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PickupSystem/DomainData/BBBCharacterPickupDomainState.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/CameraSystem/DomainData/BBBCharacterCameraDomainState.h"
 #include "BBBCharacterRuntimeData.generated.h"
 
 /** 角色运行时黑板. 每个成员持有一个领域的状态. 系统执行顺序由更新管线决定. */
@@ -37,6 +38,10 @@ struct FBBBCharacterRuntimeData final
     /** InputState 保存待解析的请求. ControlState 保存解析后的控制意图. */
     UPROPERTY(Transient)
     FBBBCharacterParseDomainState                Parse;
+
+    /** 本机观察状态 */
+    UPROPERTY(Transient)
+    FBBBCharacterCameraDomainState Camera;
 
     //// 动作与身体状态
 

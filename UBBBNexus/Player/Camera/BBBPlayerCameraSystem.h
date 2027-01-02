@@ -10,7 +10,6 @@ class UCameraComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class USpringArmComponent;
-class FBBBPlayerCameraImpulseProcessor;
 class UBBBAnimInstance;
 class UAnimInstance;
 
@@ -22,7 +21,17 @@ class ABBB_EVAC_API ABBBPlayerCameraSystem : public AActor
 
 public:
     ABBBPlayerCameraSystem();
-    virtual void Tick(float DeltaSeconds) override;
+    /**
+     * 玩家为观察目标链接唯一输出
+     * @param Player        本地控制器
+     * @param Target        观察角色
+     * @param OutputClass   玩家相机类型
+     * @return 链接的相机 创建失败时为空
+     */
+    static ABBBPlayerCameraSystem *Link(APlayerController &Player, ABBBCharacter &Target,
+        TSubclassOf<ABBBPlayerCameraSystem> OutputClass);
+    /** @return 无 解除链接时只归还仍由当前相机占用的视角 */
+    void Unlink();
     /** @param EndPlayReason 结束原因 @return 无 释放相机专属轮廓材质 */
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     /**
@@ -41,6 +50,12 @@ public:
     FVector UpdateAimDepth(const FVector &Origin, const FVector &Direction, const FVector &HitWorld);
     /** @return 无 丢弃上次视角的深度历史 */
     void ResetAimDepth();
+    /**
+     * 按本帧控制朝向预测相机世界位置 避免输入阶段读取上一帧臂端位置导致瞄准射线滞后一帧
+     * @param Facing	本帧控制朝向
+     * @return 预测的本帧相机世界位置
+     */
+    FVector ResolvePredictedViewLocation(const FRotator &Facing) const;
     /**
      * 提交相机贡献
      * @param Packet	相机输入
@@ -61,7 +76,19 @@ public:
         int32 &FireSequence, FBBBPlayerCameraRecoilSettings &Settings);
 
 private:
-    friend class FBBBPlayerCameraImpulseProcessor;
+    friend class FBBBCharacterCameraSystem;
+    friend class FBBBCharacterViewProcessor;
+    friend class FBBBThirdPersonProcessor;
+    friend class FBBBFirstPersonProcessor;
+    friend class FBBBViewHeightProcessor;
+    friend class FBBBCharacterCameraImpulseProcessor;
+
+    /** 纯视觉冲击不参与控制方向 */
+    FVector VisualImpulse = FVector::ZeroVector;
+    /** 第一人称水平视角 */
+    UPROPERTY(EditDefaultsOnly, Category = "相机|第一人称", meta = (ClampMin = "80", ClampMax = "110", DisplayName = "水平视角", ToolTip = "第一人称水平视角 单位度"))
+    float EyeFieldOfView = 95.0f;
+
 
     /** 近景深度跳变需持续的时间 单位秒 */
     UPROPERTY(EditDefaultsOnly, Category = "相机|瞄准", meta = (ClampMin = "0.0", DisplayName = "深度确认时间"))
@@ -81,9 +108,6 @@ private:
         TOptional<double> BlendSince;
     };
     TOptional<FAimDepthHistory> AimDepthHistory;
-
-    /** 根据瞄准和站蹲进度应用构图与本机景深 */
-    void ApplyComposition(float AimAlpha, float CrouchAlpha);
 
     /** 仅本地玩家视图使用的可见内侧轮廓材质 */
     UPROPERTY(EditDefaultsOnly, Category = "相机|角色可读性", meta = (DisplayName = "角色内侧轮廓材质"))

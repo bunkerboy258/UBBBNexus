@@ -4,6 +4,7 @@
 
 class ABBBCharacter;
 class AActor;
+class UActorComponent;
 class USkeletalMeshComponent;
 class FBBBCharacterInitializer;
 class FBBBCharacterShutdown;
@@ -17,7 +18,7 @@ public:
      * @param Camera	读取角色物理更新结果的相机
      * @return 无
      */
-    static void RegisterCameraTicks(ABBBCharacter &Character, AActor &Camera);
+    static void RegisterCameraTicks(ABBBCharacter &Character, UActorComponent &Camera);
     /**
      * @param Mesh	角色网格
      * @param Item	需要跟随角色更新的物品

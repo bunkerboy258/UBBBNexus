@@ -10,11 +10,14 @@
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ParseSystem/DomainData/Context/BBBRifleParseUpdateContext.h"
 #include "BBBWork/UBBBNexus/Item/Equipment/Instance/Rifle/Logic/System/ParseSystem/Processors/BBBRifleParseProcessor.h"
 #include "BBBWork/UBBBNexus/Player/Camera/BBBPlayerCameraSystem.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/CameraSystem/Processors/BBBCharacterCameraImpulseProcessor.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/CameraSystem/DomainData/Context/BBBCharacterCameraContext.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/ScopeExit.h"
+#include "UObject/UnrealType.h"
 
 /** 使用真实输入槽和动作处理验证连点缓冲与连续按住的区别 */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBBBWeaponClickTest, "BBB.Equipment.Fire.ClickResponsiveness",
@@ -128,14 +131,31 @@ bool FBBBWeaponCameraContributionTest::RunTest(const FString &Parameters)
     auto *Character = World->SpawnActor<ABBBCharacter>();
     auto *Controller = World->SpawnActor<APlayerController>();
     auto *Camera = World->SpawnActor<ABBBPlayerCameraSystem>();
+    auto *ConfigProperty = FindFProperty<FObjectProperty>(ABBBCharacter::StaticClass(), TEXT("CharacterConfigAsset"));
+    if (!TestNotNull(TEXT("相机角色配置字段"), ConfigProperty))
+    {
+        return false;
+    }
+    ConfigProperty->SetObjectPropertyValue_InContainer(Character, NewObject<UBBBCharacterConfig>(Character));
     Camera->Initialize(*Character, *Controller);
+    FBBBCharacterCameraContext Context{Character->RuntimeData, *Camera, 0.0f};
     Camera->Submit(FBBBPlayerCameraInput{FVector(1.0, 0.1, 0.0)});
     Camera->Submit(FBBBPlayerCameraInput{FVector(2.0, 0.2, 0.0)});
-    Camera->Tick(0.0f);
+    FBBBCharacterCameraImpulseProcessor::Update(Context);
     TestTrue(TEXT("同帧俯仰冲击相加"), FMath::IsNearlyEqual(Controller->GetControlRotation().Pitch, 3.0, 0.001));
     TestTrue(TEXT("同帧水平冲击相加"), FMath::IsNearlyEqual(Controller->GetControlRotation().Yaw, 0.3, 0.001));
-    Camera->Tick(0.0f);
+    FBBBCharacterCameraImpulseProcessor::Update(Context);
     TestTrue(TEXT("已消费冲击不会重复应用"), FMath::IsNearlyEqual(Controller->GetControlRotation().Pitch, 3.0, 0.001));
+    const FVector Eye = Character->GetActorLocation() + FVector(4, 6, 67);
+    const FVector Wall = Eye + FVector(49, 0, 0);
+    const FVector NearPose = Camera->UpdateAimDepth(Eye, FVector::ForwardVector, Wall);
+    TestTrue(TEXT("近墙姿势目标在枪口前且不偏离视线"),
+        NearPose.X > Eye.X + 90 && NearPose.Y == Eye.Y && NearPose.Z == Eye.Z);
+    Camera->ResetAimDepth();
+    const FVector Shoulder = Eye + FVector(-155, 40, 0);
+    const FVector FarTarget = Shoulder + FVector(2000, 0, 0);
+    TestTrue(TEXT("切换观察方式后远处瞄准不沿用贴墙深度"),
+        Camera->UpdateAimDepth(Shoulder, FVector::ForwardVector, FarTarget).Equals(FarTarget));
     return true;
 }
 #endif

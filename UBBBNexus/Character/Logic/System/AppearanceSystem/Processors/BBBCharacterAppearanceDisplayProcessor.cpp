@@ -4,10 +4,34 @@
 #include "BBBWork/UBBBNexus/Item/Wearable/Catalog/BBBWearableCatalog.h"
 #include "Components/SkeletalMeshComponent.h"
 
+namespace
+{
+    bool OccludesEyes(const FName Name)
+    {
+        return Name == TEXT("Part_Head") || Name == TEXT("Part_Hair") || Name == TEXT("Part_Beard")
+            || Name == TEXT("Part_Headgear") || Name == TEXT("Part_Face");
+    }
+}
+
 void FBBBCharacterAppearanceDisplayProcessor::Update(FBBBCharacterAppearanceUpdateContext &Context) const
 {
     const auto &Fact = Context.Data.Appearance.ReadCharacterAppearanceSelectionState().Snapshot;
     auto &Display = Context.Data.Appearance.DisplayState;
+    const bool bHide = Context.Data.Camera.ReadCharacterViewState().Mode == EBBBCharacterCameraMode::FirstPerson;
+    if (Display.bHeadHidden != bHide)
+    {
+        // 切换观察方式时只更新遮挡眼睛的部件 保持穿戴结果和资源请求不变
+        TInlineComponentArray<USkeletalMeshComponent *> Parts(&Context.Character);
+        for (auto *Part : Parts)
+        {
+            if (OccludesEyes(Part->GetFName()))
+            {
+                Part->SetCastHiddenShadow(bHide);
+                Part->SetHiddenInGame(bHide || !Part->GetSkeletalMeshAsset());
+            }
+        }
+        Display.bHeadHidden = bHide;
+    }
     const float Now = Context.Data.External.ReadWorldState().WorldTimeSeconds;
     if (Context.Character.GetNetMode() == NM_DedicatedServer || !Fact.IsValid() || Context.bWaitingForResources
         || (Display.PreparedRevision == Fact.Revision && (Display.bApplied || Now < Display.RetryAfterTime)))
@@ -76,7 +100,9 @@ void FBBBCharacterAppearanceDisplayProcessor::Update(FBBBCharacterAppearanceUpda
                 Part->bIgnoreLeaderPoseComponentLOD = true;
                 Part->SetLeaderPoseComponent(Mesh ? Leader : nullptr);
             }
-            Part->SetHiddenInGame(!Mesh);
+            const bool bOccludes = OccludesEyes(Part->GetFName());
+            Part->SetCastHiddenShadow(bOccludes && bHide);
+            Part->SetHiddenInGame(!Mesh || (bOccludes && bHide));
             Part->SetVisibility(Mesh != nullptr);
         }
     }

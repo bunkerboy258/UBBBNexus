@@ -16,6 +16,7 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/TraversalSystem/BBBCharacterTraversalSystem.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/LifeSystem/BBBCharacterLifeSystem.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/StaminaSystem/BBBCharacterStaminaSystem.h"
+#include "BBBWork/UBBBNexus/Character/Logic/System/CameraSystem/BBBCharacterCameraSystem.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/AppearanceSystem/BBBCharacterAppearanceSystem.h"
 #include "BBBWork/UBBBNexus/Character/Logic/System/PickupSystem/BBBCharacterPickupSystem.h"
 #include "BBBCharacter.generated.h"
@@ -390,6 +391,8 @@ private:
     FBBBCharacterItemSystem                  ItemSystem;
     /** 协调世界物品的领取与交付 */
     FBBBCharacterPickupSystem                PickupSystem;
+    /** 确认本地观察方式并更新镜头 */
+    FBBBCharacterCameraSystem                CameraSystem;
     /** 更新角色外观 */
     FBBBCharacterAppearanceSystem            AppearanceSystem;
     /** 维护实际持有关系和物品使用状态 */

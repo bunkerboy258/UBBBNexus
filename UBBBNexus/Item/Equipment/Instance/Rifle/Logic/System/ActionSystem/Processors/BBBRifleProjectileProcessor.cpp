@@ -32,6 +32,25 @@ void FBBBRifleProjectileProcessor::SpawnProjectile(FBBBRifleActionUpdateContext 
 
     FBBBProjectileSpawnLocalControlPacket Packet;
     Packet.LaunchTransform = Context.WeaponMesh.GetSocketTransform(Context.Definition.MuzzleSocketName);
+    // 沿膛线从持枪者所在平面检查到枪口 在第一处遮挡前交给正常弹道碰撞
+    const FVector Muzzle = Packet.LaunchTransform.GetLocation();
+    const FVector Axis = Packet.LaunchTransform.GetRotation().GetForwardVector();
+    const double Reach = FVector::DotProduct(Muzzle - Context.Character.GetActorLocation(), Axis);
+    if (Reach > 0.0)
+    {
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(BBBRifleBore), false, &Context.Character);
+        Query.AddIgnoredActor(&Context.Equipment);
+        FHitResult Block;
+        if (Context.World.SweepSingleByChannel(Block, Muzzle - Axis * Reach, Muzzle, FQuat::Identity,
+            Definition->CollisionChannel, FCollisionShape::MakeSphere(Definition->CollisionRadiusCm), Query))
+        {
+            if (Block.bStartPenetrating)
+            {
+                return;
+            }
+            Packet.LaunchTransform.SetLocation(Block.Location - Axis * FMath::Min(0.5, double(Block.Distance)));
+        }
+    }
     Packet.Speed = Definition->InitialSpeedCmPerSecond;
     Packet.GravityScale = Definition->GravityScale;
     Packet.ExplosionRadiusCm = Definition->ExplosionRadiusCm;

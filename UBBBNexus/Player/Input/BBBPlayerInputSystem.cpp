@@ -15,6 +15,7 @@
 #include "BBBWork/UBBBNexus/Mass/Core/BBBMassSubsystem.h"
 #include "BBBWork/UBBBNexus/Player/BBBPlayerController.h"
 #include "BBBWork/UBBBNexus/Player/Camera/BBBPlayerCameraSystem.h"
+#include "BBBWork/UBBBNexus/Character/Input/LocalControl/Camera/FBBBCameraLocalControlPacket.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/GameViewportClient.h"
@@ -122,6 +123,15 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
         Controller->SetViewTarget(Camera);
     }
 
+    FBBBCameraLocalControlPacket View;
+    View.Output.Emplace();
+    if (IsValid(Camera) && Controller->GetViewTarget() == Camera)
+    {
+        View.Output.GetValue() = Camera.Get();
+        View.bToggle = bInputEnabled && Controller->WasInputKeyJustPressed(EKeys::LeftAlt);
+    }
+    Character->SubmitInput(View);
+
     FRotator Facing = Controller->GetControlRotation();
     const float TurnRate = BaseTurnRate * MouseSensitivity.GetValueOnGameThread();
     Facing.Yaw += LookAxis.X * TurnRate;
@@ -172,7 +182,14 @@ void UBBBPlayerInputSystem::TickComponent(const float DeltaTime, const ELevelTic
     const FVector ViewDirection = Facing.Vector();
     FVector ViewLocation;
     FRotator ViewRotation;
-    Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
+    if (IsValid(Camera) && Controller->GetViewTarget() == Camera)
+    {
+        ViewLocation = Camera->ResolvePredictedViewLocation(Facing);
+    }
+    else
+    {
+        Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
+    }
 
     FBBBCharacterAimLocalControlPacket Aim;
     Aim.bAim = bAim;
@@ -225,13 +242,20 @@ void UBBBPlayerInputSystem::SetCharacter(ABBBCharacter *Target)
         // 解绑时释放持续输入 保留最后朝向避免无输入帧将角色转向世界零度
         FBBBCharacterMovementLocalControlPacket ReleasedControl;
         ReleasedControl.FacingWorld = Previous->GetActorRotation();
+        FBBBCameraLocalControlPacket Disconnect;
+        Disconnect.Output.Emplace();
+        Previous->SubmitInput(Disconnect);
         Previous->SubmitInput(ReleasedControl);
         Previous->SubmitInput(FBBBCharacterFireIntentLocalControlPacket{false});
         ReleaseHeldInputs();
         Previous->RemoveTickPrerequisiteComponent(this);
     }
 
-    DestroyPlayerCamera(Controller);
+    if (IsValid(Camera))
+    {
+        Camera->Unlink();
+    }
+    Camera = nullptr;
     Character = Target;
     ResetInput();
 
@@ -243,7 +267,7 @@ void UBBBPlayerInputSystem::SetCharacter(ABBBCharacter *Target)
     // 控制器先采样输入 适配层再提交数据 角色随后更新
     AddTickPrerequisiteActor(Controller);
     Target->AddTickPrerequisiteComponent(this);
-    CreatePlayerCamera(*Controller, *Target);
+    Camera = ABBBPlayerCameraSystem::Link(*Controller, *Target, CameraClass);
 }
 
 void UBBBPlayerInputSystem::SetInputEnabled(const bool bEnabled)
@@ -381,37 +405,6 @@ void UBBBPlayerInputSystem::SubmitCrouch(const bool bCrouch)
     if (ABBBCharacter *Target = Character.Get())
     {
         Target->SubmitInput(FBBBCrouchLocalControlPacket{bCrouch && bInputEnabled});
-    }
-}
-
-void UBBBPlayerInputSystem::DestroyPlayerCamera(APlayerController *Controller)
-{
-    if (!Camera)
-    {
-        return;
-    }
-
-    if (Controller && Controller->GetViewTarget() == Camera)
-    {
-        Controller->SetViewTarget(Controller);
-    }
-    Camera->Destroy();
-    Camera = nullptr;
-}
-
-void UBBBPlayerInputSystem::CreatePlayerCamera(APlayerController &Controller, ABBBCharacter &Target)
-{
-    if (!ensureMsgf(CameraClass, TEXT("[BBBInput]玩家输入组件未配置相机蓝图类")))
-    {
-        return;
-    }
-    FActorSpawnParameters Parameters;
-    Parameters.Owner = &Controller;
-    Camera = GetWorld()->SpawnActor<ABBBPlayerCameraSystem>(
-        CameraClass, Target.GetActorTransform(), Parameters);
-    if (ensureMsgf(Camera, TEXT("[BBBInput]Camera creation failed")))
-    {
-        Camera->Initialize(Target, Controller);
     }
 }
 

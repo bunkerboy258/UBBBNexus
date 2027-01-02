@@ -4,12 +4,14 @@
 #include "BBBWork/UBBBNexus/Character/Logic/System/ParseSystem/DomainData/Context/BBBCharacterInputContext.h"
 
 /**
- * 相机表现贡献包 提交一次冲量与恢复速度
+ * 链接本地观察输出并提交切换边沿
  */
 struct FBBBCameraLocalControlPacket final
 {
 
     FVector Impulse = FVector::ZeroVector;
+    TOptional<TWeakObjectPtr<ABBBPlayerCameraSystem>> Output;
+    bool bToggle = false;
 
     /**
      * 保留本轮最后一次提交的值
@@ -18,7 +20,12 @@ struct FBBBCameraLocalControlPacket final
      */
     void Accumulate(const FBBBCameraLocalControlPacket &Other)
     {
-        *this = Other;
+        Impulse += Other.Impulse;
+        if (Other.Output.IsSet())
+        {
+            Output = Other.Output;
+        }
+        bToggle = bToggle != Other.bToggle;
     }
 
     /** @return 包内容是否合法 */
@@ -38,13 +45,23 @@ struct FBBBCameraLocalControlPacket final
     }
 
     /**
-     * 追加相机表现贡献
+     * 发布本地观察请求
      * @param Context	黑板上下文
      */
     void Apply(FBBBCharacterInputContext &Context) const
     {
-        // 相机输入由提交方预先累计 角色黑板只保留最后一次完整结果
-        Context.Camera.LatestInput = FBBBPlayerCameraInput{Impulse};
-        ++Context.Camera.Revision;
+        if (Output.IsSet())
+        {
+            Context.Camera.Output = Output.GetValue();
+        }
+        if (!Impulse.IsZero())
+        {
+            Context.Camera.Impulse = Impulse;
+            ++Context.Camera.ImpulseRevision;
+        }
+        if (bToggle)
+        {
+            ++Context.Camera.SwitchRevision;
+        }
     }
 };

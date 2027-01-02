@@ -7,6 +7,8 @@ USTRUCT(BlueprintType)
 struct FBBBCharacterAppearanceDisplayState final
 {
     GENERATED_BODY()
+    /** 本机正在从眼睛观察 */
+    bool bHeadHidden = false;
     /** 已准备版本 */
     uint64 PreparedRevision = 0;
     /** 已应用版本 */
